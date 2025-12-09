@@ -145,7 +145,7 @@ export default function DevicePage() {
             </div>
           )
         }
-        return <Terminal deviceId={device.id} />
+        return <Terminal deviceId={device.id} deviceName={device.identity || device.name || device.host} />
       case "graphs":
         return <GraphsSection />
       default:

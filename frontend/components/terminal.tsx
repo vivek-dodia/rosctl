@@ -1,16 +1,71 @@
 "use client"
 
 import { useEffect, useRef, useState, useCallback } from "react"
+import { useTheme } from "next-themes"
 import { api } from "@/lib/api"
-import { Loader2, AlertCircle, RefreshCw } from "lucide-react"
+import { Loader2, AlertCircle, RefreshCw, Maximize2, Minimize2, Copy, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 interface TerminalProps {
   deviceId: number
+  deviceName?: string
   className?: string
+  onClose?: () => void
 }
 
-export function Terminal({ deviceId, className }: TerminalProps) {
+// Terminal themes
+const darkTheme = {
+  background: "#0c0c0c",
+  foreground: "#cccccc",
+  cursor: "#f8f8f2",
+  cursorAccent: "#0c0c0c",
+  selectionBackground: "#44475a",
+  selectionForeground: "#f8f8f2",
+  black: "#21222c",
+  red: "#ff5555",
+  green: "#50fa7b",
+  yellow: "#f1fa8c",
+  blue: "#bd93f9",
+  magenta: "#ff79c6",
+  cyan: "#8be9fd",
+  white: "#f8f8f2",
+  brightBlack: "#6272a4",
+  brightRed: "#ff6e6e",
+  brightGreen: "#69ff94",
+  brightYellow: "#ffffa5",
+  brightBlue: "#d6acff",
+  brightMagenta: "#ff92df",
+  brightCyan: "#a4ffff",
+  brightWhite: "#ffffff",
+}
+
+const lightTheme = {
+  background: "#fafafa",
+  foreground: "#383a42",
+  cursor: "#526eff",
+  cursorAccent: "#fafafa",
+  selectionBackground: "#e5e5e6",
+  selectionForeground: "#383a42",
+  black: "#383a42",
+  red: "#e45649",
+  green: "#50a14f",
+  yellow: "#c18401",
+  blue: "#4078f2",
+  magenta: "#a626a4",
+  cyan: "#0184bc",
+  white: "#fafafa",
+  brightBlack: "#4f525e",
+  brightRed: "#e06c75",
+  brightGreen: "#98c379",
+  brightYellow: "#e5c07b",
+  brightBlue: "#61afef",
+  brightMagenta: "#c678dd",
+  brightCyan: "#56b6c2",
+  brightWhite: "#ffffff",
+}
+
+export function Terminal({ deviceId, deviceName, className, onClose }: TerminalProps) {
   const terminalRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<any>(null)
   const fitAddonRef = useRef<any>(null)
@@ -19,9 +74,13 @@ export function Terminal({ deviceId, className }: TerminalProps) {
   const hasConnectedOnceRef = useRef(false)
   const isMountedRef = useRef(true)
 
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
+
   const [status, setStatus] = useState<"connecting" | "connected" | "disconnected" | "error">("disconnected")
   const [error, setError] = useState<string | null>(null)
   const [hasConnectedOnce, setHasConnectedOnce] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   const connect = useCallback(async (isManualReconnect = false) => {
     // Prevent multiple simultaneous connections
@@ -67,36 +126,20 @@ export function Terminal({ deviceId, className }: TerminalProps) {
       // Clear the container
       terminalRef.current.innerHTML = ""
 
-      // Create new terminal
+      // Create new terminal with theme-aware colors
+      const currentTheme = isDark ? darkTheme : lightTheme
       const term = new XTerm({
         cursorBlink: true,
-        cursorStyle: "block",
-        fontSize: 14,
-        fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace",
-        theme: {
-          background: "#0a0a0a",
-          foreground: "#e5e5e5",
-          cursor: "#4ADE80",
-          cursorAccent: "#0a0a0a",
-          selectionBackground: "#4ADE8040",
-          black: "#000000",
-          red: "#EF4444",
-          green: "#4ADE80",
-          yellow: "#F59E0B",
-          blue: "#00B4E6",
-          magenta: "#A855F7",
-          cyan: "#06B6D4",
-          white: "#E5E5E5",
-          brightBlack: "#525252",
-          brightRed: "#FCA5A5",
-          brightGreen: "#86EFAC",
-          brightYellow: "#FCD34D",
-          brightBlue: "#7DD3FC",
-          brightMagenta: "#D8B4FE",
-          brightCyan: "#67E8F9",
-          brightWhite: "#FFFFFF",
-        },
+        cursorStyle: "bar",
+        fontSize: 13,
+        fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', 'Monaco', 'Inconsolata', 'Roboto Mono', monospace",
+        fontWeight: "400",
+        letterSpacing: 0,
+        lineHeight: 1.2,
+        theme: currentTheme,
         allowProposedApi: true,
+        scrollback: 10000,
+        tabStopWidth: 4,
       })
 
       const fitAddon = new FitAddon()
@@ -178,7 +221,7 @@ export function Terminal({ deviceId, className }: TerminalProps) {
           setStatus("disconnected")
           // Write a message to the terminal
           if (xtermRef.current) {
-            xtermRef.current.write("\r\n\x1b[33m[Session ended. Click Reconnect to start a new session.]\x1b[0m\r\n")
+            xtermRef.current.write("\r\n\x1b[38;5;245m[Session ended. Click Reconnect to start a new session.]\x1b[0m\r\n")
           }
         }
       }
@@ -230,7 +273,7 @@ export function Terminal({ deviceId, className }: TerminalProps) {
       setStatus("error")
       isConnectingRef.current = false
     }
-  }, [deviceId])
+  }, [deviceId, isDark])
 
   // Connect on mount - only once
   useEffect(() => {
@@ -270,6 +313,23 @@ export function Terminal({ deviceId, className }: TerminalProps) {
     }
   }, [connect])
 
+  // Refit on fullscreen change
+  useEffect(() => {
+    if (fitAddonRef.current) {
+      setTimeout(() => {
+        try {
+          fitAddonRef.current.fit()
+          if (wsRef.current?.readyState === WebSocket.OPEN && xtermRef.current) {
+            const { cols, rows } = xtermRef.current
+            wsRef.current.send(JSON.stringify({ type: "resize", cols, rows }))
+          }
+        } catch (e) {
+          // Ignore
+        }
+      }, 100)
+    }
+  }, [isFullscreen])
+
   // Heartbeat to keep connection alive
   useEffect(() => {
     const interval = setInterval(() => {
@@ -285,67 +345,185 @@ export function Terminal({ deviceId, className }: TerminalProps) {
     connect()
   }
 
+  const handleCopy = () => {
+    if (xtermRef.current) {
+      const selection = xtermRef.current.getSelection()
+      if (selection) {
+        navigator.clipboard.writeText(selection)
+      }
+    }
+  }
+
+  const toggleFullscreen = () => {
+    setIsFullscreen(!isFullscreen)
+  }
+
+  // Theme-aware colors
+  const bgMain = isDark ? "bg-[#0c0c0c]" : "bg-[#fafafa]"
+  const bgTitleBar = isDark ? "bg-[#1a1a1a]" : "bg-[#e8e8e8]"
+  const borderColor = isDark ? "border-neutral-800" : "border-neutral-300"
+  const textMuted = isDark ? "text-neutral-500" : "text-neutral-500"
+  const textSubtle = isDark ? "text-neutral-600" : "text-neutral-400"
+  const hoverBg = isDark ? "hover:bg-neutral-800" : "hover:bg-neutral-200"
+
   return (
-    <div className={`flex flex-col bg-[#0a0a0a] rounded-2xl overflow-hidden ${className || ""}`}>
-      {/* Terminal header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-neutral-800">
+    <div
+      className={cn(
+        "flex flex-col rounded-lg overflow-hidden border shadow-2xl",
+        bgMain,
+        borderColor,
+        isFullscreen && "fixed inset-4 z-50",
+        className
+      )}
+    >
+      {/* macOS-style title bar */}
+      <div className={cn("flex items-center justify-between px-4 py-3 border-b", bgTitleBar, borderColor)}>
+        {/* Traffic light controls */}
         <div className="flex items-center gap-2">
-          <div
-            className={`w-2 h-2 rounded-full ${
-              status === "connected"
-                ? "bg-green-500"
-                : status === "connecting"
-                ? "bg-yellow-500 animate-pulse"
-                : "bg-red-500"
-            }`}
-          />
-          <span className="text-xs text-neutral-400 font-mono">
-            SSH Terminal -{" "}
-            {status === "connecting"
-              ? "Connecting..."
-              : status === "connected"
-              ? "Connected"
-              : status === "error"
-              ? "Error"
-              : "Disconnected"}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {onClose ? (
+              <button
+                onClick={onClose}
+                className="w-3 h-3 rounded-full bg-[#ff5f57] hover:bg-[#ff5f57]/80 transition-colors flex items-center justify-center group"
+              >
+                <X className="w-2 h-2 text-[#990000] opacity-0 group-hover:opacity-100 transition-opacity" />
+              </button>
+            ) : (
+              <div className="w-3 h-3 rounded-full bg-[#ff5f57]" />
+            )}
+            <div className="w-3 h-3 rounded-full bg-[#febc2e]" />
+            <button
+              onClick={toggleFullscreen}
+              className="w-3 h-3 rounded-full bg-[#28c840] hover:bg-[#28c840]/80 transition-colors flex items-center justify-center group"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-2 h-2 text-[#006600] opacity-0 group-hover:opacity-100 transition-opacity" />
+              ) : (
+                <Maximize2 className="w-2 h-2 text-[#006600] opacity-0 group-hover:opacity-100 transition-opacity" />
+              )}
+            </button>
+          </div>
+
+          {/* Status indicator */}
+          <div className="flex items-center gap-2 ml-4">
+            <div
+              className={cn(
+                "w-2 h-2 rounded-full",
+                status === "connected" && "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]",
+                status === "connecting" && "bg-yellow-500 animate-pulse",
+                status === "disconnected" && "bg-neutral-500",
+                status === "error" && "bg-red-500"
+              )}
+            />
+            <span className={cn("text-xs font-mono", textMuted)}>
+              {status === "connecting"
+                ? "Connecting..."
+                : status === "connected"
+                ? "Connected"
+                : status === "error"
+                ? "Error"
+                : "Disconnected"}
+            </span>
+          </div>
         </div>
-        {(status === "disconnected" || status === "error") && hasConnectedOnce && (
+
+        {/* Title */}
+        <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
+          <span className={cn("text-sm font-medium", isDark ? "text-neutral-400" : "text-neutral-600")}>
+            {deviceName || `Device ${deviceId}`}
+          </span>
+          <span className={cn("text-xs", textSubtle)}>— SSH</span>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
-            size="sm"
-            onClick={handleReconnect}
-            className="h-7 px-2 text-xs text-neutral-400 hover:text-white"
+            size="icon"
+            onClick={handleCopy}
+            className={cn("h-7 w-7", textMuted, isDark ? "hover:text-neutral-300" : "hover:text-neutral-700", hoverBg)}
+            title="Copy selection"
           >
-            <RefreshCw className="h-3 w-3 mr-1" />
-            Reconnect
+            <Copy className="h-3.5 w-3.5" />
           </Button>
-        )}
+          {(status === "disconnected" || status === "error") && hasConnectedOnce && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleReconnect}
+              className={cn("h-7 px-2 text-xs gap-1", textMuted, isDark ? "hover:text-neutral-300" : "hover:text-neutral-700", hoverBg)}
+            >
+              <RefreshCw className="h-3 w-3" />
+              Reconnect
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleFullscreen}
+            className={cn("h-7 w-7", textMuted, isDark ? "hover:text-neutral-300" : "hover:text-neutral-700", hoverBg)}
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+          </Button>
+        </div>
       </div>
 
-      {/* Error message */}
+      {/* Error banner */}
       {error && (
         <div className="px-4 py-2 bg-red-500/10 border-b border-red-500/20 flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-red-500" />
-          <span className="text-sm text-red-500">{error}</span>
+          <AlertCircle className="h-4 w-4 text-red-400" />
+          <span className="text-sm text-red-400">{error}</span>
         </div>
       )}
 
       {/* Terminal container */}
-      <div className="relative flex-1 min-h-[500px]">
+      <div className={cn("relative flex-1", isFullscreen ? "min-h-0" : "min-h-[500px]", isDark ? "terminal-container-dark" : "terminal-container-light")}>
         {status === "connecting" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#0a0a0a] z-10">
-            <div className="flex flex-col items-center gap-3">
-              <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
-              <span className="text-sm text-neutral-400">Connecting to SSH...</span>
+          <div className={cn("absolute inset-0 flex items-center justify-center z-10", bgMain)}>
+            <div className="flex flex-col items-center gap-4">
+              <div className="relative">
+                <div className={cn("w-12 h-12 rounded-full border-2", isDark ? "border-neutral-700" : "border-neutral-300")} />
+                <div className="absolute inset-0 w-12 h-12 rounded-full border-2 border-transparent border-t-green-500 animate-spin" />
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <span className={cn("text-sm", isDark ? "text-neutral-400" : "text-neutral-600")}>Establishing SSH connection...</span>
+                <span className={cn("text-xs", textSubtle)}>
+                  {deviceName || `Device ${deviceId}`}
+                </span>
+              </div>
             </div>
           </div>
         )}
         <div
           ref={terminalRef}
-          className="w-full h-full p-2"
-          style={{ minHeight: "500px" }}
+          className={cn(
+            "w-full h-full p-3",
+            isFullscreen ? "min-h-0" : "min-h-[500px]"
+          )}
+          style={{ minHeight: isFullscreen ? undefined : "500px" }}
         />
+      </div>
+
+      {/* Status bar */}
+      <div className={cn("flex items-center justify-between px-4 py-1.5 border-t", bgTitleBar, borderColor)}>
+        <div className="flex items-center gap-4">
+          <span className={cn("text-[10px] font-mono uppercase tracking-wider", textSubtle)}>
+            SSH Terminal
+          </span>
+        </div>
+        <div className="flex items-center gap-4">
+          <span className={cn("text-[10px] font-mono", textSubtle)}>
+            UTF-8
+          </span>
+          <span className={cn("text-[10px] font-mono", textSubtle)}>
+            xterm-256color
+          </span>
+        </div>
       </div>
     </div>
   )
