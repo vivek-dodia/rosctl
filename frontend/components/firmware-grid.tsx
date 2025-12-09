@@ -51,7 +51,7 @@ export function FirmwareGrid({ selectedDevices, onSelectionChange }: FirmwareGri
 
   if (devices.length === 0) {
     return (
-      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+      <div className="flex items-center justify-center h-64 bg-card rounded-lg">
         <p className="text-muted-foreground">No devices found. Add a device first.</p>
       </div>
     )

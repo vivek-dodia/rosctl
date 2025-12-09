@@ -107,7 +107,7 @@ export function ConfigDiff({ onBack }: ConfigDiffProps) {
       {/* Diff View */}
       <div className="flex flex-col gap-4">
         {diffData.map((item) => (
-          <div key={item.device} className="bg-card rounded-2xl overflow-hidden">
+          <div key={item.device} className="bg-card rounded-lg overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <div className="flex items-center gap-3">
                 <span className="font-medium text-foreground">{item.device}</span>

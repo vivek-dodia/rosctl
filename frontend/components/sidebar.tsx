@@ -1,9 +1,9 @@
 "use client"
 
-import { LayoutDashboard, Server, Settings2, Download, ChevronLeft, ChevronRight } from "lucide-react"
+import { LayoutDashboard, Server, Settings2, Download, PanelLeftClose, PanelLeft } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useState } from "react"
+import { useSidebar } from "@/components/sidebar-provider"
 
 const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
@@ -14,24 +14,34 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname()
-  const [collapsed, setCollapsed] = useState(false)
+  const { collapsed, toggle } = useSidebar()
 
   return (
     <aside
-      className={`sticky top-20 h-[calc(100vh-6rem)] bg-card rounded-2xl hidden md:flex flex-col transition-all duration-300 ${collapsed ? "w-16" : "w-56"}`}
+      className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col transition-all duration-300 ${collapsed ? "w-14" : "w-44"}`}
     >
-      <nav className="flex flex-col gap-1 p-3 flex-1">
+      {/* Toggle button at top */}
+      <button
+        onClick={toggle}
+        className="m-1.5 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors flex items-center justify-center"
+        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        {collapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+      </button>
+
+      <nav className="flex flex-col gap-1 p-1.5 flex-1">
         {navItems.map((item) => {
           const isActive = pathname === item.href
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
+              title={collapsed ? item.label : undefined}
+              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md transition-all ${
                 isActive
                   ? "bg-[#00B4E6]/10 text-[#00B4E6]"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-              }`}
+              } ${collapsed ? "justify-center" : ""}`}
             >
               <item.icon className="h-5 w-5 flex-shrink-0" />
               {!collapsed && <span className="text-sm font-medium">{item.label}</span>}
@@ -39,13 +49,6 @@ export function Sidebar() {
           )
         })}
       </nav>
-
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="m-3 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors self-end"
-      >
-        {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-      </button>
     </aside>
   )
 }

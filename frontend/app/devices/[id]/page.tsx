@@ -128,7 +128,7 @@ export default function DevicePage() {
       case "terminal":
         if (!device.terminal_enabled) {
           return (
-            <div className="flex flex-col items-center justify-center h-64 bg-card rounded-2xl gap-4">
+            <div className="flex flex-col items-center justify-center h-64 bg-card rounded-lg gap-4">
               <TerminalIcon className="h-12 w-12 text-muted-foreground/50" />
               <div className="text-center">
                 <p className="text-muted-foreground">SSH Terminal is not configured for this device</p>
@@ -150,7 +150,7 @@ export default function DevicePage() {
         return <GraphsSection />
       default:
         return (
-          <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+          <div className="flex items-center justify-center h-64 bg-card rounded-lg">
             <p className="text-muted-foreground">
               Section <span className="text-foreground font-medium">{activeSection}</span> - Coming soon
             </p>
@@ -175,7 +175,7 @@ export default function DevicePage() {
       <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
         <Header />
         <div className="flex items-center justify-center h-full">
-          <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+          <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
             <p className="text-red-500">{error || "Device not found"}</p>
           </div>
         </div>
@@ -188,7 +188,7 @@ export default function DevicePage() {
       <Header />
 
       <div className="h-full overflow-y-auto no-scrollbar">
-        <main className="flex gap-4 p-6 pt-20 min-h-full">
+        <main className="flex gap-4 p-4 pt-14 min-h-full">
           <DeviceSidebar
             activeSection={activeSection}
             onSectionChange={setActiveSection}

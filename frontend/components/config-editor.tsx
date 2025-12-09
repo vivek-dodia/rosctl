@@ -97,7 +97,7 @@ export function ConfigEditor({ templateId, onApply }: ConfigEditorProps) {
       </div>
 
       {/* Code Editor - stays dark for code readability */}
-      <div className="bg-[#0a0a0a] rounded-2xl overflow-hidden">
+      <div className="bg-[#0a0a0a] rounded-lg overflow-hidden">
         <div className="flex items-center justify-between px-4 py-2 border-b border-[#1F1F1F]">
           <span className="text-xs text-[#666]">RouterOS Script</span>
           <span className="text-xs text-[#666]">{currentCode.split("\n").length} lines</span>
@@ -112,7 +112,7 @@ export function ConfigEditor({ templateId, onApply }: ConfigEditorProps) {
       </div>
 
       {/* Target Devices */}
-      <div className="bg-card rounded-2xl p-4">
+      <div className="bg-card rounded-lg p-4">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-medium text-foreground">Target Devices</h3>
           <button onClick={selectAll} className="text-xs text-[#00B4E6] hover:underline">

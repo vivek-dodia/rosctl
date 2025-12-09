@@ -18,8 +18,11 @@ import {
   MapPin,
   Users,
   Activity,
+  PanelLeftClose,
+  PanelLeft,
 } from "lucide-react"
 import { useState } from "react"
+import { useSidebar } from "@/components/sidebar-provider"
 
 interface NavItem {
   icon: React.ElementType
@@ -78,6 +81,7 @@ interface DeviceSidebarProps {
 
 export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false }: DeviceSidebarProps) {
   const [expandedItems, setExpandedItems] = useState<string[]>(["ip", "system"])
+  const { collapsed, toggle } = useSidebar()
 
   const toggleExpand = (id: string) => {
     if (expandedItems.includes(id)) {
@@ -88,12 +92,23 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   }
 
   return (
-    <aside className="w-52 bg-card rounded-2xl flex flex-col overflow-hidden">
-      <div className="p-3 border-b border-border">
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Navigation</span>
-      </div>
+    <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-all duration-300 ${collapsed ? "w-14" : "w-44"}`}>
+      {/* Toggle button at top */}
+      <button
+        onClick={toggle}
+        className="m-1.5 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors flex items-center justify-center"
+        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        {collapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+      </button>
 
-      <nav className="flex-1 overflow-y-auto p-2 no-scrollbar">
+      {!collapsed && (
+        <div className="px-2.5 py-1.5 border-b border-border">
+          <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Navigation</span>
+        </div>
+      )}
+
+      <nav className="flex-1 overflow-y-auto p-1.5 no-scrollbar">
         {navItems.map((item) => {
           const isExpanded = expandedItems.includes(item.id)
           const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`)
@@ -105,36 +120,43 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
             <div key={item.id}>
               <button
                 onClick={() => {
-                  if (hasChildren) {
+                  if (hasChildren && !collapsed) {
                     toggleExpand(item.id)
-                  } else {
+                  } else if (!hasChildren) {
                     onSectionChange(item.id)
+                  } else if (collapsed && hasChildren && item.children) {
+                    onSectionChange(item.children[0].id)
                   }
                 }}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg transition-colors text-left ${
+                title={collapsed ? item.label : undefined}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md transition-colors text-left ${
                   isActive
                     ? "bg-[#00B4E6]/10 text-[#00B4E6]"
                     : isDisabled
                     ? "text-muted-foreground/50"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-                }`}
+                } ${collapsed ? "justify-center" : ""}`}
               >
-                <item.icon className="h-4 w-4 flex-shrink-0" />
-                <span className="text-sm flex-1">{item.label}</span>
-                {isDisabled && (
-                  <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground/70">Off</span>
+                <item.icon className="h-5 w-5 flex-shrink-0" />
+                {!collapsed && (
+                  <>
+                    <span className="text-sm flex-1">{item.label}</span>
+                    {isDisabled && (
+                      <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
+                    )}
+                    {hasChildren &&
+                      (isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
+                  </>
                 )}
-                {hasChildren &&
-                  (isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
               </button>
 
-              {hasChildren && isExpanded && (
-                <div className="ml-4 mt-1 mb-1 flex flex-col gap-0.5">
+              {hasChildren && isExpanded && !collapsed && (
+                <div className="ml-4 mt-0.5 mb-0.5 flex flex-col">
                   {item.children?.map((child) => (
                     <button
                       key={child.id}
                       onClick={() => onSectionChange(child.id)}
-                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition-colors text-left ${
+                      className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors text-left ${
                         activeSection === child.id
                           ? "bg-[#00B4E6]/10 text-[#00B4E6]"
                           : "text-muted-foreground hover:text-foreground hover:bg-secondary"

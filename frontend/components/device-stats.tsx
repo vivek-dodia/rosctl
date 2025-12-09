@@ -40,7 +40,7 @@ export function DeviceStats({ device }: DeviceStatsProps) {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
       {stats.map((stat) => (
-        <div key={stat.label} className="flex items-center gap-3 p-4 bg-card rounded-xl">
+        <div key={stat.label} className="flex items-center gap-2 p-3 bg-card rounded-lg">
           <stat.icon className="h-5 w-5" style={{ color: stat.color }} />
           <div className="flex flex-col min-w-0">
             <span className="text-sm font-semibold text-foreground truncate">{stat.value}</span>

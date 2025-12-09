@@ -4,7 +4,7 @@ import { Wallet } from 'lucide-react'
 
 export function DashboardMetrics() {
   return (
-    <div className="flex flex-col xl:flex-row gap-8 xl:items-center justify-between p-6 bg-[#0D0D0D] rounded-2xl">
+    <div className="flex flex-col xl:flex-row gap-8 xl:items-center justify-between p-6 bg-[#0D0D0D] rounded-lg">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-gray-400">
           <Wallet className="h-5 w-5" />

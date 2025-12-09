@@ -20,7 +20,7 @@ export function GraphsSection() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* CPU Graph */}
-        <div className="bg-card rounded-2xl p-6">
+        <div className="bg-card rounded-lg p-6">
           <h3 className="text-sm font-medium text-foreground mb-4">CPU Usage</h3>
           <div className="h-[200px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -67,7 +67,7 @@ export function GraphsSection() {
         </div>
 
         {/* Memory Graph */}
-        <div className="bg-card rounded-2xl p-6">
+        <div className="bg-card rounded-lg p-6">
           <h3 className="text-sm font-medium text-foreground mb-4">Memory Usage</h3>
           <div className="h-[200px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -114,7 +114,7 @@ export function GraphsSection() {
         </div>
 
         {/* Interface Traffic Graph */}
-        <div className="bg-card rounded-2xl p-6 xl:col-span-2">
+        <div className="bg-card rounded-lg p-6 xl:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-medium text-foreground">Interface Traffic (ether1)</h3>
             <div className="flex items-center gap-4">

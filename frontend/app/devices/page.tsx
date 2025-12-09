@@ -47,14 +47,14 @@ export default function DevicesPage() {
       <Header />
 
       <div className="h-full overflow-y-auto no-scrollbar">
-        <main className="flex gap-6 p-6 pt-20 min-h-full">
+        <main className="flex gap-4 p-4 pt-14 min-h-full">
           <Sidebar />
 
-          <div className="flex-1 flex flex-col gap-6 min-w-0">
+          <div className="flex-1 flex flex-col gap-4 min-w-0">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-2xl font-bold text-foreground">Devices</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">Devices</h1>
+                <p className="text-sm font-medium text-muted-foreground">
                   {devices.length} router{devices.length !== 1 ? "s" : ""} managed
                 </p>
               </div>
@@ -78,7 +78,7 @@ export default function DevicesPage() {
                 <Loader2 className="h-8 w-8 animate-spin text-[#00B4E6]" />
               </div>
             ) : error ? (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+              <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
                 <p className="text-red-500">{error}</p>
                 <button
                   onClick={fetchDevices}
@@ -88,7 +88,7 @@ export default function DevicesPage() {
                 </button>
               </div>
             ) : devices.length === 0 ? (
-              <div className="bg-card rounded-2xl p-12 text-center">
+              <div className="bg-card rounded-lg p-12 text-center">
                 <p className="text-muted-foreground mb-2">No devices found</p>
                 <p className="text-sm text-muted-foreground">
                   Click "Add Device" to add your first RouterOS device

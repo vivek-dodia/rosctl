@@ -47,7 +47,7 @@ const data = [
 
 export function TickerList() {
   return (
-    <div className="bg-[#0D0D0D] rounded-2xl p-6">
+    <div className="bg-[#0D0D0D] rounded-lg p-6">
       <table className="w-full">
         <thead>
           <tr className="text-[#919191] text-sm border-b border-transparent">

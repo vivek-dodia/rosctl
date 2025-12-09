@@ -33,7 +33,7 @@ export function DevicesToolbar({
 }: DevicesToolbarProps) {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   return (
-    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-4 bg-card rounded-2xl">
+    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-3 bg-card rounded-lg">
       {/* Search and Filters */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Search */}

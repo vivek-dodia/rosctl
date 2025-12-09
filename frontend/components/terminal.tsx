@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 import { useTheme } from "next-themes"
 import { api } from "@/lib/api"
-import { Loader2, AlertCircle, RefreshCw, Maximize2, Minimize2, Copy, X } from "lucide-react"
+import { AlertCircle, RefreshCw, Maximize2, Minimize2, Copy, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Status } from "@/components/ui/status"
 import { cn } from "@/lib/utils"
 
 interface TerminalProps {
@@ -376,56 +377,25 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
         className
       )}
     >
-      {/* macOS-style title bar */}
+      {/* Title bar */}
       <div className={cn("flex items-center justify-between px-4 py-3 border-b", bgTitleBar, borderColor)}>
-        {/* Traffic light controls */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            {onClose ? (
-              <button
-                onClick={onClose}
-                className="w-3 h-3 rounded-full bg-[#ff5f57] hover:bg-[#ff5f57]/80 transition-colors flex items-center justify-center group"
-              >
-                <X className="w-2 h-2 text-[#990000] opacity-0 group-hover:opacity-100 transition-opacity" />
-              </button>
-            ) : (
-              <div className="w-3 h-3 rounded-full bg-[#ff5f57]" />
-            )}
-            <div className="w-3 h-3 rounded-full bg-[#febc2e]" />
-            <button
-              onClick={toggleFullscreen}
-              className="w-3 h-3 rounded-full bg-[#28c840] hover:bg-[#28c840]/80 transition-colors flex items-center justify-center group"
-            >
-              {isFullscreen ? (
-                <Minimize2 className="w-2 h-2 text-[#006600] opacity-0 group-hover:opacity-100 transition-opacity" />
-              ) : (
-                <Maximize2 className="w-2 h-2 text-[#006600] opacity-0 group-hover:opacity-100 transition-opacity" />
-              )}
-            </button>
-          </div>
-
-          {/* Status indicator */}
-          <div className="flex items-center gap-2 ml-4">
-            <div
-              className={cn(
-                "w-2 h-2 rounded-full",
-                status === "connected" && "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]",
-                status === "connecting" && "bg-yellow-500 animate-pulse",
-                status === "disconnected" && "bg-neutral-500",
-                status === "error" && "bg-red-500"
-              )}
-            />
-            <span className={cn("text-xs font-mono", textMuted)}>
-              {status === "connecting"
-                ? "Connecting..."
-                : status === "connected"
-                ? "Connected"
-                : status === "error"
-                ? "Error"
-                : "Disconnected"}
-            </span>
-          </div>
-        </div>
+        {/* Status indicator */}
+        <Status
+          status={
+            status === "connected" ? "online" :
+            status === "connecting" ? "busy" :
+            status === "error" ? "offline" :
+            "unknown"
+          }
+          size="sm"
+          pulse={status === "connecting"}
+          label={
+            status === "connecting" ? "Connecting..." :
+            status === "connected" ? "Connected" :
+            status === "error" ? "Error" :
+            "Disconnected"
+          }
+        />
 
         {/* Title */}
         <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">

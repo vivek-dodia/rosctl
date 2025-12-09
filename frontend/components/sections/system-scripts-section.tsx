@@ -50,7 +50,7 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+      <div className="flex items-center justify-center h-64 bg-card rounded-lg">
         <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
       </div>
     )
@@ -58,7 +58,7 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
         <p className="text-red-500 mb-4">{error}</p>
         <Button variant="outline" size="sm" onClick={fetchScripts}>
           <RefreshCw className="h-4 w-4 mr-2" />
@@ -79,13 +79,13 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
       </div>
 
       {scripts.length === 0 ? (
-        <div className="bg-card rounded-2xl p-8 text-center text-muted-foreground">
+        <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           No scripts configured
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {scripts.map((script, idx) => (
-            <div key={`${script.name}-${idx}`} className="bg-card rounded-2xl overflow-hidden">
+            <div key={`${script.name}-${idx}`} className="bg-card rounded-lg overflow-hidden">
               <div
                 className="p-4 flex items-center justify-between cursor-pointer hover:bg-secondary transition-colors"
                 onClick={() => setExpandedScript(expandedScript === script.name ? null : script.name || null)}

@@ -17,7 +17,7 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
         <h2 className="text-lg font-semibold text-foreground">System Reboot</h2>
       </div>
 
-      <div className="bg-card rounded-2xl p-6">
+      <div className="bg-card rounded-lg p-6">
         <div className="flex items-start gap-4 mb-6">
           <div className="p-3 rounded-lg bg-[#EF4444]/10">
             <AlertTriangle className="h-6 w-6 text-[#EF4444]" />

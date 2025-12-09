@@ -80,31 +80,39 @@
   --sidebar-border: oklch(0.9 0 0);
   --sidebar-ring: oklch(0.65 0.19 220);
 
-  /* MikroTik brand colors */
-  --mikrotik-cyan: #00b4e6;
-  --mikrotik-cyan-foreground: #ffffff;
+  /* Brand colors */
+  --brand-cyan: #00b4e6;
+  --brand-cyan-foreground: #ffffff;
   --success: #4ade80;
   --warning: #f59e0b;
   --error: #ef4444;
 }
 
 .dark {
-  --background: oklch(0.08 0 0);
+  /* Dark mode with subtle visual separation */
+  /* background: ~#0a0a0a - deepest dark */
+  --background: oklch(0.09 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.1 0 0);
+  /* card: ~#141414 - slightly elevated surfaces */
+  --card: oklch(0.13 0 0);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.1 0 0);
+  /* popover: same as card */
+  --popover: oklch(0.13 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.65 0.19 220);
   --primary-foreground: oklch(1 0 0);
+  /* secondary: ~#1f1f1f - hover states, inputs */
   --secondary: oklch(0.18 0 0);
   --secondary-foreground: oklch(0.985 0 0);
+  /* muted: same as secondary */
   --muted: oklch(0.18 0 0);
   --muted-foreground: oklch(0.65 0 0);
+  /* accent: ~#1f1f1f - interactive elements */
   --accent: oklch(0.18 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.396 0.141 25.723);
   --destructive-foreground: oklch(0.637 0.237 25.331);
+  /* border: ~#262626 - subtle borders */
   --border: oklch(0.22 0 0);
   --input: oklch(0.22 0 0);
   --ring: oklch(0.65 0.19 220);
@@ -113,10 +121,12 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.1 0 0);
+  /* sidebar: same as card */
+  --sidebar: oklch(0.13 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.65 0.19 220);
   --sidebar-primary-foreground: oklch(1 0 0);
+  /* sidebar-accent: same as secondary */
   --sidebar-accent: oklch(0.18 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.22 0 0);
@@ -169,7 +179,53 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-normal;
+  }
+
+  /* Typography - following shadcn/ui guidelines */
+  h1 {
+    @apply scroll-m-20 text-4xl font-extrabold tracking-tight;
+  }
+
+  h2 {
+    @apply scroll-m-20 text-3xl font-semibold tracking-tight;
+  }
+
+  h3 {
+    @apply scroll-m-20 text-2xl font-semibold tracking-tight;
+  }
+
+  h4 {
+    @apply scroll-m-20 text-xl font-semibold tracking-tight;
+  }
+
+  p {
+    @apply leading-7;
+  }
+
+  /* Ensure proper font weight inheritance */
+  .font-light {
+    font-weight: 300;
+  }
+
+  .font-normal {
+    font-weight: 400;
+  }
+
+  .font-medium {
+    font-weight: 500;
+  }
+
+  .font-semibold {
+    font-weight: 600;
+  }
+
+  .font-bold {
+    font-weight: 700;
+  }
+
+  .font-extrabold {
+    font-weight: 800;
   }
 
   ::selection {
@@ -185,6 +241,27 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  /* Typography utilities - shadcn/ui patterns */
+  .text-lead {
+    @apply text-xl text-muted-foreground;
+  }
+
+  .text-large {
+    @apply text-lg font-semibold;
+  }
+
+  .text-small {
+    @apply text-sm font-medium leading-none;
+  }
+
+  .text-muted {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .text-code {
+    @apply relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm font-semibold;
   }
 }
 

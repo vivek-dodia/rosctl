@@ -123,7 +123,7 @@ export function TerminalSection() {
       <div
         ref={terminalRef}
         onClick={() => inputRef.current?.focus()}
-        className="bg-[#0a0a0a] rounded-2xl p-4 h-[500px] overflow-y-auto font-mono text-sm cursor-text"
+        className="bg-[#0a0a0a] rounded-lg p-4 h-[500px] overflow-y-auto font-mono text-sm cursor-text"
       >
         {history.map((line, i) => (
           <div key={i} className="text-[#4ADE80] whitespace-pre leading-relaxed">

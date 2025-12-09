@@ -35,7 +35,7 @@ const data = [
 
 export function PerformanceChart() {
   return (
-    <div className="flex flex-col gap-6 p-6 bg-[#0D0D0D] rounded-2xl">
+    <div className="flex flex-col gap-6 p-6 bg-[#0D0D0D] rounded-lg">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 md:gap-2 lg:gap-4 flex-wrap">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-medium text-white">Performance</h2>

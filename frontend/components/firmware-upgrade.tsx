@@ -12,7 +12,7 @@ export function FirmwareUpgrade({ selectedDevices }: FirmwareUpgradeProps) {
   const [scheduleMode, setScheduleMode] = useState<"now" | "scheduled">("now")
 
   return (
-    <div className="bg-card rounded-2xl p-6">
+    <div className="bg-card rounded-lg p-6">
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="flex items-start gap-4">
           <div className="p-3 bg-[#00B4E6]/10 rounded-xl">

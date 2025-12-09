@@ -1,16 +1,11 @@
 "use client"
 
-import { ChevronLeft, Wifi, WifiOff, HelpCircle, RotateCw, Download, Terminal, MoreVertical, Settings } from "lucide-react"
+import { ChevronLeft, RotateCw, Download, Terminal, MoreVertical, Settings } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-
-const statusConfig = {
-  online: { icon: Wifi, color: "text-[#4ADE80]", bg: "bg-[#4ADE80]/10", label: "Online" },
-  offline: { icon: WifiOff, color: "text-[#EF4444]", bg: "bg-[#EF4444]/10", label: "Offline" },
-  unknown: { icon: HelpCircle, color: "text-[#6B7280]", bg: "bg-[#6B7280]/10", label: "Unknown" },
-}
+import { Status } from "@/components/ui/status"
 
 interface DeviceHeaderProps {
   device: Device
@@ -19,14 +14,13 @@ interface DeviceHeaderProps {
 }
 
 export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
-  const status = statusConfig[device.status] || statusConfig.unknown
-  const StatusIcon = status.icon
+  const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
   // Display name priority: identity > name > host
   const displayName = device.identity || device.name || device.host
 
   return (
-    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6 bg-card rounded-2xl">
+    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-4 bg-card rounded-lg">
       <div className="flex items-center gap-4">
         <Link
           href="/devices"
@@ -37,11 +31,13 @@ export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
 
         <div className="flex flex-col">
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold text-foreground">{displayName}</h1>
-            <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg ${status.bg}`}>
-              <StatusIcon className={`h-3.5 w-3.5 ${status.color}`} />
-              <span className={`text-xs ${status.color}`}>{status.label}</span>
-            </div>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">{displayName}</h1>
+            <Status
+              status={statusType}
+              showLabel
+              size="sm"
+              pulse={statusType === "online"}
+            />
           </div>
           <div className="flex items-center gap-3 mt-1">
             <span className="text-sm text-muted-foreground">{device.board || "Unknown model"}</span>

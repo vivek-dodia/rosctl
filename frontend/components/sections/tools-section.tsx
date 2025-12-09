@@ -67,7 +67,7 @@ export function ToolsSection({ deviceId }: ToolsSectionProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+      <div className="flex items-center justify-center h-64 bg-card rounded-lg">
         <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
       </div>
     )
@@ -75,7 +75,7 @@ export function ToolsSection({ deviceId }: ToolsSectionProps) {
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
         <p className="text-red-500 mb-4">{error}</p>
         <Button variant="outline" size="sm" onClick={fetchNetwatch}>
           <RefreshCw className="h-4 w-4 mr-2" />
@@ -107,7 +107,7 @@ export function ToolsSection({ deviceId }: ToolsSectionProps) {
       </div>
 
       {activeTab === "netwatch" && (
-        <div className="bg-card rounded-2xl overflow-hidden">
+        <div className="bg-card rounded-lg overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
