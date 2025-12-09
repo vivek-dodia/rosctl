@@ -39,7 +39,7 @@ export function QuickDevices() {
     <div className="flex flex-col gap-3 p-4 bg-card rounded-lg">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">Quick Access</h2>
-        <Link href="/devices" className="text-sm font-medium text-[#00B4E6] hover:underline flex items-center gap-1">
+        <Link href="/devices" className="text-sm font-medium text-foreground hover:underline flex items-center gap-1">
           View All <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
@@ -52,7 +52,7 @@ export function QuickDevices() {
         <div className="flex flex-col items-center justify-center py-8 text-center">
           <Server className="h-8 w-8 text-muted-foreground/50 mb-2" />
           <p className="text-sm text-muted-foreground">No devices yet</p>
-          <Link href="/devices" className="text-sm text-[#00B4E6] hover:underline mt-1">
+          <Link href="/devices" className="text-sm text-foreground hover:underline mt-1">
             Add your first device
           </Link>
         </div>

@@ -81,8 +81,8 @@
   --sidebar-ring: oklch(0.65 0.19 220);
 
   /* Brand colors */
-  --brand-cyan: #00b4e6;
-  --brand-cyan-foreground: #ffffff;
+  --brand-primary: oklch(0.145 0 0);
+  --brand-primary-foreground: #ffffff;
   --success: #4ade80;
   --warning: #f59e0b;
   --error: #ef4444;
@@ -131,6 +131,10 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.22 0 0);
   --sidebar-ring: oklch(0.65 0.19 220);
+
+  /* Brand colors - white in dark mode */
+  --brand-primary: oklch(0.985 0 0);
+  --brand-primary-foreground: oklch(0.145 0 0);
 }
 
 @theme inline {

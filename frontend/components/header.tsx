@@ -15,8 +15,8 @@ export function Header() {
   const { theme, setTheme } = useTheme()
 
   return (
-    <header className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-2.5 bg-card/90 backdrop-blur-xl border-b border-border">
-      <Link href="/" className="text-lg font-bold text-foreground tracking-tight hover:text-[#00B4E6] transition-colors">
+    <header className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-2.5 bg-background">
+      <Link href="/" className="text-xl font-bold text-foreground tracking-tight hover:text-foreground transition-colors">
         rosctl
       </Link>
 
@@ -40,8 +40,8 @@ export function Header() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="flex items-center gap-1.5 px-2 py-1 ml-1 bg-secondary hover:bg-accent rounded-md transition-colors">
-              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-[#00B4E6] to-[#0066CC] flex items-center justify-center">
-                <span className="text-[10px] font-bold text-white">A</span>
+              <div className="h-6 w-6 rounded-full bg-foreground flex items-center justify-center">
+                <span className="text-[10px] font-bold text-background">A</span>
               </div>
               <span className="text-sm text-foreground">Admin</span>
             </button>

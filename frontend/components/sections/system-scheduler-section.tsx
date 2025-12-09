@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Clock, Play, Pause } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface SchedulerData {
   _index?: string
@@ -29,8 +30,8 @@ export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchSchedules = async () => {
-    setLoading(true)
+  const fetchSchedules = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const result = await api.executeCommand(deviceId, "/system/scheduler/print")
@@ -44,18 +45,23 @@ export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchSchedules(false),
+  })
 
   useEffect(() => {
-    fetchSchedules()
-  }, [deviceId])
+    fetchSchedules(true)
+  }, [fetchSchedules])
 
   const isDisabled = (item: SchedulerData) => item.disabled === "true"
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -76,9 +82,9 @@ export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">System Scheduler ({schedules.length})</h2>
-        <Button variant="outline" size="sm" onClick={fetchSchedules}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchSchedules(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -117,7 +123,7 @@ export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Clock className="h-4 w-4 text-[#00B4E6]" />
+                        <Clock className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{schedule.name || "-"}</span>
                       </div>
                     </td>

@@ -75,14 +75,14 @@ export default function DevicesPage() {
 
             {loading ? (
               <div className="flex items-center justify-center h-64">
-                <Loader2 className="h-8 w-8 animate-spin text-[#00B4E6]" />
+                <Loader2 className="h-8 w-8 animate-spin text-foreground" />
               </div>
             ) : error ? (
               <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
                 <p className="text-red-500">{error}</p>
                 <button
                   onClick={fetchDevices}
-                  className="mt-4 text-sm text-[#00B4E6] hover:underline"
+                  className="mt-4 text-sm text-foreground hover:underline"
                 >
                   Try again
                 </button>

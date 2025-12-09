@@ -44,7 +44,7 @@ export function DevicesToolbar({
             placeholder="Search devices..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-10 pr-4 py-2 bg-secondary border border-border rounded-lg text-foreground text-sm w-64 focus:outline-none focus:border-[#00B4E6] transition-colors"
+            className="pl-10 pr-4 py-2 bg-secondary border border-border rounded-lg text-foreground text-sm w-64 focus:outline-none focus:border-foreground transition-colors"
           />
         </div>
 
@@ -120,7 +120,7 @@ export function DevicesToolbar({
       <div className="flex items-center gap-2">
         {selectedCount > 0 && (
           <div className="flex items-center gap-2 mr-2">
-            <span className="text-sm text-[#00B4E6]">{selectedCount} selected</span>
+            <span className="text-sm text-foreground">{selectedCount} selected</span>
             <Button
               variant="outline"
               size="sm"
@@ -151,7 +151,7 @@ export function DevicesToolbar({
           </div>
         )}
         <Button
-          className="bg-[#00B4E6] text-white hover:bg-[#00A0CC]"
+          className="bg-foreground text-white hover:bg-[#00A0CC]"
           onClick={() => setAddDialogOpen(true)}
         >
           <Plus className="h-4 w-4 mr-1" />

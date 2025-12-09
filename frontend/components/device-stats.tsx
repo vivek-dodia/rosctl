@@ -13,7 +13,7 @@ export function DeviceStats({ device }: DeviceStatsProps) {
       icon: Server,
       label: "Architecture",
       value: device.architecture || "-",
-      color: "#00B4E6",
+      color: "currentColor",
     },
     {
       icon: Clock,

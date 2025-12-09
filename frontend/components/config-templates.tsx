@@ -57,19 +57,19 @@ export function ConfigTemplates({ selectedTemplate, onSelectTemplate }: ConfigTe
             onClick={() => onSelectTemplate(template.id)}
             className={`flex items-start gap-3 p-4 rounded-xl text-left transition-colors ${
               selectedTemplate === template.id
-                ? "bg-[#00B4E6]/10 border border-[#00B4E6]/30"
+                ? "bg-foreground/10 border border-foreground/30"
                 : "bg-card border border-transparent hover:bg-secondary"
             }`}
           >
-            <div className={`p-2 rounded-lg ${selectedTemplate === template.id ? "bg-[#00B4E6]/20" : "bg-secondary"}`}>
+            <div className={`p-2 rounded-lg ${selectedTemplate === template.id ? "bg-foreground/20" : "bg-secondary"}`}>
               <template.icon
-                className={`h-5 w-5 ${selectedTemplate === template.id ? "text-[#00B4E6]" : "text-muted-foreground"}`}
+                className={`h-5 w-5 ${selectedTemplate === template.id ? "text-foreground" : "text-muted-foreground"}`}
               />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span
-                  className={`font-medium ${selectedTemplate === template.id ? "text-[#00B4E6]" : "text-foreground"}`}
+                  className={`font-medium ${selectedTemplate === template.id ? "text-foreground" : "text-foreground"}`}
                 >
                   {template.name}
                 </span>

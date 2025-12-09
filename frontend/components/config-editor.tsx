@@ -86,7 +86,7 @@ export function ConfigEditor({ templateId, onApply }: ConfigEditorProps) {
           </Button>
           <Button
             size="sm"
-            className="bg-[#00B4E6] text-white hover:bg-[#00A0CC]"
+            className="bg-foreground text-white hover:bg-[#00A0CC]"
             disabled={selectedDevices.length === 0}
             onClick={onApply}
           >
@@ -115,7 +115,7 @@ export function ConfigEditor({ templateId, onApply }: ConfigEditorProps) {
       <div className="bg-card rounded-lg p-4">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-medium text-foreground">Target Devices</h3>
-          <button onClick={selectAll} className="text-xs text-[#00B4E6] hover:underline">
+          <button onClick={selectAll} className="text-xs text-foreground hover:underline">
             {selectedDevices.length === onlineDevices.length ? "Deselect All" : "Select All"}
           </button>
         </div>
@@ -132,18 +132,18 @@ export function ConfigEditor({ templateId, onApply }: ConfigEditorProps) {
                   onClick={() => toggleDevice(device.id)}
                   className={`flex items-center gap-2 p-3 rounded-xl transition-colors text-left ${
                     isSelected
-                      ? "bg-[#00B4E6]/10 border border-[#00B4E6]/30"
+                      ? "bg-foreground/10 border border-foreground/30"
                       : "bg-secondary border border-transparent hover:bg-accent"
                   }`}
                 >
                   <div
                     className={`w-5 h-5 rounded flex items-center justify-center ${
-                      isSelected ? "bg-[#00B4E6]" : "bg-muted"
+                      isSelected ? "bg-foreground" : "bg-muted"
                     }`}
                   >
                     {isSelected && <Check className="h-3 w-3 text-white" />}
                   </div>
-                  <Server className={`h-4 w-4 ${isSelected ? "text-[#00B4E6]" : "text-muted-foreground"}`} />
+                  <Server className={`h-4 w-4 ${isSelected ? "text-foreground" : "text-muted-foreground"}`} />
                   <div className="flex-1 min-w-0">
                     <span
                       className={`text-sm font-medium block truncate ${isSelected ? "text-foreground" : "text-muted-foreground"}`}

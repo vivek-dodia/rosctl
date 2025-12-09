@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Route } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface RouteData {
   _index?: string
@@ -32,8 +33,8 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchRoutes = async () => {
-    setLoading(true)
+  const fetchRoutes = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const result = await api.executeCommand(deviceId, "/ip/route/print detail")
@@ -47,11 +48,16 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchRoutes(false),
+  })
 
   useEffect(() => {
-    fetchRoutes()
-  }, [deviceId])
+    fetchRoutes(true)
+  }, [fetchRoutes])
 
   const isActive = (route: RouteData) => route.active === "true"
   const isDynamic = (route: RouteData) => route.dynamic === "true"
@@ -60,7 +66,7 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -81,9 +87,9 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">IP Routes ({routes.length})</h2>
-        <Button variant="outline" size="sm" onClick={fetchRoutes}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchRoutes(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -123,7 +129,7 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
                     <td className="p-4">
                       <div className="flex items-center gap-2">
                         <Route className="h-4 w-4 text-muted-foreground" />
-                        <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                        <code className="text-sm text-foreground bg-foreground/10 px-2 py-0.5 rounded">
                           {route.dst_address || "0.0.0.0/0"}
                         </code>
                       </div>

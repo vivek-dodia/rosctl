@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Server } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface DhcpServerData {
   _index?: string
@@ -50,8 +51,8 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
     { id: "leases", label: "Leases", command: "/ip/dhcp-server/lease/print detail" },
   ]
 
-  const fetchData = async (tab: TabType = activeTab) => {
-    setLoading(true)
+  const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const tabConfig = tabs.find((t) => t.id === tab)
@@ -70,11 +71,16 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId, activeTab])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchData(activeTab, false),
+  })
 
   useEffect(() => {
-    fetchData(activeTab)
-  }, [deviceId, activeTab])
+    fetchData(activeTab, true)
+  }, [fetchData, activeTab])
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab)
@@ -83,7 +89,7 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -106,9 +112,9 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
         <h2 className="text-lg font-semibold text-foreground">
           DHCP Server ({activeTab === "servers" ? servers.length : leases.length} {activeTab})
         </h2>
-        <Button variant="outline" size="sm" onClick={() => fetchData()}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -160,7 +166,7 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Server className="h-4 w-4 text-[#00B4E6]" />
+                          <Server className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{server.name || "-"}</span>
                         </div>
                       </td>
@@ -221,7 +227,7 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
                         <span className="text-sm text-muted-foreground">{lease._index || idx}</span>
                       </td>
                       <td className="p-4">
-                        <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                        <code className="text-sm text-foreground bg-foreground/10 px-2 py-0.5 rounded">
                           {lease.address || "-"}
                         </code>
                       </td>

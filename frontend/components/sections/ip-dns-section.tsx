@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Globe2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface DnsSettingsData {
   servers?: string
@@ -78,8 +79,8 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
     }
   }
 
-  const fetchData = async () => {
-    setLoading(true)
+  const fetchData = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       if (activeTab === "settings") {
@@ -94,11 +95,16 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId, activeTab])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchData(false),
+  })
 
   useEffect(() => {
-    fetchData()
-  }, [deviceId, activeTab])
+    fetchData(true)
+  }, [fetchData])
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab)
@@ -107,7 +113,7 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -128,9 +134,9 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">DNS</h2>
-        <Button variant="outline" size="sm" onClick={fetchData}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -166,7 +172,7 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
-                <Globe2 className="h-4 w-4 text-[#00B4E6]" />
+                <Globe2 className="h-4 w-4 text-foreground" />
                 Server Configuration
               </h3>
               <div className="space-y-3">
@@ -257,7 +263,7 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
                         <span className="text-sm text-muted-foreground uppercase">{entry.type || "A"}</span>
                       </td>
                       <td className="p-4">
-                        <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                        <code className="text-sm text-foreground bg-foreground/10 px-2 py-0.5 rounded">
                           {entry.address || entry.data || "-"}
                         </code>
                       </td>

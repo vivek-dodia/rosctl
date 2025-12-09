@@ -34,8 +34,8 @@ export function SystemBackupSection({ deviceId }: SystemBackupSectionProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="p-4 border border-border rounded-xl">
             <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 rounded-lg bg-[#00B4E6]/10">
-                <Download className="h-5 w-5 text-[#00B4E6]" />
+              <div className="p-2 rounded-lg bg-foreground/10">
+                <Download className="h-5 w-5 text-foreground" />
               </div>
               <div>
                 <h4 className="text-sm font-medium text-foreground">Binary Backup</h4>
@@ -78,13 +78,13 @@ export function SystemBackupSection({ deviceId }: SystemBackupSectionProps) {
           <div className="space-y-2">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Binary backup:</p>
-              <code className="text-xs text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-1 rounded block">
+              <code className="text-xs text-foreground bg-foreground/10 px-2 py-1 rounded block">
                 /system backup save name=backup-[date]
               </code>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">Export configuration:</p>
-              <code className="text-xs text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-1 rounded block">
+              <code className="text-xs text-foreground bg-foreground/10 px-2 py-1 rounded block">
                 /export file=config-[date]
               </code>
             </div>

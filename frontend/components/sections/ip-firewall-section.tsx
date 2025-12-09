@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Shield, ShieldOff, Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface FirewallRuleData {
   _index?: string
@@ -41,8 +42,8 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
     { id: "mangle", label: "Mangle", command: "/ip/firewall/mangle/print detail" },
   ]
 
-  const fetchRules = async (tab: TabType = activeTab) => {
-    setLoading(true)
+  const fetchRules = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const tabConfig = tabs.find(t => t.id === tab)
@@ -57,11 +58,16 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId, activeTab])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchRules(activeTab, false),
+  })
 
   useEffect(() => {
-    fetchRules(activeTab)
-  }, [deviceId, activeTab])
+    fetchRules(activeTab, true)
+  }, [fetchRules, activeTab])
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab)
@@ -82,7 +88,7 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -103,9 +109,9 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">IP Firewall ({rules.length} rules)</h2>
-        <Button variant="outline" size="sm" onClick={() => fetchRules()}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchRules(activeTab, false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -168,7 +174,7 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
                             : rule.action === "drop" || rule.action === "reject"
                             ? "bg-[#EF4444]/10 text-[#EF4444]"
                             : rule.action === "masquerade" || rule.action === "src-nat" || rule.action === "dst-nat"
-                            ? "bg-[#00B4E6]/10 text-[#00B4E6]"
+                            ? "bg-foreground/10 text-foreground"
                             : "bg-[#F59E0B]/10 text-[#F59E0B]"
                         }`}
                       >

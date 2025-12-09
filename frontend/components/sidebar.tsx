@@ -1,6 +1,6 @@
 "use client"
 
-import { LayoutDashboard, Server, Settings2, Download, PanelLeftClose, PanelLeft } from "lucide-react"
+import { LayoutDashboard, Server, Settings2, Download, PanelLeft } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSidebar } from "@/components/sidebar-provider"
@@ -18,18 +18,18 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col transition-all duration-300 ${collapsed ? "w-14" : "w-44"}`}
+      className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col transition-[width] duration-200 ease-out ${collapsed ? "w-14" : "w-44"}`}
     >
       {/* Toggle button at top */}
       <button
         onClick={toggle}
-        className="m-1.5 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors flex items-center justify-center"
+        className="m-1.5 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors duration-150 flex items-center justify-center"
         title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
-        {collapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+        <PanelLeft className={`h-5 w-5 transition-transform duration-200 ease-out ${collapsed ? "rotate-0" : "rotate-180"}`} />
       </button>
 
-      <nav className="flex flex-col gap-1 p-1.5 flex-1">
+      <nav className="flex flex-col gap-1 p-1.5 flex-1 overflow-hidden">
         {navItems.map((item) => {
           const isActive = pathname === item.href
           return (
@@ -37,14 +37,20 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               title={collapsed ? item.label : undefined}
-              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md transition-all ${
+              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md transition-colors duration-150 ${
                 isActive
-                  ? "bg-[#00B4E6]/10 text-[#00B4E6]"
+                  ? "bg-foreground/10 text-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary"
               } ${collapsed ? "justify-center" : ""}`}
             >
               <item.icon className="h-5 w-5 flex-shrink-0" />
-              {!collapsed && <span className="text-sm font-medium">{item.label}</span>}
+              <span
+                className={`text-sm font-medium whitespace-nowrap transition-[opacity,transform] duration-200 ease-out ${
+                  collapsed ? "opacity-0 scale-95 w-0" : "opacity-100 scale-100"
+                }`}
+              >
+                {item.label}
+              </span>
             </Link>
           )
         })}

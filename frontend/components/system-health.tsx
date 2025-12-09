@@ -39,7 +39,7 @@ export function SystemHealth() {
   }, [])
 
   const healthMetrics = health ? [
-    { label: "Total Devices", value: health.totalDevices.toString(), icon: Server, color: "#00B4E6" },
+    { label: "Total Devices", value: health.totalDevices.toString(), icon: Server, color: "currentColor" },
     { label: "Online Now", value: health.onlineDevices.toString(), icon: Cpu, color: "#4ADE80" },
     { label: "Groups", value: health.groups.toString(), icon: HardDrive, color: "#F59E0B" },
     { label: "Last Check", value: health.lastUpdated, icon: Clock, color: "#A78BFA" },

@@ -78,13 +78,13 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
           <div className="space-y-2">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Reboot:</p>
-              <code className="text-xs text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-1 rounded block">
+              <code className="text-xs text-foreground bg-foreground/10 px-2 py-1 rounded block">
                 /system reboot
               </code>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1">Shutdown:</p>
-              <code className="text-xs text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-1 rounded block">
+              <code className="text-xs text-foreground bg-foreground/10 px-2 py-1 rounded block">
                 /system shutdown
               </code>
             </div>

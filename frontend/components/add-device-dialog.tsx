@@ -184,7 +184,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   }}
                   className={`h-10 px-4 rounded-md border transition-colors ${
                     apiSsl
-                      ? "bg-[#00B4E6]/20 border-[#00B4E6] text-[#00B4E6]"
+                      ? "bg-foreground/20 border-foreground text-foreground"
                       : "bg-[#1A1A1A] border-[#333] text-gray-400"
                   }`}
                   disabled={loading}
@@ -233,7 +233,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 onClick={() => setEnableTerminal(!enableTerminal)}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
                   enableTerminal
-                    ? "bg-[#00B4E6]/10 border-[#00B4E6] text-[#00B4E6]"
+                    ? "bg-foreground/10 border-foreground text-foreground"
                     : "bg-[#1A1A1A] border-[#333] text-gray-400 hover:border-[#444]"
                 }`}
                 disabled={loading}
@@ -243,7 +243,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   <div className="font-medium">Enable SSH Terminal</div>
                   <div className="text-xs opacity-70">Allow full terminal access via SSH</div>
                 </div>
-                <div className={`w-10 h-6 rounded-full transition-colors ${enableTerminal ? "bg-[#00B4E6]" : "bg-[#333]"}`}>
+                <div className={`w-10 h-6 rounded-full transition-colors ${enableTerminal ? "bg-foreground" : "bg-[#333]"}`}>
                   <div className={`w-5 h-5 rounded-full bg-white mt-0.5 transition-transform ${enableTerminal ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                 </div>
               </button>
@@ -359,7 +359,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 
             {/* Testing state */}
             {testing && (
-              <div className="text-[#00B4E6] text-sm bg-[#00B4E6]/10 p-3 rounded-lg flex items-center gap-2">
+              <div className="text-foreground text-sm bg-foreground/10 p-3 rounded-lg flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>Testing connection...</span>
               </div>
@@ -379,7 +379,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
             <Button
               type="submit"
               disabled={loading || testing || testResult?.success}
-              className="bg-[#00B4E6] text-white hover:bg-[#00A0CC]"
+              className="bg-foreground text-white hover:bg-[#00A0CC]"
             >
               {loading ? (
                 <>

@@ -68,7 +68,7 @@ export function ToolsSection({ deviceId }: ToolsSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -141,7 +141,7 @@ export function ToolsSection({ deviceId }: ToolsSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Activity className="h-4 w-4 text-[#00B4E6]" />
+                          <Activity className="h-4 w-4 text-foreground" />
                           <code className="text-sm text-foreground">{item.host || "-"}</code>
                         </div>
                       </td>

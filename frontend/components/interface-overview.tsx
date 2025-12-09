@@ -158,7 +158,7 @@ export function InterfaceOverview() {
               {(totalRx > 0 || totalTx > 0) && (
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <ArrowDown className="h-3 w-3 text-[#00B4E6]" />
+                    <ArrowDown className="h-3 w-3 text-foreground" />
                     {formatBytes(totalRx)}
                   </span>
                   <span className="flex items-center gap-1">

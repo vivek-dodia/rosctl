@@ -138,7 +138,7 @@ export default function DevicePage() {
               </div>
               <button
                 onClick={() => setEditDialogOpen(true)}
-                className="px-4 py-2 bg-[#00B4E6] text-white rounded-lg hover:bg-[#00A0CC] transition-colors text-sm"
+                className="px-4 py-2 bg-foreground text-white rounded-lg hover:bg-[#00A0CC] transition-colors text-sm"
               >
                 Configure SSH Terminal
               </button>
@@ -164,7 +164,7 @@ export default function DevicePage() {
       <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
         <Header />
         <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-[#00B4E6]" />
+          <Loader2 className="h-8 w-8 animate-spin text-foreground" />
         </div>
       </div>
     )

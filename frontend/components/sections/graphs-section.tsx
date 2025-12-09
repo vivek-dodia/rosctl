@@ -74,8 +74,8 @@ export function GraphsSection() {
               <AreaChart data={data}>
                 <defs>
                   <linearGradient id="memGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#00B4E6" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#00B4E6" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#A78BFA" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#A78BFA" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
@@ -100,14 +100,14 @@ export function GraphsSection() {
                       return (
                         <div className="bg-popover border border-border p-2 rounded-lg">
                           <p className="text-muted-foreground text-xs">{label}</p>
-                          <p className="text-[#00B4E6] text-sm font-medium">{payload[0].value}%</p>
+                          <p className="text-foreground text-sm font-medium">{payload[0].value}%</p>
                         </div>
                       )
                     }
                     return null
                   }}
                 />
-                <Area type="monotone" dataKey="memory" stroke="#00B4E6" strokeWidth={2} fill="url(#memGradient)" />
+                <Area type="monotone" dataKey="memory" stroke="#A78BFA" strokeWidth={2} fill="url(#memGradient)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -119,7 +119,7 @@ export function GraphsSection() {
             <h3 className="text-sm font-medium text-foreground">Interface Traffic (ether1)</h3>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-[#00B4E6]" />
+                <div className="w-3 h-3 rounded-full bg-[#A78BFA]" />
                 <span className="text-xs text-muted-foreground">RX</span>
               </div>
               <div className="flex items-center gap-2">
@@ -133,8 +133,8 @@ export function GraphsSection() {
               <AreaChart data={data}>
                 <defs>
                   <linearGradient id="rxGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#00B4E6" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#00B4E6" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#A78BFA" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#A78BFA" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="txGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#4ADE80" stopOpacity={0.3} />
@@ -162,7 +162,7 @@ export function GraphsSection() {
                       return (
                         <div className="bg-popover border border-border p-2 rounded-lg">
                           <p className="text-muted-foreground text-xs mb-1">{label}</p>
-                          <p className="text-[#00B4E6] text-xs">RX: {payload[0].value} Mbps</p>
+                          <p className="text-foreground text-xs">RX: {payload[0].value} Mbps</p>
                           <p className="text-[#4ADE80] text-xs">TX: {payload[1].value} Mbps</p>
                         </div>
                       )
@@ -170,7 +170,7 @@ export function GraphsSection() {
                     return null
                   }}
                 />
-                <Area type="monotone" dataKey="rxBps" stroke="#00B4E6" strokeWidth={2} fill="url(#rxGradient)" />
+                <Area type="monotone" dataKey="rxBps" stroke="#A78BFA" strokeWidth={2} fill="url(#rxGradient)" />
                 <Area type="monotone" dataKey="txBps" stroke="#4ADE80" strokeWidth={2} fill="url(#txGradient)" />
               </AreaChart>
             </ResponsiveContainer>

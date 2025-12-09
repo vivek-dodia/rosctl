@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Globe } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface DhcpClientData {
   _index?: string
@@ -33,8 +34,8 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchClients = async () => {
-    setLoading(true)
+  const fetchClients = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const result = await api.executeCommand(deviceId, "/ip/dhcp-client/print detail")
@@ -48,11 +49,16 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchClients(false),
+  })
 
   useEffect(() => {
-    fetchClients()
-  }, [deviceId])
+    fetchClients(true)
+  }, [fetchClients])
 
   const isDisabled = (client: DhcpClientData) => client.disabled === "true"
 
@@ -63,7 +69,7 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
       case "searching":
         return "bg-[#F59E0B]/10 text-[#F59E0B]"
       case "requesting":
-        return "bg-[#00B4E6]/10 text-[#00B4E6]"
+        return "bg-foreground/10 text-foreground"
       case "stopped":
         return "bg-[#EF4444]/10 text-[#EF4444]"
       default:
@@ -74,7 +80,7 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -95,9 +101,9 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">DHCP Clients ({clients.length})</h2>
-        <Button variant="outline" size="sm" onClick={fetchClients}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchClients(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -136,13 +142,13 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Globe className="h-4 w-4 text-[#00B4E6]" />
+                        <Globe className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{client.interface || "-"}</span>
                       </div>
                     </td>
                     <td className="p-4">
                       {client.address ? (
-                        <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                        <code className="text-sm text-foreground bg-foreground/10 px-2 py-0.5 rounded">
                           {client.address}
                         </code>
                       ) : (

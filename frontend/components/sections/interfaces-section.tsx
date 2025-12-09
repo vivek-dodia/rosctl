@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { ChevronsUpDown, ArrowUp, ArrowDown, Network, Wifi, Loader2, RefreshCw } from "lucide-react"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface InterfaceData {
   _index?: string
@@ -30,8 +31,8 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchInterfaces = async () => {
-    setLoading(true)
+  const fetchInterfaces = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const result = await api.executeCommand(deviceId, "/interface/print detail")
@@ -45,15 +46,20 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchInterfaces(false),
+  })
 
   useEffect(() => {
-    fetchInterfaces()
-  }, [deviceId])
+    fetchInterfaces(true)
+  }, [fetchInterfaces])
 
   const getInterfaceIcon = (type?: string) => {
     if (type === "wlan" || type === "wireless") {
-      return <Wifi className="h-4 w-4 text-[#00B4E6]" />
+      return <Wifi className="h-4 w-4 text-foreground" />
     }
     return <Network className="h-4 w-4 text-muted-foreground" />
   }
@@ -64,7 +70,7 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -85,9 +91,9 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">Interfaces ({interfaces.length})</h2>
-        <Button variant="outline" size="sm" onClick={fetchInterfaces}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchInterfaces(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 

@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Cpu, HardDrive, MemoryStick, Clock, Thermometer, Zap } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface ResourceData {
   uptime?: string
@@ -35,8 +36,8 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchResources = async () => {
-    setLoading(true)
+  const fetchResources = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const result = await api.executeCommand(deviceId, "/system/resource/print")
@@ -50,11 +51,16 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchResources(false),
+  })
 
   useEffect(() => {
-    fetchResources()
-  }, [deviceId])
+    fetchResources(true)
+  }, [fetchResources])
 
   const parseBytes = (bytesStr?: string): number => {
     if (!bytesStr) return 0
@@ -95,7 +101,7 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -128,17 +134,17 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">System Resources</h2>
-        <Button variant="outline" size="sm" onClick={fetchResources}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchResources(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-card rounded-lg p-6">
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 rounded-lg bg-[#00B4E6]/10">
-              <Cpu className="h-5 w-5 text-[#00B4E6]" />
+            <div className="p-2 rounded-lg bg-foreground/10">
+              <Cpu className="h-5 w-5 text-foreground" />
             </div>
             <div>
               <h3 className="text-sm font-medium text-foreground">CPU</h3>

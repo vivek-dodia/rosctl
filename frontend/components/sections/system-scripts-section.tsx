@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, FileCode, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface ScriptData {
   _index?: string
@@ -27,8 +28,8 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
   const [error, setError] = useState<string | null>(null)
   const [expandedScript, setExpandedScript] = useState<string | null>(null)
 
-  const fetchScripts = async () => {
-    setLoading(true)
+  const fetchScripts = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       const result = await api.executeCommand(deviceId, "/system/script/print")
@@ -42,16 +43,21 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchScripts(false),
+  })
 
   useEffect(() => {
-    fetchScripts()
-  }, [deviceId])
+    fetchScripts(true)
+  }, [fetchScripts])
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -72,9 +78,9 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">System Scripts ({scripts.length})</h2>
-        <Button variant="outline" size="sm" onClick={fetchScripts}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchScripts(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -91,8 +97,8 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
                 onClick={() => setExpandedScript(expandedScript === script.name ? null : script.name || null)}
               >
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-[#00B4E6]/10">
-                    <FileCode className="h-5 w-5 text-[#00B4E6]" />
+                  <div className="p-2 rounded-lg bg-foreground/10">
+                    <FileCode className="h-5 w-5 text-foreground" />
                   </div>
                   <div>
                     <h3 className="text-sm font-medium text-foreground">{script.name || "Unnamed Script"}</h3>

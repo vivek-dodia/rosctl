@@ -42,7 +42,7 @@ export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
           <div className="flex items-center gap-3 mt-1">
             <span className="text-sm text-muted-foreground">{device.board || "Unknown model"}</span>
             <span className="text-sm text-muted-foreground">|</span>
-            <code className="text-sm text-[#00B4E6]">{device.host}</code>
+            <code className="text-sm text-foreground">{device.host}</code>
             {device.version && (
               <>
                 <span className="text-sm text-muted-foreground">|</span>

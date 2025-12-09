@@ -13,12 +13,10 @@ import {
   Wrench,
   Terminal,
   ChevronDown,
-  ChevronRight,
   Shield,
   MapPin,
   Users,
   Activity,
-  PanelLeftClose,
   PanelLeft,
 } from "lucide-react"
 import { useState } from "react"
@@ -92,21 +90,19 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   }
 
   return (
-    <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-all duration-300 ${collapsed ? "w-14" : "w-44"}`}>
+    <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-[width] duration-200 ease-out ${collapsed ? "w-14" : "w-44"}`}>
       {/* Toggle button at top */}
       <button
         onClick={toggle}
-        className="m-1.5 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors flex items-center justify-center"
+        className="m-1.5 p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors duration-150 flex items-center justify-center"
         title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
-        {collapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+        <PanelLeft className={`h-5 w-5 transition-transform duration-200 ease-out ${collapsed ? "rotate-0" : "rotate-180"}`} />
       </button>
 
-      {!collapsed && (
-        <div className="px-2.5 py-1.5 border-b border-border">
-          <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Navigation</span>
-        </div>
-      )}
+      <div className={`px-2.5 py-1.5 border-b border-border overflow-hidden transition-[opacity,height] duration-200 ease-out ${collapsed ? "opacity-0 h-0 py-0 border-b-0" : "opacity-100 h-auto"}`}>
+        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Navigation</span>
+      </div>
 
       <nav className="flex-1 overflow-y-auto p-1.5 no-scrollbar">
         {navItems.map((item) => {
@@ -129,44 +125,49 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                   }
                 }}
                 title={collapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md transition-colors text-left ${
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md transition-colors duration-150 text-left ${
                   isActive
-                    ? "bg-[#00B4E6]/10 text-[#00B4E6]"
+                    ? "bg-foreground/10 text-foreground"
                     : isDisabled
                     ? "text-muted-foreground/50"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary"
                 } ${collapsed ? "justify-center" : ""}`}
               >
                 <item.icon className="h-5 w-5 flex-shrink-0" />
-                {!collapsed && (
-                  <>
-                    <span className="text-sm flex-1">{item.label}</span>
-                    {isDisabled && (
-                      <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
-                    )}
-                    {hasChildren &&
-                      (isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
-                  </>
+                <span
+                  className={`text-sm flex-1 whitespace-nowrap transition-[opacity,transform] duration-200 ease-out ${
+                    collapsed ? "opacity-0 scale-95 w-0 overflow-hidden" : "opacity-100 scale-100"
+                  }`}
+                >
+                  {item.label}
+                </span>
+                {!collapsed && isDisabled && (
+                  <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70 transition-opacity duration-200">Off</span>
+                )}
+                {!collapsed && hasChildren && (
+                  <ChevronDown className={`h-3 w-3 transition-transform duration-200 ease-out ${isExpanded ? "rotate-0" : "-rotate-90"}`} />
                 )}
               </button>
 
-              {hasChildren && isExpanded && !collapsed && (
-                <div className="ml-4 mt-0.5 mb-0.5 flex flex-col">
-                  {item.children?.map((child) => (
-                    <button
-                      key={child.id}
-                      onClick={() => onSectionChange(child.id)}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors text-left ${
-                        activeSection === child.id
-                          ? "bg-[#00B4E6]/10 text-[#00B4E6]"
-                          : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-                      }`}
-                    >
-                      <span className="text-sm">{child.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div
+                className={`ml-4 flex flex-col overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
+                  hasChildren && isExpanded && !collapsed ? "max-h-96 opacity-100 mt-0.5 mb-0.5" : "max-h-0 opacity-0"
+                }`}
+              >
+                {item.children?.map((child) => (
+                  <button
+                    key={child.id}
+                    onClick={() => onSectionChange(child.id)}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors duration-150 text-left ${
+                      activeSection === child.id
+                        ? "bg-foreground/10 text-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    <span className="text-sm whitespace-nowrap">{child.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )
         })}

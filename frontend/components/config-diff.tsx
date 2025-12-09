@@ -94,7 +94,7 @@ export function ConfigDiff({ onBack }: ConfigDiffProps) {
           </div>
 
           <Button
-            className="bg-[#00B4E6] text-white hover:bg-[#00A0CC]"
+            className="bg-foreground text-white hover:bg-[#00A0CC]"
             disabled={isDeploying}
             onClick={() => setIsDeploying(true)}
           >
@@ -111,7 +111,7 @@ export function ConfigDiff({ onBack }: ConfigDiffProps) {
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <div className="flex items-center gap-3">
                 <span className="font-medium text-foreground">{item.device}</span>
-                <code className="text-xs text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">{item.ip}</code>
+                <code className="text-xs text-foreground bg-foreground/10 px-2 py-0.5 rounded">{item.ip}</code>
               </div>
               <div className="flex items-center gap-2">
                 {item.status === "ready" ? (

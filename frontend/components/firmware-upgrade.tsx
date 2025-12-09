@@ -15,8 +15,8 @@ export function FirmwareUpgrade({ selectedDevices }: FirmwareUpgradeProps) {
     <div className="bg-card rounded-lg p-6">
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="flex items-start gap-4">
-          <div className="p-3 bg-[#00B4E6]/10 rounded-xl">
-            <Download className="h-6 w-6 text-[#00B4E6]" />
+          <div className="p-3 bg-foreground/10 rounded-xl">
+            <Download className="h-6 w-6 text-foreground" />
           </div>
           <div>
             <h2 className="text-lg font-semibold text-foreground">RouterOS 7.14.2 (stable)</h2>
@@ -52,7 +52,7 @@ export function FirmwareUpgrade({ selectedDevices }: FirmwareUpgradeProps) {
             </button>
           </div>
 
-          <Button className="bg-[#00B4E6] text-white hover:bg-[#00A0CC]" disabled={selectedDevices.length === 0}>
+          <Button className="bg-foreground text-white hover:bg-[#00A0CC]" disabled={selectedDevices.length === 0}>
             <Download className="h-4 w-4 mr-1" />
             Upgrade {selectedDevices.length > 0 ? `(${selectedDevices.length})` : ""}
           </Button>

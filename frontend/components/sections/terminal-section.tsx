@@ -146,7 +146,7 @@ export function TerminalSection() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Type <code className="text-[#00B4E6]">?</code> for help. Use arrow keys for command history.
+        Type <code className="text-foreground">?</code> for help. Use arrow keys for command history.
       </p>
     </div>
   )

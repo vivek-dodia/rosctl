@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import { Loader2, RefreshCw, Layers } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface BridgeData {
   _index?: string
@@ -51,8 +52,8 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("bridges")
 
-  const fetchData = async (tab: TabType = activeTab) => {
-    setLoading(true)
+  const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
+    if (showLoading) setLoading(true)
     setError(null)
     try {
       if (tab === "bridges") {
@@ -75,11 +76,16 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [deviceId, activeTab])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchData(activeTab, false),
+  })
 
   useEffect(() => {
-    fetchData(activeTab)
-  }, [deviceId, activeTab])
+    fetchData(activeTab, true)
+  }, [fetchData, activeTab])
 
   const isRunning = (bridge: BridgeData) => bridge.running === "true"
   const isDisabled = (item: BridgeData | BridgePortData) => item.disabled === "true"
@@ -87,7 +93,7 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
-        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
       </div>
     )
   }
@@ -110,9 +116,9 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
         <h2 className="text-lg font-semibold text-foreground">
           Bridge ({activeTab === "bridges" ? bridges.length : ports.length})
         </h2>
-        <Button variant="outline" size="sm" onClick={() => fetchData()}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+        <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
@@ -170,7 +176,7 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Layers className="h-4 w-4 text-[#00B4E6]" />
+                          <Layers className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{bridge.name || "-"}</span>
                         </div>
                       </td>

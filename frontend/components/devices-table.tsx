@@ -46,7 +46,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                   type="checkbox"
                   checked={allSelected}
                   onChange={toggleAll}
-                  className="rounded border-border bg-secondary text-[#00B4E6] focus:ring-[#00B4E6]"
+                  className="rounded border-border bg-secondary text-foreground focus:ring-foreground"
                 />
               </th>
               <th className="px-3 py-2 text-left font-medium">
@@ -79,7 +79,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                 <tr
                   key={device.id}
                   className={`border-b border-border last:border-0 transition-colors ${
-                    isSelected ? "bg-[#00B4E6]/5" : "hover:bg-secondary"
+                    isSelected ? "bg-foreground/5" : "hover:bg-secondary"
                   }`}
                 >
                   <td className="px-3 py-2">
@@ -87,7 +87,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleOne(device.id)}
-                      className="rounded border-border bg-secondary text-[#00B4E6] focus:ring-[#00B4E6]"
+                      className="rounded border-border bg-secondary text-foreground focus:ring-foreground"
                     />
                   </td>
                   <td className="px-3 py-2">
@@ -104,7 +104,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                     <span className="text-sm text-muted-foreground">{device.board || "-"}</span>
                   </td>
                   <td className="px-3 py-2">
-                    <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-1.5 py-0.5 rounded">
+                    <code className="text-sm text-foreground bg-foreground/10 px-1.5 py-0.5 rounded">
                       {device.host}
                     </code>
                   </td>
@@ -120,7 +120,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                   </td>
                   <td className="px-3 py-2">
                     {device.group ? (
-                      <span className="text-xs px-1.5 py-0.5 bg-[#00B4E6]/10 text-[#00B4E6] rounded-full">
+                      <span className="text-xs px-1.5 py-0.5 bg-foreground/10 text-foreground rounded-full">
                         {device.group}
                       </span>
                     ) : (
