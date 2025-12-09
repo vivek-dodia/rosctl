@@ -2,32 +2,53 @@
 
 RouterOS fleet management controller - manage your MikroTik devices from a single dashboard.
 
-## Current Status
-
-**Backend: COMPLETE** - Ready to run
-- FastAPI with async SQLAlchemy
-- Device CRUD with encrypted credential storage
-- SSH terminal WebSocket proxy (asyncssh)
-- JWT authentication (login/register)
-- Alembic migrations ready
-
-**Frontend: PARTIAL** - UI exists, needs API integration
-- Dashboard, device list, device detail pages (using mock data)
-- xterm.js terminal component ready (`components/terminal.tsx`)
-- API client ready (`lib/api.ts`)
-- TODO: Wire pages to use real API instead of mock data
-- TODO: Add login page
-
 ## Features
 
-- **Device Management** - Add, edit, remove RouterOS devices
-- **SSH Terminal** - Browser-based terminal to any managed device
+- **Device Management** - Add, edit, remove RouterOS devices with encrypted credential storage
+- **SSH Terminal** - Browser-based terminal to any managed device via xterm.js
 - **Fleet Overview** - Dashboard showing device status at a glance
 - **Real-time Status** - See which devices are online/offline
+- **RouterOS API Integration** - Execute commands and view device info
+
+## Screenshots
+
+The dashboard provides a clean overview of your fleet:
+- Device list with status indicators (online/offline)
+- Click any device to view details and open SSH terminal
+- Edit device credentials, enable/disable SSH terminal access
 
 ## Architecture
 
 Controller-direct mode: the rosctl server connects TO your routers via SSH/API. Works with any RouterOS device with SSH enabled - no agent software required.
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    CONTROLLER HOST                       │
+│  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐  │
+│  │   Frontend   │  │   Backend    │  │ SSH Sessions  │  │
+│  │   (Next.js)  │  │   (FastAPI)  │  │  (asyncssh)   │  │
+│  │              │  │              │  │               │  │
+│  │  • Dashboard │  │  • REST API  │  │  • 1 per      │  │
+│  │  • Devices   │  │  • WS proxy  │  │    terminal   │  │
+│  │  • Terminal  │  │              │  │               │  │
+│  └──────────────┘  └──────────────┘  └───────────────┘  │
+│                                                          │
+│  ┌──────────────┐                                        │
+│  │  PostgreSQL  │                                        │
+│  │  • Devices   │                                        │
+│  │  • Users     │                                        │
+│  └──────────────┘                                        │
+└─────────────────────────────────────────────────────────┘
+                            │
+                  Management Network
+                            │
+       ┌────────────────────┼────────────────────┐
+       │                    │                    │
+  ┌────┴────┐          ┌────┴────┐          ┌────┴────┐
+  │ CCR2004 │          │ RB5009  │          │ hAP ax³ │
+  │ :22 SSH │          │ :22 SSH │          │ :22 SSH │
+  └─────────┘          └─────────┘          └─────────┘
+```
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for full details.
 
@@ -35,14 +56,19 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for full details.
 
 ### Prerequisites
 
-- Python 3.12+
-- Node.js 20+
-- PostgreSQL 16+
-- pnpm
+- Docker & Docker Compose
 
-### Option 1: Docker Compose (Recommended)
+### Start the Stack
 
 ```bash
+# Clone the repo
+git clone https://github.com/vivek-dodia/rosctl.git
+cd rosctl
+
+# Copy environment files
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
+
 # Start all services
 docker compose up -d
 
@@ -50,82 +76,60 @@ docker compose up -d
 # Frontend: http://localhost:3000
 ```
 
-### Option 2: Local Development
+### Configuration
 
-**1. Start PostgreSQL**
-
-Either run PostgreSQL locally or via Docker:
-```bash
-docker run -d --name rosctl-db \
-  -e POSTGRES_USER=rosctl \
-  -e POSTGRES_PASSWORD=rosctl \
-  -e POSTGRES_DB=rosctl \
-  -p 5432:5432 \
-  postgres:16-alpine
-```
-
-**2. Set up Backend**
+Edit `backend/.env`:
 
 ```bash
-cd backend
+# Database (auto-configured by docker-compose)
+DATABASE_URL=postgresql+asyncpg://rosctl:rosctl@db:5432/rosctl
 
-# Create virtual environment (optional but recommended)
-python -m venv venv
-venv\Scripts\activate  # Windows
-# source venv/bin/activate  # Linux/Mac
+# Security
+SECRET_KEY=change-this-in-production
+AUTH_DISABLED=true  # Set to false for multi-user with login
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy environment file
-cp .env.example .env
-# Edit .env if needed
-
-# Run database migrations
-alembic upgrade head
-
-# Start the server
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Server
+HOST=0.0.0.0
+PORT=8000
+LOG_LEVEL=DEBUG
 ```
 
-**3. Set up Frontend**
+When `AUTH_DISABLED=true`, no login is required - useful for local/single-user deployments.
 
-```bash
-cd frontend
+## Usage
 
-# Install dependencies
-pnpm install
+### 1. Add a Device
 
-# Start dev server
-pnpm dev
-```
+Click "Add Device" and enter:
+- **Host**: IP or hostname of your RouterOS device
+- **API Username/Password**: RouterOS user credentials
+- **Enable SSH Terminal** (optional): Check to enable browser terminal
+  - SSH credentials (defaults to API credentials if not specified)
 
-## API Documentation
+### 2. View Device Details
 
-Once the backend is running, visit:
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
+Click any device to see:
+- System resources (CPU, memory, uptime)
+- Interfaces and IP addresses
+- Firewall rules, routes, ARP table
+- DHCP leases and more
 
-## First Steps
+### 3. Open SSH Terminal
 
-1. Register an admin account at `/api/v1/auth/register`
-2. Login to get a JWT token
-3. Add your first RouterOS device
-4. Test the connection
-5. Open a terminal session
+If SSH is enabled for the device, the Terminal tab provides a full xterm.js terminal session directly to the router.
 
 ## RouterOS Device Setup
 
 On each router you want to manage:
 
 ```routeros
-# Enable SSH
+# Enable SSH (if not already)
 /ip/service/set ssh disabled=no port=22
 
-# Create a user for rosctl
+# Create a user for rosctl (or use existing admin)
 /user/add name=rosctl group=full password="your-strong-password"
 
-# (Optional) Restrict access to controller IP
+# (Optional) Restrict access to controller IP only
 /ip/firewall/filter/add chain=input src-address=<controller-ip> \
     dst-port=22 protocol=tcp action=accept \
     comment="rosctl: Allow controller SSH" place-before=0
@@ -137,52 +141,84 @@ On each router you want to manage:
 rosctl/
 ├── backend/              # FastAPI backend
 │   ├── app/
-│   │   ├── api/          # API endpoints
+│   │   ├── api/          # REST endpoints + WebSocket terminal
 │   │   ├── core/         # Security, SSH manager
 │   │   ├── models/       # SQLAlchemy models
 │   │   └── schemas/      # Pydantic schemas
 │   └── alembic/          # Database migrations
-├── frontend/             # Next.js frontend
-│   ├── app/              # Pages
-│   └── components/       # React components
-├── ARCHITECTURE.md       # Full architecture spec
-└── docker-compose.yml    # Local dev stack
+├── frontend/             # Next.js 15 frontend
+│   ├── app/              # App router pages
+│   ├── components/       # React components (shadcn/ui)
+│   └── lib/              # API client, utilities
+├── docker-compose.yml    # Full stack deployment
+└── ARCHITECTURE.md       # Technical specification
 ```
 
-## Next Steps (After Docker is Running)
+## API Documentation
 
-1. **Start the stack:**
-   ```bash
-   docker compose up -d
-   ```
+Once the backend is running:
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
 
-2. **Run database migrations:**
-   ```bash
-   cd backend
-   alembic upgrade head
-   ```
+### Key Endpoints
 
-3. **Test the API:**
-   - Open http://localhost:8000/docs
-   - Register a user: `POST /api/v1/auth/register`
-   - Login: `POST /api/v1/auth/login`
-   - Add a device: `POST /api/v1/devices`
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/devices` | List all devices |
+| POST | `/api/v1/devices` | Add new device |
+| GET | `/api/v1/devices/{id}` | Get device details |
+| PUT | `/api/v1/devices/{id}` | Update device |
+| DELETE | `/api/v1/devices/{id}` | Delete device |
+| POST | `/api/v1/devices/{id}/test` | Test SSH/API connection |
+| POST | `/api/v1/devices/{id}/command` | Execute RouterOS command |
+| WS | `/api/v1/devices/{id}/terminal` | SSH terminal WebSocket |
 
-4. **Wire up the frontend:**
-   - Replace `mockDevices` imports with `api.getDevices()`
-   - Add login page at `/login`
-   - Use the new `<Terminal deviceId={id} />` component
+## Development
 
-## Key Files
+### Local Development (without Docker)
 
-| File | Purpose |
-|------|---------|
-| `backend/app/main.py` | FastAPI entry point |
-| `backend/app/api/devices.py` | Device CRUD endpoints |
-| `backend/app/api/terminal.py` | WebSocket SSH proxy |
-| `backend/app/core/ssh_manager.py` | SSH session management |
-| `frontend/lib/api.ts` | API client with all endpoints |
-| `frontend/components/terminal.tsx` | xterm.js terminal component |
+**Backend:**
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate  # Windows
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+**Frontend:**
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+### Rebuild After Changes
+
+```bash
+# Rebuild specific service
+docker compose up -d --build backend
+docker compose up -d --build frontend
+
+# View logs
+docker compose logs -f backend
+```
+
+## Tech Stack
+
+### Backend
+- FastAPI 0.115+
+- PostgreSQL 16 + asyncpg
+- SQLAlchemy 2.0 (async)
+- asyncssh for SSH terminal
+- Pydantic v2
+
+### Frontend
+- Next.js 15 (App Router)
+- React 19
+- shadcn/ui + Tailwind CSS
+- xterm.js for terminal emulation
 
 ## License
 
