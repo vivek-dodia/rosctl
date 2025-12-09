@@ -1,0 +1,283 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Loader2, RefreshCw, Wifi, WifiOff } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+
+interface WirelessInterfaceData {
+  _index?: string
+  name?: string
+  default_name?: string
+  mtu?: string
+  mac_address?: string
+  arp?: string
+  mode?: string
+  ssid?: string
+  band?: string
+  channel_width?: string
+  frequency?: string
+  scan_list?: string
+  wireless_protocol?: string
+  security_profile?: string
+  rate_set?: string
+  running?: string
+  disabled?: string
+}
+
+interface WirelessRegistrationData {
+  _index?: string
+  interface?: string
+  mac_address?: string
+  ap?: string
+  signal_strength?: string
+  signal_to_noise?: string
+  tx_rate?: string
+  rx_rate?: string
+  uptime?: string
+  last_activity?: string
+  bytes?: string
+  packets?: string
+}
+
+interface WirelessSectionProps {
+  deviceId: number
+}
+
+type TabType = "interfaces" | "registrations"
+
+export function WirelessSection({ deviceId }: WirelessSectionProps) {
+  const [interfaces, setInterfaces] = useState<WirelessInterfaceData[]>([])
+  const [registrations, setRegistrations] = useState<WirelessRegistrationData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<TabType>("interfaces")
+
+  const fetchData = async (tab: TabType = activeTab) => {
+    setLoading(true)
+    setError(null)
+    try {
+      if (tab === "interfaces") {
+        const result = await api.executeCommand(deviceId, "/interface/wireless/print detail")
+        if (result.success && result.data) {
+          setInterfaces(result.data as WirelessInterfaceData[])
+        } else {
+          setError(result.error || "Failed to fetch wireless interfaces")
+        }
+      } else {
+        const result = await api.executeCommand(deviceId, "/interface/wireless/registration-table/print detail")
+        if (result.success && result.data) {
+          setRegistrations(result.data as WirelessRegistrationData[])
+        } else {
+          setError(result.error || "Failed to fetch registrations")
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch wireless data")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchData(activeTab)
+  }, [deviceId, activeTab])
+
+  const isRunning = (iface: WirelessInterfaceData) => iface.running === "true"
+  const isDisabled = (iface: WirelessInterfaceData) => iface.disabled === "true"
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          Wireless ({activeTab === "interfaces" ? interfaces.length : registrations.length})
+        </h2>
+        <Button variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit">
+        <button
+          onClick={() => setActiveTab("interfaces")}
+          className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+            activeTab === "interfaces" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Interfaces
+        </button>
+        <button
+          onClick={() => setActiveTab("registrations")}
+          className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+            activeTab === "registrations" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Registrations
+        </button>
+      </div>
+
+      {activeTab === "interfaces" ? (
+        interfaces.length === 0 ? (
+          <div className="bg-card rounded-2xl p-8 text-center text-muted-foreground">
+            No wireless interfaces found
+          </div>
+        ) : (
+          <div className="bg-card rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="text-muted-foreground text-sm border-b border-border">
+                    <th className="p-4 text-left font-medium w-12">#</th>
+                    <th className="p-4 text-left font-medium">Name</th>
+                    <th className="p-4 text-left font-medium">Mode</th>
+                    <th className="p-4 text-left font-medium">SSID</th>
+                    <th className="p-4 text-left font-medium">Band</th>
+                    <th className="p-4 text-left font-medium">Frequency</th>
+                    <th className="p-4 text-left font-medium">MAC Address</th>
+                    <th className="p-4 text-left font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {interfaces.map((iface, idx) => (
+                    <tr
+                      key={`${iface.name}-${idx}`}
+                      className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                        isDisabled(iface) ? "opacity-50" : ""
+                      }`}
+                    >
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{iface._index || idx}</span>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          <Wifi className="h-4 w-4 text-[#00B4E6]" />
+                          <span className="text-sm font-medium text-foreground">{iface.name || "-"}</span>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground capitalize">{iface.mode || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-foreground">{iface.ssid || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{iface.band || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{iface.frequency || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <code className="text-sm text-muted-foreground">{iface.mac_address || "-"}</code>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
+                            isDisabled(iface)
+                              ? "bg-[#6B7280]/10 text-[#6B7280]"
+                              : isRunning(iface)
+                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              : "bg-[#EF4444]/10 text-[#EF4444]"
+                          }`}
+                        >
+                          {isDisabled(iface) ? (
+                            <>
+                              <WifiOff className="h-3 w-3" />
+                              disabled
+                            </>
+                          ) : isRunning(iface) ? (
+                            <>
+                              <Wifi className="h-3 w-3" />
+                              running
+                            </>
+                          ) : (
+                            <>
+                              <WifiOff className="h-3 w-3" />
+                              down
+                            </>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      ) : registrations.length === 0 ? (
+        <div className="bg-card rounded-2xl p-8 text-center text-muted-foreground">
+          No wireless clients registered
+        </div>
+      ) : (
+        <div className="bg-card rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Interface</th>
+                  <th className="p-4 text-left font-medium">MAC Address</th>
+                  <th className="p-4 text-left font-medium">Signal</th>
+                  <th className="p-4 text-left font-medium">TX Rate</th>
+                  <th className="p-4 text-left font-medium">RX Rate</th>
+                  <th className="p-4 text-left font-medium">Uptime</th>
+                </tr>
+              </thead>
+              <tbody>
+                {registrations.map((reg, idx) => (
+                  <tr
+                    key={`${reg.mac_address}-${idx}`}
+                    className="border-b border-border last:border-0 hover:bg-secondary transition-colors"
+                  >
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{reg._index || idx}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-foreground">{reg.interface || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{reg.mac_address || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-foreground">{reg.signal_strength || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{reg.tx_rate || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{reg.rx_rate || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{reg.uptime || "-"}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

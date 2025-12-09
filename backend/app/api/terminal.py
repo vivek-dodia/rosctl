@@ -1,0 +1,157 @@
+import json
+import logging
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, status, Query
+from sqlalchemy import select
+
+from app.database import async_session_maker
+from app.core.security import decrypt_credential, decode_access_token
+from app.core.ssh_manager import ssh_manager
+from app.models import Device
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+async def get_device_for_terminal(device_id: int) -> Device:
+    """Get device from database for terminal connection."""
+    async with async_session_maker() as db:
+        result = await db.execute(select(Device).where(Device.id == device_id))
+        device = result.scalar_one_or_none()
+        if device is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Device not found",
+            )
+        return device
+
+
+@router.websocket("/devices/{device_id}/terminal")
+async def terminal_websocket(
+    websocket: WebSocket,
+    device_id: int,
+    token: str = Query(default="", description="JWT token for authentication"),
+):
+    """
+    WebSocket endpoint for SSH terminal proxy.
+
+    Connect with: ws://host/api/v1/devices/{id}/terminal?token=<jwt>
+
+    Messages from client:
+    - {"type": "input", "data": "<base64>"}  - Send input to terminal
+    - {"type": "resize", "cols": 120, "rows": 40}  - Resize terminal
+
+    Messages from server:
+    - {"type": "output", "data": "<base64>"}  - Terminal output
+    - {"type": "status", "connected": true/false}  - Connection status
+    - {"type": "error", "message": "..."}  - Error message
+    """
+    settings = get_settings()
+
+    # Verify token (skip if auth is disabled)
+    if not settings.auth_disabled:
+        payload = decode_access_token(token)
+        if payload is None:
+            await websocket.close(code=4001, reason="Invalid or expired token")
+            return
+
+    # Accept the WebSocket connection
+    await websocket.accept()
+    logger.info(f"WebSocket accepted for device {device_id}")
+
+    session_id = None
+
+    try:
+        # Get device from database
+        device = await get_device_for_terminal(device_id)
+        logger.info(f"Found device: {device.host}, ssh_port: {device.ssh_port}")
+
+        # Decrypt credentials - fall back to API credentials if SSH not set
+        ssh_password = device.ssh_password or device.api_password
+        logger.info(f"SSH password set: {bool(device.ssh_password)}, API password set: {bool(device.api_password)}")
+        password = decrypt_credential(ssh_password) if ssh_password else None
+
+        # Use SSH user if set, otherwise use API user
+        username = device.ssh_user or device.api_user
+        logger.info(f"Using username: {username}")
+
+        if not password:
+            logger.error("No credentials configured for this device")
+            await websocket.send_json({
+                "type": "error",
+                "message": "No credentials configured for this device",
+            })
+            await websocket.close(code=4002, reason="No credentials")
+            return
+
+        # Create SSH session
+        try:
+            logger.info(f"Creating SSH session to {device.host}:{device.ssh_port}")
+            session_id = await ssh_manager.create_session(
+                device_id=device.id,
+                host=device.host,
+                port=device.ssh_port,
+                username=username,
+                password=password,
+                websocket=websocket,
+            )
+            logger.info(f"SSH session created: {session_id}")
+
+            # Notify client that connection is established
+            await websocket.send_json({
+                "type": "status",
+                "connected": True,
+            })
+
+        except ConnectionError as e:
+            logger.error(f"SSH connection failed: {e}")
+            await websocket.send_json({
+                "type": "error",
+                "message": str(e),
+            })
+            await websocket.close(code=4003, reason="SSH connection failed")
+            return
+
+        # Handle incoming messages from client
+        while True:
+            try:
+                data = await websocket.receive_text()
+                message = json.loads(data)
+
+                msg_type = message.get("type")
+
+                if msg_type == "input":
+                    # Send input to SSH
+                    input_data = message.get("data", "")
+                    await ssh_manager.send_input(session_id, input_data)
+
+                elif msg_type == "resize":
+                    # Resize terminal
+                    cols = message.get("cols", 120)
+                    rows = message.get("rows", 40)
+                    await ssh_manager.resize_terminal(session_id, cols, rows)
+
+                elif msg_type == "ping":
+                    # Respond to ping
+                    await websocket.send_json({"type": "pong"})
+
+            except json.JSONDecodeError:
+                await websocket.send_json({
+                    "type": "error",
+                    "message": "Invalid JSON message",
+                })
+
+    except WebSocketDisconnect:
+        pass
+    except Exception as e:
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "message": f"Unexpected error: {str(e)}",
+            })
+        except Exception:
+            pass
+    finally:
+        # Clean up SSH session
+        if session_id:
+            await ssh_manager.close_session(session_id)

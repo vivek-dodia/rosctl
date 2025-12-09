@@ -1,0 +1,296 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Loader2, RefreshCw, Layers } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+
+interface BridgeData {
+  _index?: string
+  name?: string
+  mtu?: string
+  actual_mtu?: string
+  l2mtu?: string
+  mac_address?: string
+  arp?: string
+  protocol_mode?: string
+  fast_forward?: string
+  igmp_snooping?: string
+  auto_mac?: string
+  ageing_time?: string
+  admin_mac?: string
+  running?: string
+  disabled?: string
+}
+
+interface BridgePortData {
+  _index?: string
+  interface?: string
+  bridge?: string
+  priority?: string
+  path_cost?: string
+  horizon?: string
+  edge?: string
+  point_to_point?: string
+  hw?: string
+  auto_isolate?: string
+  inactive?: string
+  disabled?: string
+}
+
+interface BridgeSectionProps {
+  deviceId: number
+}
+
+type TabType = "bridges" | "ports"
+
+export function BridgeSection({ deviceId }: BridgeSectionProps) {
+  const [bridges, setBridges] = useState<BridgeData[]>([])
+  const [ports, setPorts] = useState<BridgePortData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<TabType>("bridges")
+
+  const fetchData = async (tab: TabType = activeTab) => {
+    setLoading(true)
+    setError(null)
+    try {
+      if (tab === "bridges") {
+        const result = await api.executeCommand(deviceId, "/interface/bridge/print detail")
+        if (result.success && result.data) {
+          setBridges(result.data as BridgeData[])
+        } else {
+          setError(result.error || "Failed to fetch bridges")
+        }
+      } else {
+        const result = await api.executeCommand(deviceId, "/interface/bridge/port/print detail")
+        if (result.success && result.data) {
+          setPorts(result.data as BridgePortData[])
+        } else {
+          setError(result.error || "Failed to fetch bridge ports")
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch bridge data")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchData(activeTab)
+  }, [deviceId, activeTab])
+
+  const isRunning = (bridge: BridgeData) => bridge.running === "true"
+  const isDisabled = (item: BridgeData | BridgePortData) => item.disabled === "true"
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          Bridge ({activeTab === "bridges" ? bridges.length : ports.length})
+        </h2>
+        <Button variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit">
+        <button
+          onClick={() => setActiveTab("bridges")}
+          className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+            activeTab === "bridges" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Bridges
+        </button>
+        <button
+          onClick={() => setActiveTab("ports")}
+          className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+            activeTab === "ports" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Ports
+        </button>
+      </div>
+
+      <div className="bg-card rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          {activeTab === "bridges" ? (
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Name</th>
+                  <th className="p-4 text-left font-medium">MAC Address</th>
+                  <th className="p-4 text-left font-medium">Protocol Mode</th>
+                  <th className="p-4 text-left font-medium">MTU</th>
+                  <th className="p-4 text-left font-medium">IGMP Snooping</th>
+                  <th className="p-4 text-left font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bridges.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                      No bridges configured
+                    </td>
+                  </tr>
+                ) : (
+                  bridges.map((bridge, idx) => (
+                    <tr
+                      key={`${bridge.name}-${idx}`}
+                      className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                        isDisabled(bridge) ? "opacity-50" : ""
+                      }`}
+                    >
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{bridge._index || idx}</span>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          <Layers className="h-4 w-4 text-[#00B4E6]" />
+                          <span className="text-sm font-medium text-foreground">{bridge.name || "-"}</span>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <code className="text-sm text-muted-foreground">{bridge.mac_address || "-"}</code>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{bridge.protocol_mode || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{bridge.actual_mtu || bridge.mtu || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            bridge.igmp_snooping === "true"
+                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                          }`}
+                        >
+                          {bridge.igmp_snooping === "true" ? "Enabled" : "Disabled"}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            isDisabled(bridge)
+                              ? "bg-[#6B7280]/10 text-[#6B7280]"
+                              : isRunning(bridge)
+                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              : "bg-[#EF4444]/10 text-[#EF4444]"
+                          }`}
+                        >
+                          {isDisabled(bridge) ? "disabled" : isRunning(bridge) ? "running" : "down"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Interface</th>
+                  <th className="p-4 text-left font-medium">Bridge</th>
+                  <th className="p-4 text-left font-medium">Priority</th>
+                  <th className="p-4 text-left font-medium">Path Cost</th>
+                  <th className="p-4 text-left font-medium">Edge</th>
+                  <th className="p-4 text-left font-medium">HW Offload</th>
+                  <th className="p-4 text-left font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ports.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                      No bridge ports configured
+                    </td>
+                  </tr>
+                ) : (
+                  ports.map((port, idx) => (
+                    <tr
+                      key={`${port.interface}-${idx}`}
+                      className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                        isDisabled(port) ? "opacity-50" : ""
+                      }`}
+                    >
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{port._index || idx}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm font-medium text-foreground">{port.interface || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-foreground">{port.bridge || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{port.priority || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{port.path_cost || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{port.edge || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            port.hw === "true"
+                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                          }`}
+                        >
+                          {port.hw === "true" ? "Yes" : "No"}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            isDisabled(port)
+                              ? "bg-[#6B7280]/10 text-[#6B7280]"
+                              : port.inactive === "true"
+                              ? "bg-[#F59E0B]/10 text-[#F59E0B]"
+                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                          }`}
+                        >
+                          {isDisabled(port) ? "disabled" : port.inactive === "true" ? "inactive" : "active"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

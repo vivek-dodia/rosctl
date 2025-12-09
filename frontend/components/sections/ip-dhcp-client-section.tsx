@@ -1,0 +1,188 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Loader2, RefreshCw, Globe } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+
+interface DhcpClientData {
+  _index?: string
+  interface?: string
+  address?: string
+  gateway?: string
+  dhcp_server?: string
+  primary_dns?: string
+  secondary_dns?: string
+  status?: string
+  expires_after?: string
+  use_peer_dns?: string
+  use_peer_ntp?: string
+  add_default_route?: string
+  disabled?: string
+  invalid?: string
+  dynamic?: string
+  comment?: string
+}
+
+interface IpDhcpClientSectionProps {
+  deviceId: number
+}
+
+export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
+  const [clients, setClients] = useState<DhcpClientData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchClients = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/ip/dhcp-client/print detail")
+      if (result.success && result.data) {
+        setClients(result.data as DhcpClientData[])
+      } else {
+        setError(result.error || "Failed to fetch DHCP clients")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch DHCP clients")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchClients()
+  }, [deviceId])
+
+  const isDisabled = (client: DhcpClientData) => client.disabled === "true"
+
+  const getStatusColor = (status?: string) => {
+    switch (status) {
+      case "bound":
+        return "bg-[#4ADE80]/10 text-[#4ADE80]"
+      case "searching":
+        return "bg-[#F59E0B]/10 text-[#F59E0B]"
+      case "requesting":
+        return "bg-[#00B4E6]/10 text-[#00B4E6]"
+      case "stopped":
+        return "bg-[#EF4444]/10 text-[#EF4444]"
+      default:
+        return "bg-[#6B7280]/10 text-[#6B7280]"
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={fetchClients}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">DHCP Clients ({clients.length})</h2>
+        <Button variant="outline" size="sm" onClick={fetchClients}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="bg-card rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="text-muted-foreground text-sm border-b border-border">
+                <th className="p-4 text-left font-medium w-12">#</th>
+                <th className="p-4 text-left font-medium">Interface</th>
+                <th className="p-4 text-left font-medium">Address</th>
+                <th className="p-4 text-left font-medium">Gateway</th>
+                <th className="p-4 text-left font-medium">DHCP Server</th>
+                <th className="p-4 text-left font-medium">DNS</th>
+                <th className="p-4 text-left font-medium">Expires</th>
+                <th className="p-4 text-left font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clients.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                    No DHCP clients configured
+                  </td>
+                </tr>
+              ) : (
+                clients.map((client, idx) => (
+                  <tr
+                    key={`${client.interface}-${idx}`}
+                    className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                      isDisabled(client) ? "opacity-50" : ""
+                    }`}
+                  >
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{client._index || idx}</span>
+                    </td>
+                    <td className="p-4">
+                      <div className="flex items-center gap-2">
+                        <Globe className="h-4 w-4 text-[#00B4E6]" />
+                        <span className="text-sm font-medium text-foreground">{client.interface || "-"}</span>
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      {client.address ? (
+                        <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                          {client.address}
+                        </code>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">-</span>
+                      )}
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{client.gateway || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{client.dhcp_server || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <div className="flex flex-col gap-0.5">
+                        {client.primary_dns && (
+                          <span className="text-sm text-muted-foreground">{client.primary_dns}</span>
+                        )}
+                        {client.secondary_dns && (
+                          <span className="text-xs text-muted-foreground">{client.secondary_dns}</span>
+                        )}
+                        {!client.primary_dns && !client.secondary_dns && (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{client.expires_after || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${getStatusColor(client.status)}`}>
+                        {client.status || "unknown"}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,263 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Loader2, RefreshCw, Server } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+
+interface DhcpServerData {
+  _index?: string
+  name?: string
+  interface?: string
+  address_pool?: string
+  lease_time?: string
+  disabled?: string
+  invalid?: string
+  dynamic?: string
+}
+
+interface DhcpLeaseData {
+  _index?: string
+  address?: string
+  mac_address?: string
+  client_id?: string
+  host_name?: string
+  server?: string
+  status?: string
+  expires_after?: string
+  last_seen?: string
+  dynamic?: string
+  disabled?: string
+  blocked?: string
+  comment?: string
+}
+
+interface IpDhcpServerSectionProps {
+  deviceId: number
+}
+
+type TabType = "servers" | "leases"
+
+export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
+  const [servers, setServers] = useState<DhcpServerData[]>([])
+  const [leases, setLeases] = useState<DhcpLeaseData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<TabType>("servers")
+
+  const tabs: { id: TabType; label: string; command: string }[] = [
+    { id: "servers", label: "DHCP Servers", command: "/ip/dhcp-server/print detail" },
+    { id: "leases", label: "Leases", command: "/ip/dhcp-server/lease/print detail" },
+  ]
+
+  const fetchData = async (tab: TabType = activeTab) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const tabConfig = tabs.find((t) => t.id === tab)
+      const result = await api.executeCommand(deviceId, tabConfig?.command || tabs[0].command)
+      if (result.success && result.data) {
+        if (tab === "servers") {
+          setServers(result.data as DhcpServerData[])
+        } else {
+          setLeases(result.data as DhcpLeaseData[])
+        }
+      } else {
+        setError(result.error || "Failed to fetch DHCP data")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch DHCP data")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchData(activeTab)
+  }, [deviceId, activeTab])
+
+  const handleTabChange = (tab: TabType) => {
+    setActiveTab(tab)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          DHCP Server ({activeTab === "servers" ? servers.length : leases.length} {activeTab})
+        </h2>
+        <Button variant="outline" size="sm" onClick={() => fetchData()}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => handleTabChange(tab.id)}
+            className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+              activeTab === tab.id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-card rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          {activeTab === "servers" ? (
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Name</th>
+                  <th className="p-4 text-left font-medium">Interface</th>
+                  <th className="p-4 text-left font-medium">Address Pool</th>
+                  <th className="p-4 text-left font-medium">Lease Time</th>
+                  <th className="p-4 text-left font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {servers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                      No DHCP servers configured
+                    </td>
+                  </tr>
+                ) : (
+                  servers.map((server, idx) => (
+                    <tr
+                      key={`${server.name}-${idx}`}
+                      className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                        server.disabled === "true" ? "opacity-50" : ""
+                      }`}
+                    >
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{server._index || idx}</span>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          <Server className="h-4 w-4 text-[#00B4E6]" />
+                          <span className="text-sm font-medium text-foreground">{server.name || "-"}</span>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-foreground">{server.interface || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{server.address_pool || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{server.lease_time || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            server.disabled === "true"
+                              ? "bg-[#EF4444]/10 text-[#EF4444]"
+                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                          }`}
+                        >
+                          {server.disabled === "true" ? "Disabled" : "Enabled"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Address</th>
+                  <th className="p-4 text-left font-medium">MAC Address</th>
+                  <th className="p-4 text-left font-medium">Hostname</th>
+                  <th className="p-4 text-left font-medium">Server</th>
+                  <th className="p-4 text-left font-medium">Expires</th>
+                  <th className="p-4 text-left font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leases.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                      No DHCP leases found
+                    </td>
+                  </tr>
+                ) : (
+                  leases.map((lease, idx) => (
+                    <tr
+                      key={`${lease.address}-${idx}`}
+                      className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                        lease.disabled === "true" ? "opacity-50" : ""
+                      }`}
+                    >
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{lease._index || idx}</span>
+                      </td>
+                      <td className="p-4">
+                        <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                          {lease.address || "-"}
+                        </code>
+                      </td>
+                      <td className="p-4">
+                        <code className="text-sm text-muted-foreground">{lease.mac_address || "-"}</code>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-foreground">{lease.host_name || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{lease.server || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground">{lease.expires_after || "-"}</span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            lease.status === "bound"
+                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              : lease.status === "waiting"
+                              ? "bg-[#F59E0B]/10 text-[#F59E0B]"
+                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                          }`}
+                        >
+                          {lease.status || "unknown"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

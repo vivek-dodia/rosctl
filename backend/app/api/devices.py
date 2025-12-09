@@ -1,0 +1,603 @@
+from datetime import datetime, timezone
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import select, func
+import routeros_api
+
+from app.api.deps import DB, CurrentUser
+from app.core.security import encrypt_credential, decrypt_credential
+from app.models import Device
+from app.schemas import (
+    DeviceCreate,
+    DeviceUpdate,
+    DeviceResponse,
+    DeviceList,
+    DeviceTestResult,
+)
+from pydantic import BaseModel
+
+
+class RouterOSCommand(BaseModel):
+    command: str
+
+
+class RouterOSResponse(BaseModel):
+    success: bool
+    data: list[dict] | None = None
+    error: str | None = None
+
+
+router = APIRouter()
+
+
+def device_to_response(device: Device) -> DeviceResponse:
+    """Convert a Device model to a DeviceResponse with computed fields."""
+    # Terminal is enabled only if SSH password is explicitly set
+    # This means the user explicitly enabled SSH terminal for this device
+    terminal_enabled = bool(device.ssh_password)
+
+    return DeviceResponse(
+        id=device.id,
+        uuid=device.uuid,
+        host=device.host,
+        api_port=device.api_port,
+        api_ssl=device.api_ssl,
+        api_user=device.api_user,
+        ssh_port=device.ssh_port,
+        ssh_user=device.ssh_user,
+        name=device.name,
+        tags=device.tags,
+        group=device.group,
+        notes=device.notes,
+        identity=device.identity,
+        board=device.board,
+        serial=device.serial,
+        version=device.version,
+        architecture=device.architecture,
+        status=device.status,
+        last_seen=device.last_seen,
+        created_at=device.created_at,
+        updated_at=device.updated_at,
+        terminal_enabled=terminal_enabled,
+    )
+
+
+def get_api_connection(device: Device):
+    """Create a RouterOS API connection to a device."""
+    password = decrypt_credential(device.api_password) if device.api_password else ""
+
+    connection = routeros_api.RouterOsApiPool(
+        host=device.host,
+        port=device.api_port,
+        username=device.api_user,
+        password=password,
+        use_ssl=device.api_ssl,
+        ssl_verify=False,
+        plaintext_login=True,
+    )
+    return connection
+
+
+@router.get("", response_model=DeviceList)
+async def list_devices(
+    db: DB,
+    current_user: CurrentUser,
+    skip: int = 0,
+    limit: int = 100,
+    status_filter: str | None = None,
+    group: str | None = None,
+    search: str | None = None,
+):
+    """List all devices with optional filtering."""
+    query = select(Device)
+
+    if status_filter:
+        query = query.where(Device.status == status_filter)
+    if group:
+        query = query.where(Device.group == group)
+    if search:
+        search_pattern = f"%{search}%"
+        query = query.where(
+            (Device.name.ilike(search_pattern))
+            | (Device.host.ilike(search_pattern))
+            | (Device.identity.ilike(search_pattern))
+        )
+
+    # Get total count
+    count_query = select(func.count()).select_from(query.subquery())
+    total_result = await db.execute(count_query)
+    total = total_result.scalar()
+
+    # Get paginated results
+    query = query.offset(skip).limit(limit).order_by(Device.created_at.desc())
+    result = await db.execute(query)
+    devices = result.scalars().all()
+
+    return DeviceList(devices=[device_to_response(d) for d in devices], total=total)
+
+
+@router.post("", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED)
+async def create_device(device_data: DeviceCreate, db: DB, current_user: CurrentUser):
+    """Add a new device."""
+    # Check if device with same host already exists
+    result = await db.execute(select(Device).where(Device.host == device_data.host))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Device with host {device_data.host} already exists",
+        )
+
+    device = Device(
+        host=device_data.host,
+        api_port=device_data.api_port,
+        api_ssl=device_data.api_ssl,
+        api_user=device_data.api_user,
+        api_password=encrypt_credential(device_data.api_password) if device_data.api_password else None,
+        ssh_port=device_data.ssh_port if device_data.ssh_port else 22,
+        ssh_user=device_data.ssh_user,
+        ssh_password=encrypt_credential(device_data.ssh_password) if device_data.ssh_password else None,
+        name=device_data.name,
+        tags=device_data.tags,
+        group=device_data.group,
+        notes=device_data.notes,
+    )
+
+    db.add(device)
+    await db.commit()
+    await db.refresh(device)
+
+    return device_to_response(device)
+
+
+@router.get("/{device_id}", response_model=DeviceResponse)
+async def get_device(device_id: int, db: DB, current_user: CurrentUser):
+    """Get a specific device by ID."""
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    return device_to_response(device)
+
+
+@router.put("/{device_id}", response_model=DeviceResponse)
+async def update_device(
+    device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentUser
+):
+    """Update a device."""
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    update_data = device_data.model_dump(exclude_unset=True)
+
+    # Encrypt credentials if provided, or set to None if empty string (to clear)
+    if "api_password" in update_data:
+        if update_data["api_password"]:
+            update_data["api_password"] = encrypt_credential(update_data["api_password"])
+        else:
+            update_data["api_password"] = None
+
+    # Encrypt SSH password if provided, or set to None if empty string (to disable terminal)
+    if "ssh_password" in update_data:
+        if update_data["ssh_password"]:
+            update_data["ssh_password"] = encrypt_credential(update_data["ssh_password"])
+        else:
+            update_data["ssh_password"] = None
+
+    for field, value in update_data.items():
+        setattr(device, field, value)
+
+    await db.commit()
+    await db.refresh(device)
+
+    return device_to_response(device)
+
+
+@router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_device(device_id: int, db: DB, current_user: CurrentUser):
+    """Delete a device."""
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    await db.delete(device)
+    await db.commit()
+
+
+@router.post("/{device_id}/test", response_model=DeviceTestResult)
+async def test_device_connection(device_id: int, db: DB, current_user: CurrentUser):
+    """Test API connection to a device and fetch its identity."""
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    try:
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # Get system identity
+        identity_resource = api.get_resource("/system/identity")
+        identity_result = identity_resource.get()
+        identity = identity_result[0].get("name") if identity_result else None
+
+        # Get system resource info
+        resource = api.get_resource("/system/resource")
+        resource_result = resource.get()
+
+        version = None
+        board = None
+        if resource_result:
+            res = resource_result[0]
+            version = res.get("version", "").split()[0] if res.get("version") else None
+            board = res.get("board-name")
+
+        connection.disconnect()
+
+        # Update device with discovered info
+        device.identity = identity
+        device.version = version
+        device.board = board
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+
+        await db.commit()
+        await db.refresh(device)
+
+        return DeviceTestResult(
+            success=True,
+            message="Connection successful",
+            identity=identity,
+            version=version,
+            board=board,
+        )
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        device.status = "offline"
+        await db.commit()
+
+        return DeviceTestResult(
+            success=False,
+            message=f"API connection failed: {str(e)}",
+        )
+    except Exception as e:
+        device.status = "unknown"
+        await db.commit()
+
+        return DeviceTestResult(
+            success=False,
+            message=f"Connection error: {str(e)}",
+        )
+
+
+@router.post("/{device_id}/command", response_model=RouterOSResponse)
+async def execute_command(
+    device_id: int,
+    cmd: RouterOSCommand,
+    db: DB,
+    current_user: CurrentUser,
+):
+    """Execute a RouterOS API command on a device and return results."""
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    # Whitelist of allowed resource paths for security
+    allowed_resources = [
+        "/interface",
+        "/interface/ethernet",
+        "/interface/wireless",
+        "/interface/wireless/registration-table",
+        "/interface/bridge",
+        "/interface/bridge/port",
+        "/interface/vlan",
+        "/ip/address",
+        "/ip/route",
+        "/ip/firewall/filter",
+        "/ip/firewall/nat",
+        "/ip/firewall/mangle",
+        "/ip/arp",
+        "/ip/dhcp-server",
+        "/ip/dhcp-server/lease",
+        "/ip/dhcp-server/network",
+        "/ip/dhcp-client",
+        "/ip/dns",
+        "/ip/dns/cache",
+        "/ip/dns/static",
+        "/ip/neighbor",
+        "/ip/pool",
+        "/system/resource",
+        "/system/identity",
+        "/system/routerboard",
+        "/system/package",
+        "/system/scheduler",
+        "/system/script",
+        "/system/license",
+        "/user",
+        "/user/group",
+        "/routing/ospf/neighbor",
+        "/routing/bgp/peer",
+        "/queue/simple",
+        "/queue/tree",
+        "/tool/netwatch",
+        "/tool/bandwidth-server",
+    ]
+
+    # Parse the command to extract the resource path
+    # Command format: "/path/to/resource/print detail" -> "/path/to/resource"
+    command = cmd.command.strip()
+
+    # Remove any print/detail suffix to get the base resource path
+    resource_path = command
+    for suffix in ["/print detail", "/print", " detail"]:
+        if resource_path.endswith(suffix):
+            resource_path = resource_path[:-len(suffix)]
+            break
+
+    # Check if resource is allowed
+    is_allowed = resource_path in allowed_resources
+    if not is_allowed:
+        return RouterOSResponse(
+            success=False,
+            error=f"Resource not allowed: {resource_path}",
+        )
+
+    try:
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # Get the resource
+        resource = api.get_resource(resource_path)
+        data = resource.get()
+
+        connection.disconnect()
+
+        # Convert to list of dicts with normalized keys
+        result_data = []
+        for item in data:
+            normalized = {}
+            for key, value in item.items():
+                # Normalize key names (replace - with _)
+                normalized_key = key.replace("-", "_")
+                normalized[normalized_key] = value
+            result_data.append(normalized)
+
+        # Update last seen
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+        await db.commit()
+
+        return RouterOSResponse(success=True, data=result_data)
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        return RouterOSResponse(success=False, error=f"API connection error: {str(e)}")
+    except Exception as e:
+        return RouterOSResponse(success=False, error=f"Error: {str(e)}")
+
+
+class TerminalCommand(BaseModel):
+    command: str
+
+
+class TerminalResponse(BaseModel):
+    success: bool
+    output: str | None = None
+    data: list[dict] | None = None
+    error: str | None = None
+
+
+def parse_cli_to_api(command: str) -> tuple[str, dict]:
+    """
+    Convert RouterOS CLI command to API command path and attributes.
+
+    CLI: /ip address add address=192.168.1.1/24 interface=ether1
+    API: path=/ip/address/add, attrs={address: "192.168.1.1/24", interface: "ether1"}
+
+    CLI: /interface print
+    API: path=/interface/print, attrs={}
+
+    CLI: /export compact
+    API: path=/export, attrs={compact: ""}
+    """
+    parts = command.strip().split()
+    if not parts:
+        return "", {}
+
+    path_parts = []
+    attrs = {}
+
+    # Actions that terminate the path
+    actions = {"print", "add", "set", "remove", "enable", "disable",
+               "getall", "get", "listen", "move", "comment", "reset",
+               "export", "import", "edit", "find"}
+
+    found_action = False
+
+    for part in parts:
+        if "=" in part:
+            # It's an attribute (key=value)
+            key, value = part.split("=", 1)
+            attrs[key] = value
+        elif part.startswith("/"):
+            # Start of path - split by / and add all parts
+            subparts = part.strip("/").split("/")
+            path_parts.extend(subparts)
+        elif part in actions:
+            # It's an action - add to path and mark that we found it
+            path_parts.append(part)
+            found_action = True
+        elif not found_action:
+            # Before action: treat as path component (e.g., "address" in "/ip address print")
+            path_parts.append(part)
+        else:
+            # After action: treat as a flag (empty value attribute)
+            attrs[part] = ""
+
+    api_path = "/" + "/".join(path_parts) if path_parts else "/"
+    return api_path, attrs
+
+
+@router.post("/{device_id}/terminal", response_model=TerminalResponse)
+async def terminal_execute(
+    device_id: int,
+    cmd: TerminalCommand,
+    db: DB,
+    current_user: CurrentUser,
+):
+    """
+    Execute any RouterOS command via API - full terminal access.
+    Uses low-level API communication for maximum compatibility.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    command = cmd.command.strip()
+    if not command:
+        return TerminalResponse(success=False, error="Empty command")
+
+    try:
+        # Get connection
+        password = decrypt_credential(device.api_password) if device.api_password else ""
+
+        connection = routeros_api.RouterOsApiPool(
+            host=device.host,
+            port=device.api_port,
+            username=device.api_user,
+            password=password,
+            use_ssl=device.api_ssl,
+            ssl_verify=False,
+            plaintext_login=True,
+        )
+
+        api = connection.get_api()
+
+        # Parse CLI command to API format
+        api_path, attrs = parse_cli_to_api(command)
+
+        if not api_path or api_path == "/":
+            connection.disconnect()
+            return TerminalResponse(success=False, error=f"Could not parse command: {command}")
+
+        # Use the low-level communicator for raw API access
+        communicator = api.get_binary_resource(api_path)
+
+        # Build the API call - convert attrs to the format the API expects
+        call_attrs = {}
+        for key, value in attrs.items():
+            # API uses = prefix for attribute names
+            if value:
+                call_attrs[key] = value
+            else:
+                # Empty value = flag
+                call_attrs[key] = ""
+
+        # Execute the command
+        try:
+            if call_attrs:
+                response = communicator.call("", call_attrs)
+            else:
+                response = communicator.call("")
+        except Exception:
+            # Try using get_resource for standard queries
+            # Remove /print, /getall suffixes for resource path
+            resource_path = api_path
+            for suffix in ["/print", "/getall", "/get"]:
+                if resource_path.endswith(suffix):
+                    resource_path = resource_path[:-len(suffix)]
+                    break
+
+            try:
+                resource = api.get_resource(resource_path)
+                response = resource.get()
+            except Exception as inner_e:
+                connection.disconnect()
+                return TerminalResponse(success=False, error=str(inner_e))
+
+        connection.disconnect()
+
+        # Format output
+        output_lines = []
+        result_data = []
+
+        if isinstance(response, list):
+            for idx, item in enumerate(response):
+                if isinstance(item, dict):
+                    # Normalize keys and build output
+                    normalized = {}
+                    output_lines.append(f"{idx}:")
+                    for key, value in item.items():
+                        normalized_key = key.replace("-", "_")
+                        normalized[normalized_key] = value
+                        if key not in ["id", ".id"]:
+                            output_lines.append(f"  {key}={value}")
+                    result_data.append(normalized)
+                    output_lines.append("")
+                else:
+                    output_lines.append(str(item))
+        elif isinstance(response, dict):
+            normalized = {}
+            for key, value in response.items():
+                normalized_key = key.replace("-", "_")
+                normalized[normalized_key] = value
+                output_lines.append(f"{key}={value}")
+            result_data.append(normalized)
+        elif response:
+            output_lines.append(str(response))
+        else:
+            output_lines.append("Command executed successfully")
+
+        # Update last seen
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+        await db.commit()
+
+        return TerminalResponse(
+            success=True,
+            output="\n".join(output_lines) if output_lines else "OK",
+            data=result_data if result_data else None,
+        )
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        return TerminalResponse(success=False, error=f"Connection error: {str(e)}")
+    except Exception as e:
+        error_msg = str(e)
+        # Clean up common API error messages
+        if "no such command prefix" in error_msg:
+            return TerminalResponse(success=False, error=f"Command not found: {command}\nThis menu/feature may not exist on this device.")
+        elif "no such item" in error_msg:
+            return TerminalResponse(success=False, error="Item not found - check the .id value")
+        elif "invalid value" in error_msg:
+            return TerminalResponse(success=False, error=f"Invalid value in command: {error_msg}")
+        elif "expected end of command" in error_msg:
+            return TerminalResponse(success=False, error="Syntax error - check command format")
+        else:
+            return TerminalResponse(success=False, error=error_msg)

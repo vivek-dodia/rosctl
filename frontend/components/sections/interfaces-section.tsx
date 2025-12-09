@@ -1,0 +1,166 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { ChevronsUpDown, ArrowUp, ArrowDown, Network, Wifi, Loader2, RefreshCw } from "lucide-react"
+import { api } from "@/lib/api"
+import { Button } from "@/components/ui/button"
+
+interface InterfaceData {
+  _index?: string
+  name?: string
+  default_name?: string
+  type?: string
+  mtu?: string
+  actual_mtu?: string
+  mac_address?: string
+  running?: string
+  disabled?: string
+  comment?: string
+  last_link_up_time?: string
+  last_link_down_time?: string
+  link_downs?: string
+}
+
+interface InterfacesSectionProps {
+  deviceId: number
+}
+
+export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
+  const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchInterfaces = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/interface/print detail")
+      if (result.success && result.data) {
+        setInterfaces(result.data as InterfaceData[])
+      } else {
+        setError(result.error || "Failed to fetch interfaces")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch interfaces")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchInterfaces()
+  }, [deviceId])
+
+  const getInterfaceIcon = (type?: string) => {
+    if (type === "wlan" || type === "wireless") {
+      return <Wifi className="h-4 w-4 text-[#00B4E6]" />
+    }
+    return <Network className="h-4 w-4 text-muted-foreground" />
+  }
+
+  const isRunning = (iface: InterfaceData) => iface.running === "true"
+  const isDisabled = (iface: InterfaceData) => iface.disabled === "true"
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={fetchInterfaces}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">Interfaces ({interfaces.length})</h2>
+        <Button variant="outline" size="sm" onClick={fetchInterfaces}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="bg-card rounded-2xl overflow-hidden">
+        <table className="w-full">
+          <thead>
+            <tr className="text-muted-foreground text-sm border-b border-border">
+              <th className="p-4 text-left font-medium">
+                <div className="flex items-center gap-1 cursor-pointer hover:text-foreground">
+                  Name
+                  <ChevronsUpDown className="h-4 w-4" />
+                </div>
+              </th>
+              <th className="p-4 text-left font-medium">Type</th>
+              <th className="p-4 text-left font-medium">Status</th>
+              <th className="p-4 text-left font-medium">MAC Address</th>
+              <th className="p-4 text-left font-medium">MTU</th>
+              <th className="p-4 text-left font-medium">Link Downs</th>
+              <th className="p-4 text-left font-medium">Last Link Up</th>
+            </tr>
+          </thead>
+          <tbody>
+            {interfaces.map((iface, idx) => (
+              <tr
+                key={iface.name || idx}
+                className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                  isDisabled(iface) ? "opacity-50" : ""
+                }`}
+              >
+                <td className="p-4">
+                  <div className="flex items-center gap-2">
+                    {getInterfaceIcon(iface.type)}
+                    <div className="flex flex-col">
+                      <span className="font-medium text-foreground">{iface.name || "-"}</span>
+                      {iface.comment && (
+                        <span className="text-xs text-muted-foreground">{iface.comment}</span>
+                      )}
+                    </div>
+                  </div>
+                </td>
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground capitalize">{iface.type || "-"}</span>
+                </td>
+                <td className="p-4">
+                  <span
+                    className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                      isDisabled(iface)
+                        ? "bg-[#6B7280]/10 text-[#6B7280]"
+                        : isRunning(iface)
+                        ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                        : "bg-[#EF4444]/10 text-[#EF4444]"
+                    }`}
+                  >
+                    {isDisabled(iface) ? "disabled" : isRunning(iface) ? "up" : "down"}
+                  </span>
+                </td>
+                <td className="p-4">
+                  <code className="text-sm text-muted-foreground">{iface.mac_address || "-"}</code>
+                </td>
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground">{iface.actual_mtu || iface.mtu || "-"}</span>
+                </td>
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground">{iface.link_downs || "0"}</span>
+                </td>
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground">{iface.last_link_up_time || "-"}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

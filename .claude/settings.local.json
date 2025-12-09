@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Allow all tools without prompting",
+      "Bash(mkdir:*)",
+      "Bash(python:*)",
+      "Bash(docker compose:*)",
+      "Bash(curl:*)",
+      "Bash(docker exec:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

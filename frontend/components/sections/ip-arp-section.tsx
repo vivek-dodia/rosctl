@@ -1,0 +1,165 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Loader2, RefreshCw } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+
+interface ArpData {
+  _index?: string
+  address?: string
+  mac_address?: string
+  interface?: string
+  published?: string
+  invalid?: string
+  DHCP?: string
+  dynamic?: string
+  complete?: string
+  disabled?: string
+  comment?: string
+}
+
+interface IpArpSectionProps {
+  deviceId: number
+}
+
+export function IpArpSection({ deviceId }: IpArpSectionProps) {
+  const [entries, setEntries] = useState<ArpData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchArp = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/ip/arp/print detail")
+      if (result.success && result.data) {
+        setEntries(result.data as ArpData[])
+      } else {
+        setError(result.error || "Failed to fetch ARP entries")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch ARP entries")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchArp()
+  }, [deviceId])
+
+  const isDynamic = (entry: ArpData) => entry.dynamic === "true"
+  const isComplete = (entry: ArpData) => entry.complete === "true"
+  const isDHCP = (entry: ArpData) => entry.DHCP === "true"
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={fetchArp}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">ARP Table ({entries.length})</h2>
+        <Button variant="outline" size="sm" onClick={fetchArp}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="bg-card rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="text-muted-foreground text-sm border-b border-border">
+                <th className="p-4 text-left font-medium w-12">#</th>
+                <th className="p-4 text-left font-medium">IP Address</th>
+                <th className="p-4 text-left font-medium">MAC Address</th>
+                <th className="p-4 text-left font-medium">Interface</th>
+                <th className="p-4 text-left font-medium">Type</th>
+                <th className="p-4 text-left font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                    No ARP entries found
+                  </td>
+                </tr>
+              ) : (
+                entries.map((entry, idx) => (
+                  <tr
+                    key={`${entry.address}-${idx}`}
+                    className="border-b border-border last:border-0 hover:bg-secondary transition-colors"
+                  >
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{entry._index || idx}</span>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded">
+                        {entry.address || "-"}
+                      </code>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{entry.mac_address || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-foreground">{entry.interface || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <div className="flex gap-1">
+                        {isDynamic(entry) && (
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#F59E0B]/10 text-[#F59E0B]">
+                            Dynamic
+                          </span>
+                        )}
+                        {!isDynamic(entry) && (
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#4ADE80]/10 text-[#4ADE80]">
+                            Static
+                          </span>
+                        )}
+                        {isDHCP(entry) && (
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#8B5CF6]/10 text-[#8B5CF6]">
+                            DHCP
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                          isComplete(entry)
+                            ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                            : "bg-[#F59E0B]/10 text-[#F59E0B]"
+                        }`}
+                      >
+                        {isComplete(entry) ? "Complete" : "Incomplete"}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,149 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Loader2, RefreshCw } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+
+interface IpAddressData {
+  _index?: string
+  address?: string
+  network?: string
+  interface?: string
+  dynamic?: string
+  disabled?: string
+  comment?: string
+}
+
+interface IpAddressesSectionProps {
+  deviceId: number
+}
+
+export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
+  const [addresses, setAddresses] = useState<IpAddressData[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchAddresses = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/ip/address/print detail")
+      if (result.success && result.data) {
+        setAddresses(result.data as IpAddressData[])
+      } else {
+        setError(result.error || "Failed to fetch IP addresses")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch IP addresses")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchAddresses()
+  }, [deviceId])
+
+  const isDynamic = (addr: IpAddressData) => addr.dynamic === "true"
+  const isDisabled = (addr: IpAddressData) => addr.disabled === "true"
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+        <Loader2 className="h-6 w-6 animate-spin text-[#00B4E6]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={fetchAddresses}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">IP Addresses ({addresses.length})</h2>
+        <Button variant="outline" size="sm" onClick={fetchAddresses}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="bg-card rounded-2xl overflow-hidden">
+        <table className="w-full">
+          <thead>
+            <tr className="text-muted-foreground text-sm border-b border-border">
+              <th className="p-4 text-left font-medium">#</th>
+              <th className="p-4 text-left font-medium">Address</th>
+              <th className="p-4 text-left font-medium">Network</th>
+              <th className="p-4 text-left font-medium">Interface</th>
+              <th className="p-4 text-left font-medium">Type</th>
+              <th className="p-4 text-left font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {addresses.map((addr, idx) => (
+              <tr
+                key={`${addr.address}-${idx}`}
+                className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                  isDisabled(addr) ? "opacity-50" : ""
+                }`}
+              >
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground">{addr._index || idx}</span>
+                </td>
+                <td className="p-4">
+                  <div className="flex flex-col">
+                    <code className="text-sm text-[#00B4E6] bg-[#00B4E6]/10 px-2 py-0.5 rounded inline-block w-fit">
+                      {addr.address || "-"}
+                    </code>
+                    {addr.comment && (
+                      <span className="text-xs text-muted-foreground mt-1">{addr.comment}</span>
+                    )}
+                  </div>
+                </td>
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground">{addr.network || "-"}</span>
+                </td>
+                <td className="p-4">
+                  <span className="text-sm text-foreground">{addr.interface || "-"}</span>
+                </td>
+                <td className="p-4">
+                  <span
+                    className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                      isDynamic(addr)
+                        ? "bg-[#F59E0B]/10 text-[#F59E0B]"
+                        : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                    }`}
+                  >
+                    {isDynamic(addr) ? "Dynamic" : "Static"}
+                  </span>
+                </td>
+                <td className="p-4">
+                  <span
+                    className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                      isDisabled(addr)
+                        ? "bg-[#EF4444]/10 text-[#EF4444]"
+                        : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                    }`}
+                  >
+                    {isDisabled(addr) ? "Disabled" : "Enabled"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

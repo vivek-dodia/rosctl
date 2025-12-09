@@ -1,0 +1,219 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { Header } from "@/components/header"
+import { DeviceSidebar } from "@/components/device-sidebar"
+import { DeviceHeader } from "@/components/device-header"
+import { DeviceStats } from "@/components/device-stats"
+import { EditDeviceDialog } from "@/components/edit-device-dialog"
+import { InterfacesSection } from "@/components/sections/interfaces-section"
+import { IpAddressesSection } from "@/components/sections/ip-addresses-section"
+import { IpFirewallSection } from "@/components/sections/ip-firewall-section"
+import { IpRoutesSection } from "@/components/sections/ip-routes-section"
+import { IpArpSection } from "@/components/sections/ip-arp-section"
+import { IpDhcpServerSection } from "@/components/sections/ip-dhcp-server-section"
+import { IpDhcpClientSection } from "@/components/sections/ip-dhcp-client-section"
+import { IpDnsSection } from "@/components/sections/ip-dns-section"
+import { SystemResourcesSection } from "@/components/sections/system-resources-section"
+import { SystemIdentitySection } from "@/components/sections/system-identity-section"
+import { SystemSchedulerSection } from "@/components/sections/system-scheduler-section"
+import { SystemScriptsSection } from "@/components/sections/system-scripts-section"
+import { SystemUsersSection } from "@/components/sections/system-users-section"
+import { SystemBackupSection } from "@/components/sections/system-backup-section"
+import { SystemRebootSection } from "@/components/sections/system-reboot-section"
+import { NeighborsSection } from "@/components/sections/neighbors-section"
+import { WirelessSection } from "@/components/sections/wireless-section"
+import { BridgeSection } from "@/components/sections/bridge-section"
+import { ToolsSection } from "@/components/sections/tools-section"
+import { UserManagerSection } from "@/components/sections/user-manager-section"
+import { QueuesSection } from "@/components/sections/queues-section"
+import { TerminalSection } from "@/components/sections/terminal-section"
+import { GraphsSection } from "@/components/sections/graphs-section"
+import { Terminal } from "@/components/terminal"
+import { api, Device } from "@/lib/api"
+import { Loader2, Terminal as TerminalIcon } from "lucide-react"
+
+export default function DevicePage() {
+  const params = useParams()
+  const router = useRouter()
+  const id = parseInt(params.id as string)
+
+  const [device, setDevice] = useState<Device | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeSection, setActiveSection] = useState("interfaces")
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
+
+  const fetchDevice = async () => {
+    try {
+      setLoading(true)
+      setError(null)
+      const data = await api.getDevice(id)
+      setDevice(data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch device")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (id) {
+      fetchDevice()
+    }
+  }, [id])
+
+  const handleDelete = async () => {
+    if (!device) return
+    if (!confirm(`Are you sure you want to remove "${device.identity || device.name || device.host}"?`)) {
+      return
+    }
+    try {
+      await api.deleteDevice(device.id)
+      router.push("/devices")
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete device")
+    }
+  }
+
+  const renderSection = () => {
+    if (!device) return null
+
+    switch (activeSection) {
+      case "interfaces":
+        return <InterfacesSection deviceId={device.id} />
+      case "ip-addresses":
+        return <IpAddressesSection deviceId={device.id} />
+      case "ip-firewall":
+        return <IpFirewallSection deviceId={device.id} />
+      case "ip-routes":
+        return <IpRoutesSection deviceId={device.id} />
+      case "ip-arp":
+        return <IpArpSection deviceId={device.id} />
+      case "ip-dhcp-server":
+        return <IpDhcpServerSection deviceId={device.id} />
+      case "ip-dhcp-client":
+        return <IpDhcpClientSection deviceId={device.id} />
+      case "ip-dns":
+        return <IpDnsSection deviceId={device.id} />
+      case "system-resources":
+        return <SystemResourcesSection deviceId={device.id} />
+      case "system-identity":
+        return <SystemIdentitySection deviceId={device.id} />
+      case "system-scheduler":
+        return <SystemSchedulerSection deviceId={device.id} />
+      case "system-scripts":
+        return <SystemScriptsSection deviceId={device.id} />
+      case "system-users":
+        return <SystemUsersSection deviceId={device.id} />
+      case "system-backup":
+        return <SystemBackupSection deviceId={device.id} />
+      case "system-reboot":
+        return <SystemRebootSection deviceId={device.id} />
+      case "neighbors":
+        return <NeighborsSection deviceId={device.id} />
+      case "wireless":
+        return <WirelessSection deviceId={device.id} />
+      case "bridge":
+        return <BridgeSection deviceId={device.id} />
+      case "tools":
+        return <ToolsSection deviceId={device.id} />
+      case "user-manager":
+        return <UserManagerSection deviceId={device.id} />
+      case "queues":
+        return <QueuesSection deviceId={device.id} />
+      case "firewall":
+        return <IpFirewallSection deviceId={device.id} />
+      case "terminal":
+        if (!device.terminal_enabled) {
+          return (
+            <div className="flex flex-col items-center justify-center h-64 bg-card rounded-2xl gap-4">
+              <TerminalIcon className="h-12 w-12 text-muted-foreground/50" />
+              <div className="text-center">
+                <p className="text-muted-foreground">SSH Terminal is not configured for this device</p>
+                <p className="text-sm text-muted-foreground/70 mt-1">
+                  Enable SSH Terminal to use this feature
+                </p>
+              </div>
+              <button
+                onClick={() => setEditDialogOpen(true)}
+                className="px-4 py-2 bg-[#00B4E6] text-white rounded-lg hover:bg-[#00A0CC] transition-colors text-sm"
+              >
+                Configure SSH Terminal
+              </button>
+            </div>
+          )
+        }
+        return <Terminal deviceId={device.id} />
+      case "graphs":
+        return <GraphsSection />
+      default:
+        return (
+          <div className="flex items-center justify-center h-64 bg-card rounded-2xl">
+            <p className="text-muted-foreground">
+              Section <span className="text-foreground font-medium">{activeSection}</span> - Coming soon
+            </p>
+          </div>
+        )
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+        <Header />
+        <div className="flex items-center justify-center h-full">
+          <Loader2 className="h-8 w-8 animate-spin text-[#00B4E6]" />
+        </div>
+      </div>
+    )
+  }
+
+  if (error || !device) {
+    return (
+      <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+        <Header />
+        <div className="flex items-center justify-center h-full">
+          <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-6 text-center">
+            <p className="text-red-500">{error || "Device not found"}</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+      <Header />
+
+      <div className="h-full overflow-y-auto no-scrollbar">
+        <main className="flex gap-4 p-6 pt-20 min-h-full">
+          <DeviceSidebar
+            activeSection={activeSection}
+            onSectionChange={setActiveSection}
+            terminalEnabled={device.terminal_enabled}
+          />
+
+          <div className="flex-1 flex flex-col gap-4 min-w-0">
+            <DeviceHeader
+              device={device}
+              onEdit={() => setEditDialogOpen(true)}
+              onDelete={handleDelete}
+            />
+            <DeviceStats device={device} />
+
+            {renderSection()}
+          </div>
+        </main>
+      </div>
+
+      <EditDeviceDialog
+        device={device}
+        open={editDialogOpen}
+        onOpenChange={setEditDialogOpen}
+        onDeviceUpdated={fetchDevice}
+      />
+    </div>
+  )
+}
