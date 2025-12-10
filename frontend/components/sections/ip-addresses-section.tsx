@@ -127,8 +127,8 @@ export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
                   <span
                     className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                       isDynamic(addr)
-                        ? "bg-[#F59E0B]/10 text-[#F59E0B]"
-                        : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                        ? "bg-secondary text-muted-foreground"
+                        : "bg-secondary text-foreground"
                     }`}
                   >
                     {isDynamic(addr) ? "Dynamic" : "Static"}
@@ -138,8 +138,8 @@ export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
                   <span
                     className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                       isDisabled(addr)
-                        ? "bg-[#EF4444]/10 text-[#EF4444]"
-                        : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                        ? "bg-destructive/10 text-destructive"
+                        : "bg-secondary text-foreground"
                     }`}
                   >
                     {isDisabled(addr) ? "Disabled" : "Enabled"}

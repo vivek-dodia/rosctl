@@ -208,8 +208,8 @@ export function QueuesSection({ deviceId }: QueuesSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(queue)
-                              ? "bg-[#EF4444]/10 text-[#EF4444]"
-                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-secondary text-foreground"
                           }`}
                         >
                           {isDisabled(queue) ? "Disabled" : "Enabled"}
@@ -253,7 +253,7 @@ export function QueuesSection({ deviceId }: QueuesSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Gauge className="h-4 w-4 text-[#8B5CF6]" />
+                          <Gauge className="h-4 w-4 text-muted-foreground" />
                           <span className="text-sm font-medium text-foreground">{queue.name || "-"}</span>
                         </div>
                       </td>
@@ -273,8 +273,8 @@ export function QueuesSection({ deviceId }: QueuesSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(queue)
-                              ? "bg-[#EF4444]/10 text-[#EF4444]"
-                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-secondary text-foreground"
                           }`}
                         >
                           {isDisabled(queue) ? "Disabled" : "Enabled"}

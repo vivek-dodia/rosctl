@@ -1,22 +1,37 @@
 from datetime import datetime
+from enum import Enum
 from uuid import UUID
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field
+
+
+class UserRoleEnum(str, Enum):
+    """User roles matching backend UserRole."""
+    SUPERUSER = "superuser"
+    ADMIN = "admin"
+    VIEWER = "viewer"
 
 
 class UserBase(BaseModel):
     username: str = Field(..., min_length=3, max_length=100)
-    email: EmailStr | None = None
+    email: str | None = None
 
 
 class UserCreate(UserBase):
-    password: str = Field(..., min_length=8)
+    password: str = Field(..., min_length=4)
+    role: UserRoleEnum = UserRoleEnum.VIEWER
+
+
+class UserCreateByAdmin(UserBase):
+    """Schema for admin creating users - allows setting role."""
+    password: str = Field(..., min_length=4)
+    role: UserRoleEnum = UserRoleEnum.VIEWER
 
 
 class UserUpdate(BaseModel):
     username: str | None = Field(default=None, min_length=3, max_length=100)
-    email: EmailStr | None = None
-    password: str | None = Field(default=None, min_length=8)
-    role: str | None = None
+    email: str | None = None
+    password: str | None = Field(default=None, min_length=4)
+    role: UserRoleEnum | None = None
     is_active: bool | None = None
 
 
@@ -29,6 +44,11 @@ class UserResponse(UserBase):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class UserListResponse(BaseModel):
+    users: list[UserResponse]
+    total: int
 
 
 class Token(BaseModel):
@@ -44,3 +64,15 @@ class TokenData(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+
+
+class CurrentUserResponse(UserResponse):
+    """Response for /me endpoint with additional permission flags."""
+    can_manage_users: bool
+    can_manage_devices: bool

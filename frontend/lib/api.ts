@@ -4,6 +4,24 @@ interface ApiError {
   detail: string;
 }
 
+// Event emitter for auth state changes
+type AuthEventListener = () => void;
+const authEventListeners: AuthEventListener[] = [];
+
+export function onAuthError(listener: AuthEventListener) {
+  authEventListeners.push(listener);
+  return () => {
+    const index = authEventListeners.indexOf(listener);
+    if (index > -1) {
+      authEventListeners.splice(index, 1);
+    }
+  };
+}
+
+function emitAuthError() {
+  authEventListeners.forEach(listener => listener());
+}
+
 class ApiClient {
   private token: string | null = null;
 
@@ -52,6 +70,15 @@ class ApiClient {
     });
 
     if (!response.ok) {
+      // Handle 401 Unauthorized - token expired or invalid
+      if (response.status === 401) {
+        // Clear token and notify listeners
+        this.setToken(null);
+        localStorage.removeItem("rosctl_user");
+        emitAuthError();
+        throw new Error("Session expired. Please log in again.");
+      }
+
       const error: ApiError = await response.json().catch(() => ({
         detail: "An unknown error occurred",
       }));
@@ -66,8 +93,8 @@ class ApiClient {
   }
 
   // Auth
-  async login(username: string, password: string): Promise<{ access_token: string }> {
-    const result = await this.request<{ access_token: string }>("/auth/login", {
+  async login(username: string, password: string): Promise<LoginResponse> {
+    const result = await this.request<LoginResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
@@ -84,6 +111,40 @@ class ApiClient {
 
   logout() {
     this.setToken(null);
+    localStorage.removeItem("rosctl_user");
+  }
+
+  // Users
+  async getCurrentUser(): Promise<CurrentUser> {
+    return this.request<CurrentUser>("/users/me");
+  }
+
+  async getUsers(params?: { skip?: number; limit?: number }): Promise<UserListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.skip) searchParams.set("skip", params.skip.toString());
+    if (params?.limit) searchParams.set("limit", params.limit.toString());
+    const query = searchParams.toString();
+    return this.request<UserListResponse>(`/users${query ? `?${query}` : ""}`);
+  }
+
+  async createUser(data: UserCreate): Promise<User> {
+    return this.request<User>("/users", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateUser(id: number, data: UserUpdate): Promise<User> {
+    return this.request<User>(`/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteUser(id: number): Promise<void> {
+    return this.request<void>(`/users/${id}`, {
+      method: "DELETE",
+    });
   }
 
   // Devices
@@ -180,18 +241,64 @@ class ApiClient {
       `/devices/${deviceId}/interface/${encodeURIComponent(interfaceName)}/traffic`
     );
   }
+
+  // System operations
+  async rebootDevice(deviceId: number): Promise<SystemOperationResponse> {
+    return this.request<SystemOperationResponse>(`/devices/${deviceId}/system/reboot`, {
+      method: "POST",
+    });
+  }
+
+  async shutdownDevice(deviceId: number): Promise<SystemOperationResponse> {
+    return this.request<SystemOperationResponse>(`/devices/${deviceId}/system/shutdown`, {
+      method: "POST",
+    });
+  }
 }
 
 // Types
+export type UserRole = "superuser" | "admin" | "viewer";
+
 export interface User {
   id: number;
   uuid: string;
   username: string;
   email: string | null;
-  role: string;
+  role: UserRole;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface CurrentUser extends User {
+  can_manage_users: boolean;
+  can_manage_devices: boolean;
+}
+
+export interface UserListResponse {
+  users: User[];
+  total: number;
+}
+
+export interface UserCreate {
+  username: string;
+  email?: string | null;
+  password: string;
+  role: UserRole;
+}
+
+export interface UserUpdate {
+  username?: string;
+  email?: string | null;
+  password?: string;
+  role?: UserRole;
+  is_active?: boolean;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  user: User;
 }
 
 export interface Device {
@@ -298,6 +405,11 @@ export interface InterfaceTrafficResponse {
   success: boolean;
   data?: InterfaceTrafficData;
   error?: string;
+}
+
+export interface SystemOperationResponse {
+  success: boolean;
+  message: string;
 }
 
 // Singleton instance

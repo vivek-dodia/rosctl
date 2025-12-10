@@ -1,0 +1,159 @@
+"use client"
+
+import { createContext, useContext, useEffect, useState, ReactNode } from "react"
+import { useRouter, usePathname } from "next/navigation"
+import { api, User, onAuthError } from "@/lib/api"
+import { toast } from "@/hooks/use-toast"
+
+interface AuthContextType {
+  isAuthenticated: boolean
+  isLoading: boolean
+  user: User | null
+  canManageUsers: boolean
+  canManageDevices: boolean
+  login: (username: string, password: string) => Promise<void>
+  logout: () => void
+  refreshUser: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [user, setUser] = useState<User | null>(null)
+  const router = useRouter()
+  const pathname = usePathname()
+
+  const loadUserFromStorage = () => {
+    if (typeof window !== "undefined") {
+      const storedUser = localStorage.getItem("rosctl_user")
+      if (storedUser) {
+        try {
+          return JSON.parse(storedUser) as User
+        } catch {
+          return null
+        }
+      }
+    }
+    return null
+  }
+
+  const saveUserToStorage = (user: User | null) => {
+    if (typeof window !== "undefined") {
+      if (user) {
+        localStorage.setItem("rosctl_user", JSON.stringify(user))
+      } else {
+        localStorage.removeItem("rosctl_user")
+      }
+    }
+  }
+
+  useEffect(() => {
+    // Check for existing token and user on mount
+    const token = api.getToken()
+    if (token) {
+      const storedUser = loadUserFromStorage()
+      if (storedUser) {
+        setUser(storedUser)
+        setIsAuthenticated(true)
+      } else {
+        // Token exists but no user - try to fetch user info
+        api.getCurrentUser()
+          .then((currentUser) => {
+            setUser(currentUser)
+            saveUserToStorage(currentUser)
+            setIsAuthenticated(true)
+          })
+          .catch(() => {
+            // Token is invalid
+            api.logout()
+            setIsAuthenticated(false)
+          })
+      }
+    }
+    setIsLoading(false)
+  }, [])
+
+  // Listen for auth errors (401 responses) from any API call
+  useEffect(() => {
+    const unsubscribe = onAuthError(() => {
+      // Token expired or invalid - redirect to login
+      setUser(null)
+      saveUserToStorage(null)
+      setIsAuthenticated(false)
+      toast({
+        title: "Session Expired",
+        description: "Your session has expired. Please log in again.",
+        variant: "destructive",
+      })
+      router.push("/login")
+    })
+
+    return unsubscribe
+  }, [router])
+
+  useEffect(() => {
+    // Redirect logic
+    if (!isLoading) {
+      if (!isAuthenticated && pathname !== "/login") {
+        router.push("/login")
+      } else if (isAuthenticated && pathname === "/login") {
+        router.push("/")
+      }
+    }
+  }, [isAuthenticated, isLoading, pathname, router])
+
+  const login = async (username: string, password: string) => {
+    const response = await api.login(username, password)
+    setUser(response.user)
+    saveUserToStorage(response.user)
+    setIsAuthenticated(true)
+    router.push("/")
+  }
+
+  const logout = () => {
+    api.logout()
+    setUser(null)
+    saveUserToStorage(null)
+    setIsAuthenticated(false)
+    router.push("/login")
+  }
+
+  const refreshUser = async () => {
+    try {
+      const currentUser = await api.getCurrentUser()
+      setUser(currentUser)
+      saveUserToStorage(currentUser)
+    } catch {
+      // Failed to refresh - token may be invalid
+      logout()
+    }
+  }
+
+  const canManageUsers = user?.role === "superuser"
+  const canManageDevices = user?.role === "superuser" || user?.role === "admin"
+
+  return (
+    <AuthContext.Provider value={{
+      isAuthenticated,
+      isLoading,
+      user,
+      canManageUsers,
+      canManageDevices,
+      login,
+      logout,
+      refreshUser
+    }}>
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (context === undefined) {
+    throw new Error("useAuth must be used within an AuthProvider")
+  }
+  return context
+}

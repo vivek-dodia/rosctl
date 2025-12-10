@@ -6,11 +6,26 @@ from sqlalchemy import select
 from app.database import async_session_maker
 from app.core.security import decrypt_credential, decode_access_token
 from app.core.ssh_manager import ssh_manager
-from app.models import Device
+from app.models import Device, User, UserRole
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+async def get_user_from_token(token: str) -> User | None:
+    """Get user from JWT token for WebSocket authentication."""
+    payload = decode_access_token(token)
+    if payload is None:
+        return None
+
+    user_id = payload.get("sub")
+    if user_id is None:
+        return None
+
+    async with async_session_maker() as db:
+        result = await db.execute(select(User).where(User.id == int(user_id)))
+        return result.scalar_one_or_none()
 
 
 async def get_device_for_terminal(device_id: int) -> Device:
@@ -48,11 +63,20 @@ async def terminal_websocket(
     """
     settings = get_settings()
 
-    # Verify token (skip if auth is disabled)
+    # Verify token and check permissions (skip if auth is disabled)
     if not settings.auth_disabled:
-        payload = decode_access_token(token)
-        if payload is None:
+        user = await get_user_from_token(token)
+        if user is None:
             await websocket.close(code=4001, reason="Invalid or expired token")
+            return
+
+        # Check if user has terminal access (viewers are not allowed)
+        if user.role == UserRole.VIEWER.value:
+            await websocket.close(code=4003, reason="Terminal access denied for viewer role")
+            return
+
+        if not user.is_active:
+            await websocket.close(code=4002, reason="User account is inactive")
             return
 
     # Accept the WebSocket connection

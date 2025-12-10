@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Server, Info } from "lucide-react"
+import { Loader2, RefreshCw, Server, Info, ChevronsUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -83,15 +83,34 @@ export function SystemIdentitySection({ deviceId }: SystemIdentitySectionProps) 
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
-        <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={fetchIdentity}>
+      <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-6 text-center">
+        <p className="text-destructive mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchIdentity(true)}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>
       </div>
     )
   }
+
+  // Collect all data into a flat structure for table display
+  const infoRows = [
+    { label: "Identity Name", value: identity?.name || "MikroTik", category: "Device" },
+    ...(routerboard ? [
+      { label: "Model", value: routerboard.model || "-", category: "RouterBOARD" },
+      { label: "Serial Number", value: routerboard.serial_number || "-", category: "RouterBOARD", code: true },
+      { label: "Firmware Type", value: routerboard.firmware_type || "-", category: "RouterBOARD" },
+      { label: "Current Firmware", value: routerboard.current_firmware || "-", category: "RouterBOARD" },
+      ...(routerboard.upgrade_firmware && routerboard.upgrade_firmware !== routerboard.current_firmware
+        ? [{ label: "Upgrade Available", value: routerboard.upgrade_firmware, category: "RouterBOARD" }]
+        : []),
+    ] : []),
+    ...(license ? [
+      { label: "Software ID", value: license.software_id || "-", category: "License", code: true },
+      { label: "License Level", value: `Level ${license.level || license.nlevel || "-"}`, category: "License" },
+      { label: "Features", value: license.features || "-", category: "License" },
+    ] : []),
+  ]
 
   return (
     <div className="flex flex-col gap-4">
@@ -103,83 +122,42 @@ export function SystemIdentitySection({ deviceId }: SystemIdentitySectionProps) 
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-card rounded-lg p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 rounded-lg bg-foreground/10">
-              <Server className="h-5 w-5 text-foreground" />
-            </div>
-            <h3 className="text-sm font-medium text-foreground">Device Identity</h3>
-          </div>
-          <div className="space-y-3">
-            <div className="flex justify-between">
-              <span className="text-sm text-muted-foreground">Name:</span>
-              <span className="text-sm text-foreground font-medium">{identity?.name || "MikroTik"}</span>
-            </div>
-          </div>
-        </div>
-
-        {routerboard && (
-          <div className="bg-card rounded-lg p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 rounded-lg bg-[#8B5CF6]/10">
-                <Info className="h-5 w-5 text-[#8B5CF6]" />
-              </div>
-              <h3 className="text-sm font-medium text-foreground">RouterBOARD</h3>
-            </div>
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Model:</span>
-                <span className="text-sm text-foreground">{routerboard.model || "-"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Serial Number:</span>
-                <code className="text-sm text-muted-foreground">{routerboard.serial_number || "-"}</code>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Firmware Type:</span>
-                <span className="text-sm text-foreground">{routerboard.firmware_type || "-"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Current Firmware:</span>
-                <span className="text-sm text-foreground">{routerboard.current_firmware || "-"}</span>
-              </div>
-              {routerboard.upgrade_firmware && routerboard.upgrade_firmware !== routerboard.current_firmware && (
-                <div className="flex justify-between">
-                  <span className="text-sm text-muted-foreground">Upgrade Available:</span>
-                  <span className="text-sm text-[#F59E0B]">{routerboard.upgrade_firmware}</span>
+      <div className="bg-card rounded-lg overflow-hidden">
+        <table className="w-full">
+          <thead>
+            <tr className="text-muted-foreground text-sm border-b border-border">
+              <th className="p-4 text-left font-medium">
+                <div className="flex items-center gap-1 cursor-pointer hover:text-foreground">
+                  Property
+                  <ChevronsUpDown className="h-4 w-4" />
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {license && (
-          <div className="bg-card rounded-lg p-6 md:col-span-2">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 rounded-lg bg-[#4ADE80]/10">
-                <Info className="h-5 w-5 text-[#4ADE80]" />
-              </div>
-              <h3 className="text-sm font-medium text-foreground">License</h3>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Software ID</p>
-                <code className="text-sm text-foreground">{license.software_id || "-"}</code>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">License Level</p>
-                <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#4ADE80]/10 text-[#4ADE80]">
-                  Level {license.level || license.nlevel || "-"}
-                </span>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Features</p>
-                <span className="text-sm text-foreground">{license.features || "-"}</span>
-              </div>
-            </div>
-          </div>
-        )}
+              </th>
+              <th className="p-4 text-left font-medium">Value</th>
+              <th className="p-4 text-left font-medium">Category</th>
+            </tr>
+          </thead>
+          <tbody>
+            {infoRows.map((row, idx) => (
+              <tr key={idx} className="border-b border-border hover:bg-secondary/50 transition-colors last:border-b-0">
+                <td className="p-4">
+                  <span className="text-sm text-muted-foreground">{row.label}</span>
+                </td>
+                <td className="p-4">
+                  {row.code ? (
+                    <code className="text-sm text-foreground">{row.value}</code>
+                  ) : (
+                    <span className="text-sm font-medium text-foreground">{row.value}</span>
+                  )}
+                </td>
+                <td className="p-4">
+                  <span className="text-xs text-muted-foreground px-2 py-0.5 bg-secondary rounded">
+                    {row.category}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   )

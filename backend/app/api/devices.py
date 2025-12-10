@@ -3,9 +3,9 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select, func
 import routeros_api
 
-from app.api.deps import DB, CurrentUser
+from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import encrypt_credential, decrypt_credential
-from app.models import Device
+from app.models import Device, UserRole
 from app.schemas import (
     DeviceCreate,
     DeviceUpdate,
@@ -116,8 +116,8 @@ async def list_devices(
 
 
 @router.post("", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED)
-async def create_device(device_data: DeviceCreate, db: DB, current_user: CurrentUser):
-    """Add a new device."""
+async def create_device(device_data: DeviceCreate, db: DB, current_user: CurrentAdmin):
+    """Add a new device. Requires admin or superuser role."""
     # Check if device with same host already exists
     result = await db.execute(select(Device).where(Device.host == device_data.host))
     if result.scalar_one_or_none():
@@ -165,9 +165,9 @@ async def get_device(device_id: int, db: DB, current_user: CurrentUser):
 
 @router.put("/{device_id}", response_model=DeviceResponse)
 async def update_device(
-    device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentUser
+    device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentAdmin
 ):
-    """Update a device."""
+    """Update a device. Requires admin or superuser role."""
     result = await db.execute(select(Device).where(Device.id == device_id))
     device = result.scalar_one_or_none()
 
@@ -203,8 +203,8 @@ async def update_device(
 
 
 @router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_device(device_id: int, db: DB, current_user: CurrentUser):
-    """Delete a device."""
+async def delete_device(device_id: int, db: DB, current_user: CurrentAdmin):
+    """Delete a device. Requires admin or superuser role."""
     result = await db.execute(select(Device).where(Device.id == device_id))
     device = result.scalar_one_or_none()
 
@@ -608,11 +608,12 @@ async def terminal_execute(
     device_id: int,
     cmd: TerminalCommand,
     db: DB,
-    current_user: CurrentUser,
+    current_user: CurrentAdmin,
 ):
     """
     Execute any RouterOS command via API - full terminal access.
     Uses low-level API communication for maximum compatibility.
+    Requires admin or superuser role (viewers are not allowed).
     """
     result = await db.execute(select(Device).where(Device.id == device_id))
     device = result.scalar_one_or_none()
@@ -744,3 +745,169 @@ async def terminal_execute(
             return TerminalResponse(success=False, error="Syntax error - check command format")
         else:
             return TerminalResponse(success=False, error=error_msg)
+
+
+class SystemOperationRequest(BaseModel):
+    operation: str  # "reboot" or "shutdown"
+
+
+class SystemOperationResponse(BaseModel):
+    success: bool
+    message: str
+
+
+@router.post("/{device_id}/system/reboot", response_model=SystemOperationResponse)
+async def system_reboot(
+    device_id: int,
+    db: DB,
+    current_user: CurrentAdmin,
+):
+    """
+    Reboot a RouterOS device.
+    Requires admin or superuser role.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    try:
+        password = decrypt_credential(device.api_password) if device.api_password else ""
+
+        connection = routeros_api.RouterOsApiPool(
+            host=device.host,
+            port=device.api_port,
+            username=device.api_user,
+            password=password,
+            use_ssl=device.api_ssl,
+            ssl_verify=False,
+            plaintext_login=True,
+        )
+
+        api = connection.get_api()
+
+        # Execute reboot command
+        try:
+            resource = api.get_binary_resource("/system")
+            resource.call("reboot")
+        except Exception as cmd_error:
+            error_str = str(cmd_error).lower()
+            # Connection drop during reboot is expected and means success
+            if "connection" in error_str or "socket" in error_str or "closed" in error_str:
+                pass  # This is expected during reboot
+            else:
+                # Return the actual RouterOS error
+                connection.disconnect()
+                # Extract clean error message from RouterOS response
+                raw_error = str(cmd_error)
+                # Parse out the actual error text (e.g., "not enough permissions (9)")
+                if "not enough permissions" in raw_error.lower():
+                    clean_error = f"RouterOS error: not enough permissions - user '{device.api_user}' needs 'reboot' policy"
+                else:
+                    clean_error = f"RouterOS error: {raw_error}"
+                return SystemOperationResponse(
+                    success=False,
+                    message=clean_error,
+                )
+
+        connection.disconnect()
+
+        return SystemOperationResponse(
+            success=True,
+            message="Reboot command sent successfully. Device will restart shortly.",
+        )
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        return SystemOperationResponse(success=False, message=f"Connection error: {str(e)}")
+    except Exception as e:
+        # If the error is a connection drop, it likely means the reboot started
+        if "connection" in str(e).lower() or "socket" in str(e).lower():
+            return SystemOperationResponse(
+                success=True,
+                message="Reboot command sent. Device is restarting.",
+            )
+        return SystemOperationResponse(success=False, message=str(e))
+
+
+@router.post("/{device_id}/system/shutdown", response_model=SystemOperationResponse)
+async def system_shutdown(
+    device_id: int,
+    db: DB,
+    current_user: CurrentAdmin,
+):
+    """
+    Shutdown a RouterOS device.
+    Requires admin or superuser role.
+    WARNING: Physical access will be required to power the device back on.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    try:
+        password = decrypt_credential(device.api_password) if device.api_password else ""
+
+        connection = routeros_api.RouterOsApiPool(
+            host=device.host,
+            port=device.api_port,
+            username=device.api_user,
+            password=password,
+            use_ssl=device.api_ssl,
+            ssl_verify=False,
+            plaintext_login=True,
+        )
+
+        api = connection.get_api()
+
+        # Execute shutdown command
+        try:
+            resource = api.get_binary_resource("/system")
+            resource.call("shutdown")
+        except Exception as cmd_error:
+            error_str = str(cmd_error).lower()
+            # Connection drop during shutdown is expected and means success
+            if "connection" in error_str or "socket" in error_str or "closed" in error_str:
+                pass  # This is expected during shutdown
+            else:
+                # Return the actual RouterOS error
+                connection.disconnect()
+                raw_error = str(cmd_error)
+                if "not enough permissions" in raw_error.lower():
+                    clean_error = f"RouterOS error: not enough permissions - user '{device.api_user}' needs 'reboot' policy"
+                else:
+                    clean_error = f"RouterOS error: {raw_error}"
+                return SystemOperationResponse(
+                    success=False,
+                    message=clean_error,
+                )
+
+        connection.disconnect()
+
+        # Update device status
+        device.status = "offline"
+        await db.commit()
+
+        return SystemOperationResponse(
+            success=True,
+            message="Shutdown command sent successfully. Device will power off shortly.",
+        )
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        return SystemOperationResponse(success=False, message=f"Connection error: {str(e)}")
+    except Exception as e:
+        # If the error is a connection drop, it likely means the shutdown started
+        if "connection" in str(e).lower() or "socket" in str(e).lower():
+            return SystemOperationResponse(
+                success=True,
+                message="Shutdown command sent. Device is powering off.",
+            )
+        return SystemOperationResponse(success=False, message=str(e))

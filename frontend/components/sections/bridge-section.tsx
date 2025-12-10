@@ -193,8 +193,8 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             bridge.igmp_snooping === "true"
-                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
-                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                              ? "bg-secondary text-foreground"
+                              : "bg-secondary text-muted-foreground"
                           }`}
                         >
                           {bridge.igmp_snooping === "true" ? "Enabled" : "Disabled"}
@@ -204,10 +204,10 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(bridge)
-                              ? "bg-[#6B7280]/10 text-[#6B7280]"
+                              ? "bg-secondary text-muted-foreground"
                               : isRunning(bridge)
-                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
-                              : "bg-[#EF4444]/10 text-[#EF4444]"
+                              ? "bg-secondary text-foreground"
+                              : "bg-destructive/10 text-destructive"
                           }`}
                         >
                           {isDisabled(bridge) ? "disabled" : isRunning(bridge) ? "running" : "down"}
@@ -269,8 +269,8 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             port.hw === "true"
-                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
-                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                              ? "bg-secondary text-foreground"
+                              : "bg-secondary text-muted-foreground"
                           }`}
                         >
                           {port.hw === "true" ? "Yes" : "No"}
@@ -280,10 +280,10 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(port)
-                              ? "bg-[#6B7280]/10 text-[#6B7280]"
+                              ? "bg-secondary text-muted-foreground"
                               : port.inactive === "true"
-                              ? "bg-[#F59E0B]/10 text-[#F59E0B]"
-                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-secondary text-muted-foreground"
+                              : "bg-secondary text-foreground"
                           }`}
                         >
                           {isDisabled(port) ? "disabled" : port.inactive === "true" ? "inactive" : "active"}

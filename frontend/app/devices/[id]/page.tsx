@@ -32,11 +32,13 @@ import { TerminalSection } from "@/components/sections/terminal-section"
 import { GraphsSection } from "@/components/sections/graphs-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
-import { Loader2, Terminal as TerminalIcon } from "lucide-react"
+import { useAuth } from "@/contexts/auth-context"
+import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
 export default function DevicePage() {
   const params = useParams()
   const router = useRouter()
+  const { canManageDevices } = useAuth()
   const id = parseInt(params.id as string)
 
   const [device, setDevice] = useState<Device | null>(null)
@@ -44,6 +46,9 @@ export default function DevicePage() {
   const [error, setError] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState("interfaces")
   const [editDialogOpen, setEditDialogOpen] = useState(false)
+
+  // Terminal is only accessible if device has it enabled AND user has permission
+  const canAccessTerminal = canManageDevices
 
   const fetchDevice = async () => {
     try {
@@ -126,6 +131,20 @@ export default function DevicePage() {
       case "firewall":
         return <IpFirewallSection deviceId={device.id} />
       case "terminal":
+        // Check user permission first
+        if (!canAccessTerminal) {
+          return (
+            <div className="flex flex-col items-center justify-center h-64 bg-card rounded-lg gap-4">
+              <ShieldX className="h-12 w-12 text-muted-foreground/50" />
+              <div className="text-center">
+                <p className="text-muted-foreground">Terminal access is restricted</p>
+                <p className="text-sm text-muted-foreground/70 mt-1">
+                  Viewers do not have permission to access the terminal
+                </p>
+              </div>
+            </div>
+          )
+        }
         if (!device.terminal_enabled) {
           return (
             <div className="flex flex-col items-center justify-center h-64 bg-card rounded-lg gap-4">
@@ -192,7 +211,8 @@ export default function DevicePage() {
           <DeviceSidebar
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            terminalEnabled={device.terminal_enabled}
+            terminalEnabled={device.terminal_enabled && canAccessTerminal}
+            canManageDevices={canManageDevices}
           />
 
           <div className="flex-1 flex flex-col gap-4 min-w-0">

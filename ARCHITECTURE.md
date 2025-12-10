@@ -68,7 +68,17 @@ rosctl is a controller-direct RouterOS fleet manager. The controller connects TO
 
 ```
 POST   /api/v1/auth/login              # Login → JWT token
-POST   /api/v1/auth/register           # Register new user
+POST   /api/v1/auth/register           # Register new user (first user only)
+GET    /api/v1/users/me                # Get current user info
+```
+
+### User Management (Superuser only)
+
+```
+GET    /api/v1/users                   # List all users
+POST   /api/v1/users                   # Create new user
+PATCH  /api/v1/users/{id}              # Update user
+DELETE /api/v1/users/{id}              # Delete user
 ```
 
 ### Device Management
@@ -81,6 +91,9 @@ PUT    /api/v1/devices/{id}            # Update device
 DELETE /api/v1/devices/{id}            # Remove device
 POST   /api/v1/devices/{id}/test       # Test connection
 POST   /api/v1/devices/{id}/command    # Execute RouterOS command
+POST   /api/v1/devices/{id}/terminal   # Execute terminal command (raw output)
+POST   /api/v1/devices/{id}/system/reboot    # Reboot device (admin+)
+POST   /api/v1/devices/{id}/system/shutdown  # Shutdown device (admin+)
 ```
 
 ### Terminal
@@ -173,12 +186,20 @@ CREATE TABLE users (
     username        VARCHAR(100) UNIQUE NOT NULL,
     email           VARCHAR(255) UNIQUE,
     password_hash   VARCHAR(255) NOT NULL,
-    role            VARCHAR(20) DEFAULT 'operator',
+    role            VARCHAR(20) DEFAULT 'viewer',  -- superuser, admin, viewer
     is_active       BOOLEAN DEFAULT true,
     created_at      TIMESTAMP DEFAULT NOW(),
     updated_at      TIMESTAMP DEFAULT NOW()
 );
 ```
+
+### User Roles
+
+| Role | Permissions |
+|------|-------------|
+| **superuser** | Full access: manage users, devices, system operations |
+| **admin** | Manage devices, execute commands, reboot/shutdown |
+| **viewer** | Read-only: view devices and data, no modifications |
 
 ## SSH Session Management
 
@@ -253,13 +274,17 @@ When `AUTH_DISABLED=true`:
 /                       # Dashboard - fleet overview
 /devices                # Device list with status
 /devices/[id]           # Device detail with sections:
-                        #   - System Resources
-                        #   - Interfaces
-                        #   - IP Addresses
-                        #   - Firewall
+                        #   - Interfaces (with traffic charts)
+                        #   - IP Addresses, Routes, ARP, DNS
+                        #   - DHCP Server/Client
+                        #   - Firewall rules
+                        #   - System Resources, Identity, Users
+                        #   - Backup, Reboot (admin+)
                         #   - Terminal (SSH)
                         #   - etc.
 /login                  # Login page (when auth enabled)
+/settings               # User settings page
+/settings/users         # User management (superuser only)
 ```
 
 ## Project Structure
@@ -337,7 +362,8 @@ NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 1. **Background poller** - Periodic health checks, metric collection
 2. **Config backup** - Store and diff router configurations
 3. **Bulk operations** - Run commands across multiple devices
-4. **RBAC** - Role-based access (admin, operator, viewer)
+4. ~~**RBAC** - Role-based access (admin, operator, viewer)~~ ✅ Implemented
 5. **Multi-tenancy** - Organizations with separate device pools
 6. **Audit logging** - Track all actions for compliance
 7. **SSH key auth** - Support key-based authentication
+8. **Firmware management** - Track and update RouterOS versions

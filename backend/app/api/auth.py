@@ -4,14 +4,14 @@ from sqlalchemy import select
 from app.api.deps import DB
 from app.core.security import verify_password, get_password_hash, create_access_token
 from app.models import User
-from app.schemas import LoginRequest, Token, UserCreate, UserResponse
+from app.schemas import LoginRequest, LoginResponse, UserCreate, UserResponse
 
 router = APIRouter()
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, db: DB):
-    """Authenticate user and return JWT token."""
+    """Authenticate user and return JWT token with user info."""
     result = await db.execute(select(User).where(User.username == request.username))
     user = result.scalar_one_or_none()
 
@@ -30,7 +30,10 @@ async def login(request: LoginRequest, db: DB):
 
     access_token = create_access_token(data={"sub": str(user.id), "username": user.username})
 
-    return Token(access_token=access_token)
+    return LoginResponse(
+        access_token=access_token,
+        user=UserResponse.model_validate(user),
+    )
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

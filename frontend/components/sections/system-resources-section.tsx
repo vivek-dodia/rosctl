@@ -108,9 +108,9 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
-        <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={fetchResources}>
+      <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-6 text-center">
+        <p className="text-destructive mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchResources(true)}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>
@@ -159,7 +159,7 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
             <div className="w-full bg-secondary rounded-full h-2">
               <div
                 className={`h-2 rounded-full transition-all ${
-                  cpuLoad > 80 ? "bg-[#EF4444]" : cpuLoad > 50 ? "bg-[#F59E0B]" : "bg-[#4ADE80]"
+                  cpuLoad > 80 ? "bg-destructive" : "bg-foreground"
                 }`}
                 style={{ width: `${cpuLoad}%` }}
               />
@@ -173,8 +173,8 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
 
         <div className="bg-card rounded-lg p-6">
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 rounded-lg bg-[#8B5CF6]/10">
-              <MemoryStick className="h-5 w-5 text-[#8B5CF6]" />
+            <div className="p-2 rounded-lg bg-secondary">
+              <MemoryStick className="h-5 w-5 text-muted-foreground" />
             </div>
             <div>
               <h3 className="text-sm font-medium text-foreground">Memory</h3>
@@ -189,7 +189,7 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
             <div className="w-full bg-secondary rounded-full h-2">
               <div
                 className={`h-2 rounded-full transition-all ${
-                  memoryPercent > 80 ? "bg-[#EF4444]" : memoryPercent > 50 ? "bg-[#F59E0B]" : "bg-[#8B5CF6]"
+                  memoryPercent > 80 ? "bg-destructive" : "bg-foreground"
                 }`}
                 style={{ width: `${memoryPercent}%` }}
               />
@@ -203,8 +203,8 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
 
         <div className="bg-card rounded-lg p-6">
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 rounded-lg bg-[#F59E0B]/10">
-              <HardDrive className="h-5 w-5 text-[#F59E0B]" />
+            <div className="p-2 rounded-lg bg-secondary">
+              <HardDrive className="h-5 w-5 text-muted-foreground" />
             </div>
             <div>
               <h3 className="text-sm font-medium text-foreground">Storage</h3>
@@ -219,7 +219,7 @@ export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps
             <div className="w-full bg-secondary rounded-full h-2">
               <div
                 className={`h-2 rounded-full transition-all ${
-                  hddPercent > 80 ? "bg-[#EF4444]" : hddPercent > 50 ? "bg-[#F59E0B]" : "bg-[#F59E0B]"
+                  hddPercent > 80 ? "bg-destructive" : "bg-foreground"
                 }`}
                 style={{ width: `${hddPercent}%` }}
               />

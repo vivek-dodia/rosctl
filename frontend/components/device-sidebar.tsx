@@ -73,9 +73,10 @@ interface DeviceSidebarProps {
   activeSection: string
   onSectionChange: (section: string) => void
   terminalEnabled?: boolean
+  canManageDevices?: boolean
 }
 
-export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false }: DeviceSidebarProps) {
+export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false }: DeviceSidebarProps) {
   const [expandedItems, setExpandedItems] = useState<string[]>(["ip", "system"])
 
   const toggleExpand = (id: string) => {
@@ -95,6 +96,12 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
           const hasChildren = item.children && item.children.length > 0
           const isTerminal = item.id === "terminal"
           const isDisabled = isTerminal && !terminalEnabled
+
+          // Hide restricted sections for viewers
+          const restrictedSections = ["system-backup", "system-reboot"]
+          const filteredChildren = item.children?.filter(
+            child => canManageDevices || !restrictedSections.includes(child.id)
+          )
 
           return (
             <div key={item.id}>
@@ -131,7 +138,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                   hasChildren && isExpanded ? "max-h-96 opacity-100 mt-0.5 mb-0.5" : "max-h-0 opacity-0"
                 }`}
               >
-                {item.children?.map((child) => (
+                {filteredChildren?.map((child) => (
                   <button
                     key={child.id}
                     onClick={() => onSectionChange(child.id)}

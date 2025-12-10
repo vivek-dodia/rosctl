@@ -153,8 +153,8 @@ export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
                           isDisabled(schedule)
-                            ? "bg-[#EF4444]/10 text-[#EF4444]"
-                            : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                            ? "bg-destructive/10 text-destructive"
+                            : "bg-secondary text-foreground"
                         }`}
                       >
                         {isDisabled(schedule) ? (

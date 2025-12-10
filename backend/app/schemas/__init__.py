@@ -6,12 +6,17 @@ from app.schemas.device import (
     DeviceTestResult,
 )
 from app.schemas.user import (
+    UserRoleEnum,
     UserCreate,
+    UserCreateByAdmin,
     UserUpdate,
     UserResponse,
+    UserListResponse,
     Token,
     TokenData,
     LoginRequest,
+    LoginResponse,
+    CurrentUserResponse,
 )
 from app.schemas.terminal import TerminalInput, TerminalOutput
 
@@ -21,12 +26,17 @@ __all__ = [
     "DeviceResponse",
     "DeviceList",
     "DeviceTestResult",
+    "UserRoleEnum",
     "UserCreate",
+    "UserCreateByAdmin",
     "UserUpdate",
     "UserResponse",
+    "UserListResponse",
     "Token",
     "TokenData",
     "LoginRequest",
+    "LoginResponse",
+    "CurrentUserResponse",
     "TerminalInput",
     "TerminalOutput",
 ]

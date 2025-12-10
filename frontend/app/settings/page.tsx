@@ -1,0 +1,510 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Sidebar } from "@/components/sidebar"
+import { Header } from "@/components/header"
+import { useAuth } from "@/contexts/auth-context"
+import { api, User, UserRole } from "@/lib/api"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+
+const roleLabels: Record<UserRole, string> = {
+  superuser: "Superuser",
+  admin: "Admin",
+  viewer: "Viewer",
+}
+
+const roleDescriptions: Record<UserRole, string> = {
+  superuser: "Full access to all features including user management",
+  admin: "Can manage devices but cannot manage users",
+  viewer: "Read-only access to view devices and data",
+}
+
+const roleIcons: Record<UserRole, typeof Shield> = {
+  superuser: ShieldCheck,
+  admin: Shield,
+  viewer: Eye,
+}
+
+export default function SettingsPage() {
+  const { user: currentUser, canManageUsers } = useAuth()
+  const [users, setUsers] = useState<User[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Dialog states
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const [isEditOpen, setIsEditOpen] = useState(false)
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [selectedUser, setSelectedUser] = useState<User | null>(null)
+
+  // Form states
+  const [formUsername, setFormUsername] = useState("")
+  const [formEmail, setFormEmail] = useState("")
+  const [formPassword, setFormPassword] = useState("")
+  const [formRole, setFormRole] = useState<UserRole>("viewer")
+  const [formIsActive, setFormIsActive] = useState(true)
+  const [formLoading, setFormLoading] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const fetchUsers = async () => {
+    if (!canManageUsers) return
+    try {
+      setLoading(true)
+      setError(null)
+      const result = await api.getUsers()
+      setUsers(result.users)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch users")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchUsers()
+  }, [canManageUsers])
+
+  const resetForm = () => {
+    setFormUsername("")
+    setFormEmail("")
+    setFormPassword("")
+    setFormRole("viewer")
+    setFormIsActive(true)
+    setFormError(null)
+  }
+
+  const openCreateDialog = () => {
+    resetForm()
+    setIsCreateOpen(true)
+  }
+
+  const openEditDialog = (user: User) => {
+    setSelectedUser(user)
+    setFormUsername(user.username)
+    setFormEmail(user.email || "")
+    setFormPassword("")
+    setFormRole(user.role)
+    setFormIsActive(user.is_active)
+    setFormError(null)
+    setIsEditOpen(true)
+  }
+
+  const openDeleteDialog = (user: User) => {
+    setSelectedUser(user)
+    setIsDeleteOpen(true)
+  }
+
+  const handleCreate = async () => {
+    setFormLoading(true)
+    setFormError(null)
+    try {
+      await api.createUser({
+        username: formUsername,
+        email: formEmail || undefined,
+        password: formPassword,
+        role: formRole,
+      })
+      setIsCreateOpen(false)
+      fetchUsers()
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to create user")
+    } finally {
+      setFormLoading(false)
+    }
+  }
+
+  const handleUpdate = async () => {
+    if (!selectedUser) return
+    setFormLoading(true)
+    setFormError(null)
+    try {
+      const updateData: any = {}
+      if (formUsername !== selectedUser.username) updateData.username = formUsername
+      if (formEmail !== (selectedUser.email || "")) updateData.email = formEmail || null
+      if (formPassword) updateData.password = formPassword
+      if (formRole !== selectedUser.role) updateData.role = formRole
+      if (formIsActive !== selectedUser.is_active) updateData.is_active = formIsActive
+
+      await api.updateUser(selectedUser.id, updateData)
+      setIsEditOpen(false)
+      fetchUsers()
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to update user")
+    } finally {
+      setFormLoading(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!selectedUser) return
+    try {
+      await api.deleteUser(selectedUser.id)
+      setIsDeleteOpen(false)
+      fetchUsers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete user")
+    }
+  }
+
+  const getRoleIcon = (role: UserRole) => {
+    const Icon = roleIcons[role]
+    return <Icon className="h-4 w-4" />
+  }
+
+  return (
+    <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+      <Header />
+
+      <div className="h-full overflow-y-auto no-scrollbar">
+        <main className="flex gap-4 p-4 pt-14 min-h-full">
+          <Sidebar />
+
+          <div className="flex-1 flex flex-col gap-6 min-w-0">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
+              <p className="text-sm font-medium text-muted-foreground">
+                Manage users and system settings
+              </p>
+            </div>
+
+            {/* User Management Section */}
+            {canManageUsers ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-medium">User Management</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {users.length} user{users.length !== 1 ? "s" : ""} registered
+                    </p>
+                  </div>
+                  <Button onClick={openCreateDialog} size="sm">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add User
+                  </Button>
+                </div>
+
+                {loading ? (
+                  <div className="flex items-center justify-center h-32">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : error ? (
+                  <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4">
+                    <p className="text-red-500 text-sm">{error}</p>
+                  </div>
+                ) : (
+                  <div className="bg-card rounded-lg border border-border overflow-hidden">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="border-b border-border bg-muted/30">
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">User</th>
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">Role</th>
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">Created</th>
+                          <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {users.map((user) => (
+                          <tr key={user.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                            <td className="p-3">
+                              <div className="flex items-center gap-3">
+                                <div className="h-8 w-8 rounded-full bg-foreground/10 flex items-center justify-center">
+                                  <span className="text-xs font-medium">
+                                    {user.username.charAt(0).toUpperCase()}
+                                  </span>
+                                </div>
+                                <div>
+                                  <p className="text-sm font-medium">{user.username}</p>
+                                  <p className="text-xs text-muted-foreground">{user.email || "No email"}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="p-3">
+                              <div className="flex items-center gap-2">
+                                {getRoleIcon(user.role)}
+                                <span className="text-sm">{roleLabels[user.role]}</span>
+                              </div>
+                            </td>
+                            <td className="p-3">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                                  user.is_active
+                                    ? "bg-green-500/10 text-green-500"
+                                    : "bg-red-500/10 text-red-500"
+                                }`}
+                              >
+                                {user.is_active ? "Active" : "Inactive"}
+                              </span>
+                            </td>
+                            <td className="p-3">
+                              <span className="text-sm text-muted-foreground">
+                                {new Date(user.created_at).toLocaleDateString()}
+                              </span>
+                            </td>
+                            <td className="p-3 text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => openEditDialog(user)}
+                                  className="h-8 w-8 p-0"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                {user.id !== currentUser?.id && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => openDeleteDialog(user)}
+                                    className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="bg-card rounded-lg border border-border p-6 text-center">
+                <Shield className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
+                <p className="text-muted-foreground">
+                  You don&apos;t have permission to manage users.
+                </p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Contact a superuser to get elevated access.
+                </p>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Create User Dialog */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add New User</DialogTitle>
+            <DialogDescription>
+              Create a new user account with specific role permissions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                value={formUsername}
+                onChange={(e) => setFormUsername(e.target.value)}
+                placeholder="Enter username"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="email">Email (optional)</Label>
+              <Input
+                id="email"
+                type="email"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+                placeholder="user@example.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                value={formPassword}
+                onChange={(e) => setFormPassword(e.target.value)}
+                placeholder="Enter password"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="role">Role</Label>
+              <Select value={formRole} onValueChange={(v) => setFormRole(v as UserRole)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(["superuser", "admin", "viewer"] as UserRole[]).map((role) => (
+                    <SelectItem key={role} value={role}>
+                      <div className="flex items-center gap-2">
+                        {getRoleIcon(role)}
+                        <div>
+                          <span>{roleLabels[role]}</span>
+                          <span className="text-xs text-muted-foreground ml-2">
+                            {roleDescriptions[role]}
+                          </span>
+                        </div>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {formError && (
+              <p className="text-sm text-red-500">{formError}</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleCreate} disabled={formLoading || !formUsername || !formPassword}>
+              {formLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Create User
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit User Dialog */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit User</DialogTitle>
+            <DialogDescription>
+              Update user account details and permissions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-username">Username</Label>
+              <Input
+                id="edit-username"
+                value={formUsername}
+                onChange={(e) => setFormUsername(e.target.value)}
+                placeholder="Enter username"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-email">Email (optional)</Label>
+              <Input
+                id="edit-email"
+                type="email"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+                placeholder="user@example.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-password">New Password (leave blank to keep current)</Label>
+              <Input
+                id="edit-password"
+                type="password"
+                value={formPassword}
+                onChange={(e) => setFormPassword(e.target.value)}
+                placeholder="Enter new password"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-role">Role</Label>
+              <Select
+                value={formRole}
+                onValueChange={(v) => setFormRole(v as UserRole)}
+                disabled={selectedUser?.id === currentUser?.id}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(["superuser", "admin", "viewer"] as UserRole[]).map((role) => (
+                    <SelectItem key={role} value={role}>
+                      <div className="flex items-center gap-2">
+                        {getRoleIcon(role)}
+                        <span>{roleLabels[role]}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedUser?.id === currentUser?.id && (
+                <p className="text-xs text-muted-foreground">You cannot change your own role</p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="edit-active"
+                checked={formIsActive}
+                onChange={(e) => setFormIsActive(e.target.checked)}
+                disabled={selectedUser?.id === currentUser?.id}
+                className="h-4 w-4"
+              />
+              <Label htmlFor="edit-active" className="text-sm font-normal">
+                Account is active
+              </Label>
+            </div>
+            {formError && (
+              <p className="text-sm text-red-500">{formError}</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleUpdate} disabled={formLoading || !formUsername}>
+              {formLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete User</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete the user &quot;{selectedUser?.username}&quot;?
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-red-500 hover:bg-red-600"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

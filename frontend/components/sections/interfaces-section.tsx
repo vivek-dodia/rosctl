@@ -160,10 +160,10 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
                       <span
                         className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                           isDisabled(iface)
-                            ? "bg-[#6B7280]/10 text-[#6B7280]"
+                            ? "bg-secondary text-muted-foreground"
                             : isRunning(iface)
-                            ? "bg-[#4ADE80]/10 text-[#4ADE80]"
-                            : "bg-[#EF4444]/10 text-[#EF4444]"
+                            ? "bg-secondary text-foreground"
+                            : "bg-destructive/10 text-destructive"
                         }`}
                       >
                         {isDisabled(iface) ? "disabled" : isRunning(iface) ? "up" : "down"}

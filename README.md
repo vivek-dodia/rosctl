@@ -9,6 +9,9 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
 - **Fleet Overview** - Dashboard showing device status at a glance
 - **Real-time Status** - See which devices are online/offline
 - **RouterOS API Integration** - Execute commands and view device info
+- **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
+- **System Operations** - Reboot and shutdown devices directly from the UI
+- **Session Management** - Automatic logout on token expiry with toast notifications
 
 ## Screenshots
 
@@ -171,7 +174,12 @@ Once the backend is running:
 | DELETE | `/api/v1/devices/{id}` | Delete device |
 | POST | `/api/v1/devices/{id}/test` | Test SSH/API connection |
 | POST | `/api/v1/devices/{id}/command` | Execute RouterOS command |
+| POST | `/api/v1/devices/{id}/system/reboot` | Reboot device (admin+) |
+| POST | `/api/v1/devices/{id}/system/shutdown` | Shutdown device (admin+) |
 | WS | `/api/v1/devices/{id}/terminal` | SSH terminal WebSocket |
+| GET | `/api/v1/users` | List users (superuser only) |
+| POST | `/api/v1/users` | Create user (superuser only) |
+| PATCH | `/api/v1/users/{id}` | Update user (superuser only) |
 
 ## Development
 

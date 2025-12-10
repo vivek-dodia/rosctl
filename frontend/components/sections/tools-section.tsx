@@ -155,10 +155,10 @@ export function ToolsSection({ deviceId }: ToolsSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             item.status === "up"
-                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-secondary text-foreground"
                               : item.status === "down"
-                              ? "bg-[#EF4444]/10 text-[#EF4444]"
-                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-secondary text-muted-foreground"
                           }`}
                         >
                           {item.status || "unknown"}

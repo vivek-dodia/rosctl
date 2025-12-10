@@ -165,9 +165,9 @@ export function UserManagerSection({ deviceId }: UserManagerSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             user.group === "full"
-                              ? "bg-[#EF4444]/10 text-[#EF4444]"
+                              ? "bg-destructive/10 text-destructive"
                               : user.group === "write"
-                              ? "bg-[#F59E0B]/10 text-[#F59E0B]"
+                              ? "bg-secondary text-muted-foreground"
                               : "bg-foreground/10 text-foreground"
                           }`}
                         >
@@ -184,8 +184,8 @@ export function UserManagerSection({ deviceId }: UserManagerSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(user)
-                              ? "bg-[#EF4444]/10 text-[#EF4444]"
-                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-secondary text-foreground"
                           }`}
                         >
                           {isDisabled(user) ? "Disabled" : "Enabled"}
@@ -224,7 +224,7 @@ export function UserManagerSection({ deviceId }: UserManagerSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Shield className="h-4 w-4 text-[#8B5CF6]" />
+                          <Shield className="h-4 w-4 text-muted-foreground" />
                           <span className="text-sm font-medium text-foreground">{group.name || "-"}</span>
                         </div>
                       </td>

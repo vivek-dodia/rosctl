@@ -65,15 +65,15 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
   const getStatusColor = (status?: string) => {
     switch (status) {
       case "bound":
-        return "bg-[#4ADE80]/10 text-[#4ADE80]"
+        return "bg-secondary text-foreground"
       case "searching":
-        return "bg-[#F59E0B]/10 text-[#F59E0B]"
+        return "bg-secondary text-muted-foreground"
       case "requesting":
         return "bg-foreground/10 text-foreground"
       case "stopped":
-        return "bg-[#EF4444]/10 text-[#EF4444]"
+        return "bg-destructive/10 text-destructive"
       default:
-        return "bg-[#6B7280]/10 text-[#6B7280]"
+        return "bg-secondary text-muted-foreground"
     }
   }
 

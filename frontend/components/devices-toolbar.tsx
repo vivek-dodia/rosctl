@@ -5,6 +5,7 @@ import { Search, RotateCw, Download, Upload, Plus } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { AddDeviceDialog } from "@/components/add-device-dialog"
+import { useAuth } from "@/contexts/auth-context"
 
 interface DevicesToolbarProps {
   searchQuery: string
@@ -32,6 +33,7 @@ export function DevicesToolbar({
   onDeviceAdded,
 }: DevicesToolbarProps) {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
+  const { canManageDevices } = useAuth()
   return (
     <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-3 bg-card rounded-lg">
       {/* Search and Filters */}
@@ -118,7 +120,7 @@ export function DevicesToolbar({
 
       {/* Actions */}
       <div className="flex items-center gap-2">
-        {selectedCount > 0 && (
+        {selectedCount > 0 && canManageDevices && (
           <div className="flex items-center gap-2 mr-2">
             <span className="text-sm text-foreground">{selectedCount} selected</span>
             <Button
@@ -150,13 +152,15 @@ export function DevicesToolbar({
             </Button>
           </div>
         )}
-        <Button
-          className="bg-foreground text-background hover:bg-foreground/90"
-          onClick={() => setAddDialogOpen(true)}
-        >
-          <Plus className="h-4 w-4 mr-1" />
-          Add Device
-        </Button>
+        {canManageDevices && (
+          <Button
+            className="bg-foreground text-background hover:bg-foreground/90"
+            onClick={() => setAddDialogOpen(true)}
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Add Device
+          </Button>
+        )}
 
         <AddDeviceDialog
           open={addDialogOpen}

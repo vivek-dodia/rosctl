@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.database import get_db
 from app.core.security import decode_access_token
-from app.models import User
+from app.models import User, UserRole
 from app.config import get_settings
 
 security = HTTPBearer(auto_error=False)
@@ -71,10 +71,10 @@ async def get_current_user(
     return user
 
 
-async def get_current_active_admin(
+async def get_current_superuser(
     current_user: Annotated[User | None, Depends(get_current_user)],
 ) -> User | None:
-    """Get current user and verify they have admin role.
+    """Get current user and verify they have superuser role.
 
     If AUTH_DISABLED=true, returns None (allows anonymous access).
     """
@@ -82,7 +82,43 @@ async def get_current_active_admin(
     if settings.auth_disabled:
         return None
 
-    if current_user is None or current_user.role != "admin":
+    if current_user is None or not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Superuser access required",
+        )
+    return current_user
+
+
+async def get_current_admin_or_above(
+    current_user: Annotated[User | None, Depends(get_current_user)],
+) -> User | None:
+    """Get current user and verify they have admin or superuser role.
+
+    If AUTH_DISABLED=true, returns None (allows anonymous access).
+    """
+    settings = get_settings()
+    if settings.auth_disabled:
+        return None
+
+    if current_user is None or not current_user.can_manage_devices:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required",
+        )
+    return current_user
+
+
+# Backwards compatibility alias
+async def get_current_active_admin(
+    current_user: Annotated[User | None, Depends(get_current_user)],
+) -> User | None:
+    """Backwards compatible admin check - now checks for admin or superuser."""
+    settings = get_settings()
+    if settings.auth_disabled:
+        return None
+
+    if current_user is None or not current_user.can_manage_devices:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required",
@@ -92,5 +128,6 @@ async def get_current_active_admin(
 
 # Type aliases for cleaner dependency injection
 CurrentUser = Annotated[User | None, Depends(get_current_user)]
-CurrentAdmin = Annotated[User | None, Depends(get_current_active_admin)]
+CurrentSuperuser = Annotated[User | None, Depends(get_current_superuser)]
+CurrentAdmin = Annotated[User | None, Depends(get_current_admin_or_above)]
 DB = Annotated[AsyncSession, Depends(get_db)]

@@ -183,8 +183,8 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             server.disabled === "true"
-                              ? "bg-[#EF4444]/10 text-[#EF4444]"
-                              : "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-secondary text-foreground"
                           }`}
                         >
                           {server.disabled === "true" ? "Disabled" : "Enabled"}
@@ -247,10 +247,10 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             lease.status === "bound"
-                              ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                              ? "bg-secondary text-foreground"
                               : lease.status === "waiting"
-                              ? "bg-[#F59E0B]/10 text-[#F59E0B]"
-                              : "bg-[#6B7280]/10 text-[#6B7280]"
+                              ? "bg-secondary text-muted-foreground"
+                              : "bg-secondary text-muted-foreground"
                           }`}
                         >
                           {lease.status || "unknown"}

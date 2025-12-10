@@ -132,17 +132,17 @@ export function IpArpSection({ deviceId }: IpArpSectionProps) {
                     <td className="p-4">
                       <div className="flex gap-1">
                         {isDynamic(entry) && (
-                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#F59E0B]/10 text-[#F59E0B]">
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground">
                             Dynamic
                           </span>
                         )}
                         {!isDynamic(entry) && (
-                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#4ADE80]/10 text-[#4ADE80]">
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                             Static
                           </span>
                         )}
                         {isDHCP(entry) && (
-                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-[#8B5CF6]/10 text-[#8B5CF6]">
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground">
                             DHCP
                           </span>
                         )}
@@ -152,8 +152,8 @@ export function IpArpSection({ deviceId }: IpArpSectionProps) {
                       <span
                         className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                           isComplete(entry)
-                            ? "bg-[#4ADE80]/10 text-[#4ADE80]"
-                            : "bg-[#F59E0B]/10 text-[#F59E0B]"
+                            ? "bg-secondary text-foreground"
+                            : "bg-secondary text-muted-foreground"
                         }`}
                       >
                         {isComplete(entry) ? "Complete" : "Incomplete"}
