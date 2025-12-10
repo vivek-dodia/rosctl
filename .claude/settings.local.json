@@ -7,7 +7,8 @@
       "Bash(docker compose:*)",
       "Bash(curl:*)",
       "Bash(docker exec:*)",
-      "WebFetch(domain:www.shadcn.io)"
+      "WebFetch(domain:www.shadcn.io)",
+      "Bash(cat:*)"
     ],
     "deny": [],
     "ask": []

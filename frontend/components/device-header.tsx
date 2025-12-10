@@ -23,7 +23,7 @@ export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
     <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-4 bg-card rounded-lg">
       <div className="flex items-center gap-4">
         <Link
-          href="/devices"
+          href="/"
           className="p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
         >
           <ChevronLeft className="h-5 w-5" />

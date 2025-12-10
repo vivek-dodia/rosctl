@@ -151,7 +151,7 @@ export function DevicesToolbar({
           </div>
         )}
         <Button
-          className="bg-foreground text-white hover:bg-[#00A0CC]"
+          className="bg-foreground text-background hover:bg-foreground/90"
           onClick={() => setAddDialogOpen(true)}
         >
           <Plus className="h-4 w-4 mr-1" />

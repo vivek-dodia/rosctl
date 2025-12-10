@@ -111,19 +111,15 @@ const Status = React.forwardRef<HTMLDivElement, StatusProps>(
         className={cn(statusVariants({ variant }), className)}
         {...props}
       >
-        <span className="relative flex">
-          {pulse && status === "online" && (
-            <span
-              className={cn(
-                "absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping",
-                "bg-emerald-400"
-              )}
-            />
-          )}
+        <span className={cn(
+          "relative flex items-center justify-center flex-shrink-0",
+          size === "sm" ? "h-1.5 w-1.5" : size === "lg" ? "h-2.5 w-2.5" : "h-2 w-2"
+        )}>
           <span
             className={cn(
               "relative inline-flex rounded-full",
-              dotVariants({ status, size })
+              dotVariants({ status, size }),
+              pulse && status === "online" && "animate-pulse"
             )}
           />
         </span>

@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
-import { ChevronsUpDown, ArrowUp, ArrowDown, Network, Wifi, Loader2, RefreshCw } from "lucide-react"
+import { useEffect, useState, useCallback, Fragment } from "react"
+import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown } from "lucide-react"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { InterfaceTrafficInline } from "@/components/interface-traffic-inline"
 
 interface InterfaceData {
   _index?: string
@@ -30,6 +31,7 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
 
   const fetchInterfaces = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -67,6 +69,18 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
   const isRunning = (iface: InterfaceData) => iface.running === "true"
   const isDisabled = (iface: InterfaceData) => iface.disabled === "true"
 
+  const toggleTrafficChart = (interfaceName: string) => {
+    setExpandedInterfaces(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(interfaceName)) {
+        newSet.delete(interfaceName)
+      } else {
+        newSet.add(interfaceName)
+      }
+      return newSet
+    })
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
@@ -79,7 +93,7 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
     return (
       <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
         <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={fetchInterfaces}>
+        <Button variant="outline" size="sm" onClick={() => fetchInterfaces(true)}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>
@@ -113,57 +127,94 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
               <th className="p-4 text-left font-medium">MTU</th>
               <th className="p-4 text-left font-medium">Link Downs</th>
               <th className="p-4 text-left font-medium">Last Link Up</th>
+              <th className="p-4 text-left font-medium w-20">Traffic</th>
             </tr>
           </thead>
           <tbody>
-            {interfaces.map((iface, idx) => (
-              <tr
-                key={iface.name || idx}
-                className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
-                  isDisabled(iface) ? "opacity-50" : ""
-                }`}
-              >
-                <td className="p-4">
-                  <div className="flex items-center gap-2">
-                    {getInterfaceIcon(iface.type)}
-                    <div className="flex flex-col">
-                      <span className="font-medium text-foreground">{iface.name || "-"}</span>
-                      {iface.comment && (
-                        <span className="text-xs text-muted-foreground">{iface.comment}</span>
-                      )}
-                    </div>
-                  </div>
-                </td>
-                <td className="p-4">
-                  <span className="text-sm text-muted-foreground capitalize">{iface.type || "-"}</span>
-                </td>
-                <td className="p-4">
-                  <span
-                    className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
-                      isDisabled(iface)
-                        ? "bg-[#6B7280]/10 text-[#6B7280]"
-                        : isRunning(iface)
-                        ? "bg-[#4ADE80]/10 text-[#4ADE80]"
-                        : "bg-[#EF4444]/10 text-[#EF4444]"
-                    }`}
+            {interfaces.map((iface, idx) => {
+              const isExpanded = iface.name ? expandedInterfaces.has(iface.name) : false
+              const canExpand = iface.name && isRunning(iface)
+
+              return (
+                <Fragment key={iface.name || idx}>
+                  <tr
+                    className={`border-b border-border hover:bg-secondary transition-colors ${
+                      isDisabled(iface) ? "opacity-50" : ""
+                    } ${isExpanded ? "bg-secondary/50" : ""}`}
                   >
-                    {isDisabled(iface) ? "disabled" : isRunning(iface) ? "up" : "down"}
-                  </span>
-                </td>
-                <td className="p-4">
-                  <code className="text-sm text-muted-foreground">{iface.mac_address || "-"}</code>
-                </td>
-                <td className="p-4">
-                  <span className="text-sm text-muted-foreground">{iface.actual_mtu || iface.mtu || "-"}</span>
-                </td>
-                <td className="p-4">
-                  <span className="text-sm text-muted-foreground">{iface.link_downs || "0"}</span>
-                </td>
-                <td className="p-4">
-                  <span className="text-sm text-muted-foreground">{iface.last_link_up_time || "-"}</span>
-                </td>
-              </tr>
-            ))}
+                    <td className="p-4">
+                      <div className="flex items-center gap-2">
+                        {getInterfaceIcon(iface.type)}
+                        <div className="flex flex-col">
+                          <span className="font-medium text-foreground">{iface.name || "-"}</span>
+                          {iface.comment && (
+                            <span className="text-xs text-muted-foreground">{iface.comment}</span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground capitalize">{iface.type || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                          isDisabled(iface)
+                            ? "bg-[#6B7280]/10 text-[#6B7280]"
+                            : isRunning(iface)
+                            ? "bg-[#4ADE80]/10 text-[#4ADE80]"
+                            : "bg-[#EF4444]/10 text-[#EF4444]"
+                        }`}
+                      >
+                        {isDisabled(iface) ? "disabled" : isRunning(iface) ? "up" : "down"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{iface.mac_address || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{iface.actual_mtu || iface.mtu || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{iface.link_downs || "0"}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{iface.last_link_up_time || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      {canExpand && (
+                        <button
+                          onClick={() => toggleTrafficChart(iface.name!)}
+                          className={`p-1.5 rounded-md transition-colors ${
+                            isExpanded
+                              ? "text-foreground bg-secondary"
+                              : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                          }`}
+                          title={isExpanded ? "Hide traffic" : "View traffic"}
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <Activity className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                  {/* Expanded traffic chart row */}
+                  {isExpanded && iface.name && (
+                    <tr>
+                      <td colSpan={8} className="p-0">
+                        <InterfaceTrafficInline
+                          deviceId={deviceId}
+                          interfaceName={iface.name}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>

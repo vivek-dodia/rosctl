@@ -38,10 +38,10 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
   return (
     <div className="bg-card rounded-lg overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full">
+        <table className="w-full table-fixed">
           <thead>
             <tr className="text-muted-foreground text-sm border-b border-border">
-              <th className="px-3 py-2 text-left w-10">
+              <th className="px-3 py-2 text-left w-[40px]">
                 <input
                   type="checkbox"
                   checked={allSelected}
@@ -49,25 +49,25 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                   className="rounded border-border bg-secondary text-foreground focus:ring-foreground"
                 />
               </th>
-              <th className="px-3 py-2 text-left font-medium">
+              <th className="px-3 py-2 text-left font-medium w-[90px]">
                 <div className="flex items-center gap-1 cursor-pointer hover:text-foreground">
                   Status
                   <ChevronsUpDown className="h-3 w-3" />
                 </div>
               </th>
-              <th className="px-3 py-2 text-left font-medium">
+              <th className="px-3 py-2 text-left font-medium w-[15%]">
                 <div className="flex items-center gap-1 cursor-pointer hover:text-foreground">
                   Name
                   <ChevronsUpDown className="h-3 w-3" />
                 </div>
               </th>
-              <th className="px-3 py-2 text-left font-medium">Model</th>
-              <th className="px-3 py-2 text-left font-medium">IP Address</th>
-              <th className="px-3 py-2 text-left font-medium">ROS Version</th>
-              <th className="px-3 py-2 text-left font-medium">Last Seen</th>
-              <th className="px-3 py-2 text-left font-medium">Group</th>
-              <th className="px-3 py-2 text-left font-medium">Tags</th>
-              <th className="px-3 py-2 w-10"></th>
+              <th className="px-3 py-2 text-left font-medium w-[12%]">Model</th>
+              <th className="px-3 py-2 text-left font-medium w-[12%]">IP Address</th>
+              <th className="px-3 py-2 text-left font-medium w-[10%]">ROS Version</th>
+              <th className="px-3 py-2 text-left font-medium w-[15%]">Last Seen</th>
+              <th className="px-3 py-2 text-left font-medium w-[8%]">Group</th>
+              <th className="px-3 py-2 text-left font-medium w-[10%]">Tags</th>
+              <th className="px-3 py-2 w-[40px]"></th>
             </tr>
           </thead>
           <tbody>
@@ -94,7 +94,6 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                     <Status
                       status={statusType}
                       showLabel
-                      pulse={statusType === "online"}
                     />
                   </td>
                   <td className="px-3 py-2">

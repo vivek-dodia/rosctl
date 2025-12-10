@@ -218,6 +218,61 @@ async def delete_device(device_id: int, db: DB, current_user: CurrentUser):
     await db.commit()
 
 
+class DeviceStatusResponse(BaseModel):
+    id: int
+    status: str
+    last_seen: datetime | None = None
+
+
+class BulkStatusResponse(BaseModel):
+    statuses: list[DeviceStatusResponse]
+
+
+@router.post("/status/check", response_model=BulkStatusResponse)
+async def check_devices_status(db: DB, current_user: CurrentUser):
+    """
+    Quick status check for all devices.
+    Uses a lightweight ping (system identity) to check connectivity.
+    """
+    result = await db.execute(select(Device))
+    devices = result.scalars().all()
+
+    statuses = []
+
+    for device in devices:
+        try:
+            connection = get_api_connection(device)
+            api = connection.get_api()
+
+            # Quick lightweight check - just get identity
+            identity_resource = api.get_resource("/system/identity")
+            identity_resource.get()
+
+            connection.disconnect()
+
+            # Update device status
+            device.status = "online"
+            device.last_seen = datetime.now(timezone.utc)
+
+            statuses.append(DeviceStatusResponse(
+                id=device.id,
+                status="online",
+                last_seen=device.last_seen,
+            ))
+
+        except Exception:
+            device.status = "offline"
+            statuses.append(DeviceStatusResponse(
+                id=device.id,
+                status="offline",
+                last_seen=device.last_seen,
+            ))
+
+    await db.commit()
+
+    return BulkStatusResponse(statuses=statuses)
+
+
 @router.post("/{device_id}/test", response_model=DeviceTestResult)
 async def test_device_connection(device_id: int, db: DB, current_user: CurrentUser):
     """Test API connection to a device and fetch its identity."""
@@ -407,6 +462,94 @@ class TerminalResponse(BaseModel):
     output: str | None = None
     data: list[dict] | None = None
     error: str | None = None
+
+
+class InterfaceTrafficData(BaseModel):
+    name: str
+    rx_bytes: int
+    tx_bytes: int
+    rx_packets: int
+    tx_packets: int
+    timestamp: datetime
+
+
+class InterfaceTrafficResponse(BaseModel):
+    success: bool
+    data: InterfaceTrafficData | None = None
+    error: str | None = None
+
+
+@router.get("/{device_id}/interface/{interface_name}/traffic", response_model=InterfaceTrafficResponse)
+async def get_interface_traffic(
+    device_id: int,
+    interface_name: str,
+    db: DB,
+    current_user: CurrentUser,
+):
+    """
+    Get traffic statistics (byte counters) for a specific interface.
+    Returns cumulative byte/packet counters - the frontend calculates rates.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    try:
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # Get interface statistics - includes rx-byte, tx-byte, etc.
+        resource = api.get_resource("/interface")
+        interfaces = resource.get()
+
+        connection.disconnect()
+
+        # Find the specific interface
+        target_interface = None
+        for iface in interfaces:
+            if iface.get("name") == interface_name:
+                target_interface = iface
+                break
+
+        if target_interface is None:
+            return InterfaceTrafficResponse(
+                success=False,
+                error=f"Interface '{interface_name}' not found",
+            )
+
+        # Parse the byte counters
+        rx_bytes = int(target_interface.get("rx-byte", "0"))
+        tx_bytes = int(target_interface.get("tx-byte", "0"))
+        rx_packets = int(target_interface.get("rx-packet", "0"))
+        tx_packets = int(target_interface.get("tx-packet", "0"))
+
+        return InterfaceTrafficResponse(
+            success=True,
+            data=InterfaceTrafficData(
+                name=interface_name,
+                rx_bytes=rx_bytes,
+                tx_bytes=tx_bytes,
+                rx_packets=rx_packets,
+                tx_packets=tx_packets,
+                timestamp=datetime.now(timezone.utc),
+            ),
+        )
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        return InterfaceTrafficResponse(
+            success=False,
+            error=f"API connection error: {str(e)}",
+        )
+    except Exception as e:
+        return InterfaceTrafficResponse(
+            success=False,
+            error=f"Error: {str(e)}",
+        )
 
 
 def parse_cli_to_api(command: str) -> tuple[str, dict]:

@@ -71,7 +71,7 @@ export default function DevicePage() {
     }
     try {
       await api.deleteDevice(device.id)
-      router.push("/devices")
+      router.push("/")
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to delete device")
     }

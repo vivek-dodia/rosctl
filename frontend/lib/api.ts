@@ -151,6 +151,13 @@ class ApiClient {
     });
   }
 
+  // Check status of all devices
+  async checkDevicesStatus(): Promise<BulkStatusResponse> {
+    return this.request<BulkStatusResponse>("/devices/status/check", {
+      method: "POST",
+    });
+  }
+
   // Terminal WebSocket URL for SSH connection
   getTerminalWebSocketUrl(deviceId: number): string {
     // Ensure token is loaded from localStorage
@@ -165,6 +172,13 @@ class ApiClient {
 
     const wsBase = API_BASE_URL.replace(/^http/, "ws");
     return `${wsBase}/devices/${deviceId}/terminal?token=${token || ""}`;
+  }
+
+  // Get interface traffic data for a specific interface
+  async getInterfaceTraffic(deviceId: number, interfaceName: string): Promise<InterfaceTrafficResponse> {
+    return this.request<InterfaceTrafficResponse>(
+      `/devices/${deviceId}/interface/${encodeURIComponent(interfaceName)}/traffic`
+    );
   }
 }
 
@@ -258,6 +272,31 @@ export interface TerminalResponse {
   success: boolean;
   output?: string;
   data?: Record<string, any>[];
+  error?: string;
+}
+
+export interface DeviceStatusResponse {
+  id: number;
+  status: "online" | "offline" | "unknown";
+  last_seen: string | null;
+}
+
+export interface BulkStatusResponse {
+  statuses: DeviceStatusResponse[];
+}
+
+export interface InterfaceTrafficData {
+  name: string;
+  rx_bytes: number;
+  tx_bytes: number;
+  rx_packets: number;
+  tx_packets: number;
+  timestamp: string;
+}
+
+export interface InterfaceTrafficResponse {
+  success: boolean;
+  data?: InterfaceTrafficData;
   error?: string;
 }
 
