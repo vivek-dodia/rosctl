@@ -1,14 +1,12 @@
 "use client"
 
-import { Server, Settings2, Download, PanelLeft } from "lucide-react"
+import { Server, PanelLeft } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSidebar } from "@/components/sidebar-provider"
 
 const navItems = [
   { icon: Server, label: "Devices", href: "/" },
-  { icon: Settings2, label: "Bulk Config", href: "/bulk-config" },
-  { icon: Download, label: "Firmware", href: "/firmware" },
 ]
 
 export function Sidebar() {
