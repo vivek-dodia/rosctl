@@ -89,7 +89,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
 
   return (
     <aside className="sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden w-44">
-      <nav className="flex flex-col flex-1 overflow-y-auto p-1.5 no-scrollbar">
+      <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
         {navItems.map((item) => {
           const isExpanded = expandedItems.includes(item.id)
           const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`)
@@ -113,7 +113,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                     onSectionChange(item.id)
                   }
                 }}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md transition-colors duration-150 text-left ${
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors duration-150 text-left ${
                   isActive
                     ? "bg-foreground/[0.03] text-foreground"
                     : isDisabled
@@ -134,15 +134,15 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
               </button>
 
               <div
-                className={`ml-4 flex flex-col overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
-                  hasChildren && isExpanded ? "max-h-96 opacity-100 mt-0.5 mb-0.5" : "max-h-0 opacity-0"
+                className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
+                  hasChildren && isExpanded ? "max-h-96 opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
                 }`}
               >
                 {filteredChildren?.map((child) => (
                   <button
                     key={child.id}
                     onClick={() => onSectionChange(child.id)}
-                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors duration-150 text-left ${
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-md transition-colors duration-150 text-left ${
                       activeSection === child.id
                         ? "bg-foreground/[0.03] text-foreground"
                         : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
