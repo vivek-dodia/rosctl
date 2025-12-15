@@ -131,3 +131,6 @@ CurrentUser = Annotated[User | None, Depends(get_current_user)]
 CurrentSuperuser = Annotated[User | None, Depends(get_current_superuser)]
 CurrentAdmin = Annotated[User | None, Depends(get_current_admin_or_above)]
 DB = Annotated[AsyncSession, Depends(get_db)]
+
+# Alias for simpler usage in routes
+require_admin = get_current_admin_or_above

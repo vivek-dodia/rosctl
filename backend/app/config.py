@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
+    # MQTT
+    mqtt_broker_host: str = "localhost"
+    mqtt_broker_port: int = 1883
+    mqtt_client_id: str = "rosctl-controller"
+    mqtt_base_topic: str = "rosctl"
+
+    # Public MQTT address (what agents should connect to - external IP/hostname)
+    mqtt_public_host: str = ""  # If empty, will need to be configured in UI
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",")]

@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, User, UserRole } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye } from "lucide-react"
+import { api, User, UserRole, PublicSettings } from "@/lib/api"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -59,6 +59,14 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  // MQTT settings state
+  const [mqttHost, setMqttHost] = useState("")
+  const [mqttPort, setMqttPort] = useState("1883")
+  const [settingsLoading, setSettingsLoading] = useState(true)
+  const [settingsSaving, setSettingsSaving] = useState(false)
+  const [settingsError, setSettingsError] = useState<string | null>(null)
+  const [settingsSaved, setSettingsSaved] = useState(false)
+
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -73,6 +81,38 @@ export default function SettingsPage() {
   const [formIsActive, setFormIsActive] = useState(true)
   const [formLoading, setFormLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+
+  const fetchSettings = async () => {
+    try {
+      setSettingsLoading(true)
+      setSettingsError(null)
+      const settings = await api.getSettings()
+      setMqttHost(settings.mqtt_public_host)
+      setMqttPort(settings.mqtt_public_port)
+    } catch (err) {
+      setSettingsError(err instanceof Error ? err.message : "Failed to fetch settings")
+    } finally {
+      setSettingsLoading(false)
+    }
+  }
+
+  const saveSettings = async () => {
+    try {
+      setSettingsSaving(true)
+      setSettingsError(null)
+      setSettingsSaved(false)
+      await api.updateSettings({
+        mqtt_public_host: mqttHost,
+        mqtt_public_port: mqttPort,
+      })
+      setSettingsSaved(true)
+      setTimeout(() => setSettingsSaved(false), 3000)
+    } catch (err) {
+      setSettingsError(err instanceof Error ? err.message : "Failed to save settings")
+    } finally {
+      setSettingsSaving(false)
+    }
+  }
 
   const fetchUsers = async () => {
     if (!canManageUsers) return
@@ -89,6 +129,7 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
+    fetchSettings()
     fetchUsers()
   }, [canManageUsers])
 
@@ -193,6 +234,74 @@ export default function SettingsPage() {
               <p className="text-sm font-medium text-muted-foreground">
                 Manage users and system settings
               </p>
+            </div>
+
+            {/* Agent Settings Section */}
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-medium">Agent Settings</h2>
+                <p className="text-sm text-muted-foreground">
+                  Configure MQTT broker address for agent-based devices
+                </p>
+              </div>
+
+              {settingsLoading ? (
+                <div className="flex items-center justify-center h-20">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="bg-card rounded-lg border border-border p-4 space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="mqtt-host">MQTT Broker Host</Label>
+                      <div className="flex items-center gap-2">
+                        <Server className="h-4 w-4 text-muted-foreground" />
+                        <Input
+                          id="mqtt-host"
+                          value={mqttHost}
+                          onChange={(e) => setMqttHost(e.target.value)}
+                          placeholder="e.g., 172.27.29.94 or mqtt.example.com"
+                          className="flex-1"
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        IP address or hostname that RouterOS devices can reach
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="mqtt-port">MQTT Broker Port</Label>
+                      <Input
+                        id="mqtt-port"
+                        value={mqttPort}
+                        onChange={(e) => setMqttPort(e.target.value)}
+                        placeholder="1883"
+                        className="w-32"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Default: 1883
+                      </p>
+                    </div>
+                  </div>
+
+                  {settingsError && (
+                    <p className="text-sm text-red-500">{settingsError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3">
+                    <Button onClick={saveSettings} disabled={settingsSaving} size="sm">
+                      {settingsSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : settingsSaved ? (
+                        <Check className="h-4 w-4 mr-2" />
+                      ) : null}
+                      {settingsSaved ? "Saved" : "Save Settings"}
+                    </Button>
+                    {settingsSaved && (
+                      <span className="text-sm text-green-500">Settings saved successfully</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* User Management Section */}

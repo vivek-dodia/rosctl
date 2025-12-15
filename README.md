@@ -5,52 +5,60 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
 ## Features
 
 - **Device Management** - Add, edit, remove RouterOS devices with encrypted credential storage
+- **Two Connection Modes**:
+  - **Direct Mode** - Controller connects to routers via API/SSH (routers must be reachable)
+  - **Agent Mode** - Routers connect to controller via MQTT (works behind NAT/CGNAT)
 - **SSH Terminal** - Browser-based terminal to any managed device via xterm.js
 - **Fleet Overview** - Dashboard showing device status at a glance
 - **Real-time Status** - See which devices are online/offline
 - **RouterOS API Integration** - Execute commands and view device info
 - **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
 - **System Operations** - Reboot and shutdown devices directly from the UI
+- **Device Enrollment** - Self-registration flow for agent mode devices
 - **Session Management** - Automatic logout on token expiry with toast notifications
-
-## Screenshots
-
-The dashboard provides a clean overview of your fleet:
-- Device list with status indicators (online/offline)
-- Click any device to view details and open SSH terminal
-- Edit device credentials, enable/disable SSH terminal access
 
 ## Architecture
 
-Controller-direct mode: the rosctl server connects TO your routers via SSH/API. Works with any RouterOS device with SSH enabled - no agent software required.
+rosctl supports two connection modes:
+
+### Direct Mode
+The controller connects TO your routers via SSH/API. Works with any RouterOS device with SSH enabled - no agent software required. Best for routers on the same network or with public IPs.
+
+### Agent Mode (MQTT)
+Routers connect TO the controller via MQTT. Works with devices behind NAT/CGNAT where inbound connections aren't possible. Requires the RouterOS `iot` package.
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    CONTROLLER HOST                       │
-│  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐  │
-│  │   Frontend   │  │   Backend    │  │ SSH Sessions  │  │
-│  │   (Next.js)  │  │   (FastAPI)  │  │  (asyncssh)   │  │
-│  │              │  │              │  │               │  │
-│  │  • Dashboard │  │  • REST API  │  │  • 1 per      │  │
-│  │  • Devices   │  │  • WS proxy  │  │    terminal   │  │
-│  │  • Terminal  │  │              │  │               │  │
-│  └──────────────┘  └──────────────┘  └───────────────┘  │
-│                                                          │
-│  ┌──────────────┐                                        │
-│  │  PostgreSQL  │                                        │
-│  │  • Devices   │                                        │
-│  │  • Users     │                                        │
-│  └──────────────┘                                        │
-└─────────────────────────────────────────────────────────┘
-                            │
-                  Management Network
-                            │
-       ┌────────────────────┼────────────────────┐
-       │                    │                    │
-  ┌────┴────┐          ┌────┴────┐          ┌────┴────┐
-  │ CCR2004 │          │ RB5009  │          │ hAP ax³ │
-  │ :22 SSH │          │ :22 SSH │          │ :22 SSH │
-  └─────────┘          └─────────┘          └─────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           CONTROLLER HOST                                │
+│  ┌──────────────┐  ┌──────────────┐  ┌─────────────┐  ┌──────────────┐  │
+│  │   Frontend   │  │   Backend    │  │   NanoMQ    │  │ SSH Sessions │  │
+│  │   (Next.js)  │  │   (FastAPI)  │  │   (MQTT)    │  │  (asyncssh)  │  │
+│  │              │  │              │  │             │  │              │  │
+│  │  • Dashboard │  │  • REST API  │  │  • Broker   │  │  • 1 per     │  │
+│  │  • Devices   │  │  • WS proxy  │  │  • :1883    │  │    terminal  │  │
+│  │  • Terminal  │  │  • MQTT sub  │  │             │  │              │  │
+│  │  • Enrollment│  │              │  │             │  │              │  │
+│  └──────────────┘  └──────────────┘  └─────────────┘  └──────────────┘  │
+│                                                                          │
+│  ┌──────────────┐                                                        │
+│  │  PostgreSQL  │                                                        │
+│  │  • Devices   │                                                        │
+│  │  • Users     │                                                        │
+│  │  • Enrollment│                                                        │
+│  └──────────────┘                                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+          │                                    │
+          │ Direct Mode                        │ Agent Mode
+          │ (API/SSH)                          │ (MQTT outbound)
+          │                                    │
+    ┌─────┴─────┐                        ┌─────┴─────┐
+    │           │                        │           │
+┌───┴───┐   ┌───┴───┐               ┌────┴────┐  ┌───┴────┐
+│CCR2004│   │RB5009 │               │ hAP ax³ │  │ hEX S  │
+│:22 SSH│   │:22 SSH│               │ behind  │  │ behind │
+│:8728  │   │:8728  │               │   NAT   │  │ CGNAT  │
+└───────┘   └───────┘               └─────────┘  └────────┘
+  On-prem / Reachable                  Remote / Unreachable
 ```
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for full details.
@@ -95,21 +103,38 @@ AUTH_DISABLED=true  # Set to false for multi-user with login
 HOST=0.0.0.0
 PORT=8000
 LOG_LEVEL=DEBUG
+
+# MQTT Broker (internal connection)
+MQTT_BROKER_HOST=mqtt
+MQTT_BROKER_PORT=1883
 ```
 
 When `AUTH_DISABLED=true`, no login is required - useful for local/single-user deployments.
 
 ## Usage
 
-### 1. Add a Device
+### Adding Devices
 
-Click "Add Device" and enter:
+#### Option 1: Direct Mode (API Connection)
+
+Click "Add Device" → "Direct API" tab and enter:
 - **Host**: IP or hostname of your RouterOS device
 - **API Username/Password**: RouterOS user credentials
 - **Enable SSH Terminal** (optional): Check to enable browser terminal
-  - SSH credentials (defaults to API credentials if not specified)
 
-### 2. View Device Details
+#### Option 2: Agent Mode (MQTT)
+
+For devices behind NAT/CGNAT:
+
+1. Go to **Settings** and configure the MQTT Broker Address (the IP/hostname that routers can reach)
+2. Go to **Enrollment** and create an Enrollment Key
+3. Click "Add Device" → "via MQTT" tab
+4. Copy the generated RouterOS script
+5. Paste it into your RouterOS terminal (requires `iot` package)
+6. The device will appear on the **Enrollment** page
+7. Click "Adopt" to add it to your fleet
+
+### View Device Details
 
 Click any device to see:
 - System resources (CPU, memory, uptime)
@@ -117,16 +142,21 @@ Click any device to see:
 - Firewall rules, routes, ARP table
 - DHCP leases and more
 
-### 3. Open SSH Terminal
+### Open SSH Terminal
 
-If SSH is enabled for the device, the Terminal tab provides a full xterm.js terminal session directly to the router.
+If SSH is enabled for the device (direct mode only), the Terminal tab provides a full xterm.js terminal session directly to the router.
 
 ## RouterOS Device Setup
 
-On each router you want to manage:
+### Direct Mode Setup
+
+On each router you want to manage via direct mode:
 
 ```routeros
-# Enable SSH (if not already)
+# Enable API
+/ip/service/set api disabled=no port=8728
+
+# Enable SSH (for terminal access)
 /ip/service/set ssh disabled=no port=22
 
 # Create a user for rosctl (or use existing admin)
@@ -134,9 +164,23 @@ On each router you want to manage:
 
 # (Optional) Restrict access to controller IP only
 /ip/firewall/filter/add chain=input src-address=<controller-ip> \
-    dst-port=22 protocol=tcp action=accept \
-    comment="rosctl: Allow controller SSH" place-before=0
+    dst-port=22,8728 protocol=tcp action=accept \
+    comment="rosctl: Allow controller" place-before=0
 ```
+
+### Agent Mode Setup
+
+For devices behind NAT/CGNAT, the `iot` package must be installed:
+
+```routeros
+# Check if iot package is installed
+/system/package/print where name=iot
+
+# If not installed, download from mikrotik.com for your architecture
+# Upload to router and reboot
+```
+
+Then use the generated script from the "Add Device" → "via MQTT" dialog.
 
 ## Project Structure
 
@@ -145,12 +189,15 @@ rosctl/
 ├── backend/              # FastAPI backend
 │   ├── app/
 │   │   ├── api/          # REST endpoints + WebSocket terminal
-│   │   ├── core/         # Security, SSH manager
+│   │   ├── core/         # Security, SSH manager, MQTT client
 │   │   ├── models/       # SQLAlchemy models
 │   │   └── schemas/      # Pydantic schemas
 │   └── alembic/          # Database migrations
 ├── frontend/             # Next.js 15 frontend
 │   ├── app/              # App router pages
+│   │   ├── devices/      # Device list and details
+│   │   ├── enrollment/   # Device enrollment page
+│   │   └── settings/     # Settings and user management
 │   ├── components/       # React components (shadcn/ui)
 │   └── lib/              # API client, utilities
 ├── docker-compose.yml    # Full stack deployment
@@ -168,18 +215,23 @@ Once the backend is running:
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/v1/devices` | List all devices |
-| POST | `/api/v1/devices` | Add new device |
+| POST | `/api/v1/devices` | Add new device (direct mode) |
 | GET | `/api/v1/devices/{id}` | Get device details |
 | PUT | `/api/v1/devices/{id}` | Update device |
 | DELETE | `/api/v1/devices/{id}` | Delete device |
-| POST | `/api/v1/devices/{id}/test` | Test SSH/API connection |
+| POST | `/api/v1/devices/{id}/test` | Test API connection |
 | POST | `/api/v1/devices/{id}/command` | Execute RouterOS command |
 | POST | `/api/v1/devices/{id}/system/reboot` | Reboot device (admin+) |
 | POST | `/api/v1/devices/{id}/system/shutdown` | Shutdown device (admin+) |
 | WS | `/api/v1/devices/{id}/terminal` | SSH terminal WebSocket |
+| GET | `/api/v1/enrollment/keys` | List enrollment keys |
+| POST | `/api/v1/enrollment/keys` | Create enrollment key |
+| GET | `/api/v1/enrollment/pending` | List pending devices |
+| POST | `/api/v1/enrollment/adopt/{serial}` | Adopt pending device |
+| GET | `/api/v1/settings` | Get system settings |
+| PUT | `/api/v1/settings` | Update settings (admin+) |
 | GET | `/api/v1/users` | List users (superuser only) |
 | POST | `/api/v1/users` | Create user (superuser only) |
-| PATCH | `/api/v1/users/{id}` | Update user (superuser only) |
 
 ## Development
 
@@ -189,9 +241,8 @@ Once the backend is running:
 ```bash
 cd backend
 python -m venv venv
-venv\Scripts\activate  # Windows
+source venv/bin/activate  # or venv\Scripts\activate on Windows
 pip install -r requirements.txt
-alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -220,6 +271,7 @@ docker compose logs -f backend
 - PostgreSQL 16 + asyncpg
 - SQLAlchemy 2.0 (async)
 - asyncssh for SSH terminal
+- aiomqtt for MQTT client
 - Pydantic v2
 
 ### Frontend
@@ -227,6 +279,10 @@ docker compose logs -f backend
 - React 19
 - shadcn/ui + Tailwind CSS
 - xterm.js for terminal emulation
+
+### Infrastructure
+- NanoMQ MQTT broker
+- Docker Compose
 
 ## License
 
