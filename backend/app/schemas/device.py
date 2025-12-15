@@ -4,10 +4,10 @@ from pydantic import BaseModel, Field
 
 
 class DeviceBase(BaseModel):
-    host: str = Field(..., description="IP address or hostname")
+    host: str | None = Field(default=None, description="IP address or hostname (required for direct mode)")
     api_port: int = Field(default=8728, ge=1, le=65535, description="RouterOS API port")
     api_ssl: bool = Field(default=False, description="Use SSL for API connection (port 8729)")
-    api_user: str = Field(..., min_length=1, max_length=100, description="API username")
+    api_user: str | None = Field(default=None, max_length=100, description="API username (required for direct mode)")
     ssh_port: int = Field(default=22, ge=1, le=65535, description="SSH port for terminal")
     ssh_user: str | None = Field(default=None, max_length=100, description="SSH username (uses API user if not set)")
     name: str | None = Field(default=None, max_length=255)
@@ -39,6 +39,7 @@ class DeviceUpdate(BaseModel):
 class DeviceResponse(DeviceBase):
     id: int
     uuid: UUID
+    connection_mode: str = "direct"
     identity: str | None = None
     board: str | None = None
     serial: str | None = None
@@ -49,6 +50,7 @@ class DeviceResponse(DeviceBase):
     created_at: datetime
     updated_at: datetime
     terminal_enabled: bool = False
+    org_id: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -5,6 +5,7 @@ import routeros_api
 
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import encrypt_credential, decrypt_credential
+from app.core.mqtt_client import mqtt_client
 from app.models import Device, UserRole
 from app.schemas import (
     DeviceCreate,
@@ -33,11 +34,14 @@ def device_to_response(device: Device) -> DeviceResponse:
     """Convert a Device model to a DeviceResponse with computed fields."""
     # Terminal is enabled only if SSH password is explicitly set
     # This means the user explicitly enabled SSH terminal for this device
-    terminal_enabled = bool(device.ssh_password)
+    # For agent mode devices, terminal is always enabled via MQTT
+    is_agent_mode = device.connection_mode == "agent"
+    terminal_enabled = is_agent_mode or bool(device.ssh_password)
 
     return DeviceResponse(
         id=device.id,
         uuid=device.uuid,
+        connection_mode=device.connection_mode or "direct",
         host=device.host,
         api_port=device.api_port,
         api_ssl=device.api_ssl,
@@ -58,6 +62,7 @@ def device_to_response(device: Device) -> DeviceResponse:
         created_at=device.created_at,
         updated_at=device.updated_at,
         terminal_enabled=terminal_enabled,
+        org_id=device.org_id,
     )
 
 
@@ -240,6 +245,15 @@ async def check_devices_status(db: DB, current_user: CurrentUser):
     statuses = []
 
     for device in devices:
+        # Agent mode devices get status from MQTT heartbeats, not API checks
+        if device.connection_mode == "agent":
+            statuses.append(DeviceStatusResponse(
+                id=device.id,
+                status=device.status,
+                last_seen=device.last_seen,
+            ))
+            continue
+
         try:
             connection = get_api_connection(device)
             api = connection.get_api()
@@ -552,6 +566,57 @@ async def get_interface_traffic(
         )
 
 
+async def execute_agent_command(device: Device, command: str, db) -> TerminalResponse:
+    """Execute a command on an agent-mode device via MQTT."""
+    if not mqtt_client.connected:
+        return TerminalResponse(
+            success=False,
+            error="MQTT client not connected. Cannot communicate with agent devices.",
+        )
+
+    # Use serial as device_id for MQTT topic
+    device_id = device.serial or device.mqtt_client_id
+    if not device_id:
+        return TerminalResponse(
+            success=False,
+            error="Device has no serial number or MQTT client ID configured.",
+        )
+
+    try:
+        # Send command via MQTT and wait for response
+        response = await mqtt_client.send_command(
+            org_id=device.org_id or "default",
+            device_id=device_id,
+            command=command,
+            command_type="cli",
+            timeout=30.0,
+        )
+
+        if response.get("success"):
+            output = response.get("output", "Command executed successfully")
+            # Update last seen
+            device.status = "online"
+            device.last_seen = datetime.now(timezone.utc)
+            await db.commit()
+
+            return TerminalResponse(
+                success=True,
+                output=output,
+            )
+        else:
+            error = response.get("error", "Command failed")
+            return TerminalResponse(
+                success=False,
+                error=error,
+            )
+
+    except Exception as e:
+        return TerminalResponse(
+            success=False,
+            error=f"Failed to execute command via agent: {str(e)}",
+        )
+
+
 def parse_cli_to_api(command: str) -> tuple[str, dict]:
     """
     Convert RouterOS CLI command to API command path and attributes.
@@ -613,6 +678,7 @@ async def terminal_execute(
     """
     Execute any RouterOS command via API - full terminal access.
     Uses low-level API communication for maximum compatibility.
+    For agent-mode devices, uses MQTT to send commands.
     Requires admin or superuser role (viewers are not allowed).
     """
     result = await db.execute(select(Device).where(Device.id == device_id))
@@ -627,6 +693,10 @@ async def terminal_execute(
     command = cmd.command.strip()
     if not command:
         return TerminalResponse(success=False, error="Empty command")
+
+    # Check if device is in agent mode - use MQTT
+    if device.connection_mode == "agent":
+        return await execute_agent_command(device, command, db)
 
     try:
         # Get connection

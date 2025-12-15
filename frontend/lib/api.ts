@@ -254,6 +254,58 @@ class ApiClient {
       method: "POST",
     });
   }
+
+  // Enrollment - Keys
+  async getEnrollmentKeys(): Promise<EnrollmentKey[]> {
+    return this.request<EnrollmentKey[]>("/enrollment/keys");
+  }
+
+  async createEnrollmentKey(data: EnrollmentKeyCreate): Promise<EnrollmentKey> {
+    return this.request<EnrollmentKey>("/enrollment/keys", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteEnrollmentKey(keyId: number): Promise<void> {
+    return this.request<void>(`/enrollment/keys/${keyId}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Enrollment - Pending Devices
+  async getPendingDevices(): Promise<PendingDevice[]> {
+    return this.request<PendingDevice[]>("/enrollment/pending");
+  }
+
+  async adoptDevice(serial: string, data?: AdoptDeviceRequest): Promise<AdoptedDevice> {
+    return this.request<AdoptedDevice>(`/enrollment/adopt/${serial}`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  }
+
+  async rejectDevice(serial: string): Promise<void> {
+    return this.request<void>(`/enrollment/reject/${serial}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Settings
+  async getPublicSettings(): Promise<PublicSettings> {
+    return this.request<PublicSettings>("/settings/public");
+  }
+
+  async getSettings(): Promise<PublicSettings> {
+    return this.request<PublicSettings>("/settings");
+  }
+
+  async updateSettings(data: SettingsUpdate): Promise<PublicSettings> {
+    return this.request<PublicSettings>("/settings", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
 }
 
 // Types
@@ -304,10 +356,11 @@ export interface LoginResponse {
 export interface Device {
   id: number;
   uuid: string;
-  host: string;
+  connection_mode: "direct" | "agent";
+  host: string | null;
   api_port: number;
   api_ssl: boolean;
-  api_user: string;
+  api_user: string | null;
   ssh_port: number;
   ssh_user: string | null;
   name: string | null;
@@ -324,6 +377,7 @@ export interface Device {
   created_at: string;
   updated_at: string;
   terminal_enabled: boolean;
+  org_id: string | null;
 }
 
 export interface DeviceList {
@@ -410,6 +464,63 @@ export interface InterfaceTrafficResponse {
 export interface SystemOperationResponse {
   success: boolean;
   message: string;
+}
+
+// Enrollment types
+export interface EnrollmentKey {
+  id: number;
+  key: string;
+  org_id: string;
+  description: string | null;
+  uses: number;
+  max_uses: number | null;
+  created_at: string;
+  expires_at: string | null;
+}
+
+export interface EnrollmentKeyCreate {
+  description?: string;
+  max_uses?: number;
+  org_id?: string;
+}
+
+export interface PendingDevice {
+  id: number;
+  serial: string;
+  org_id: string;
+  board: string | null;
+  version: string | null;
+  identity: string | null;
+  architecture: string | null;
+  first_seen: string;
+  last_seen: string;
+}
+
+export interface AdoptDeviceRequest {
+  name?: string;
+}
+
+export interface AdoptedDevice {
+  id: number;
+  uuid: string;
+  serial: string | null;
+  identity: string | null;
+  board: string | null;
+  version: string | null;
+  connection_mode: string;
+  status: string;
+  org_id: string;
+}
+
+// Settings types
+export interface PublicSettings {
+  mqtt_public_host: string;
+  mqtt_public_port: string;
+}
+
+export interface SettingsUpdate {
+  mqtt_public_host?: string;
+  mqtt_public_port?: string;
 }
 
 // Singleton instance

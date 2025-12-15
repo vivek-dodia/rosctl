@@ -1,10 +1,16 @@
 import uuid as uuid_pkg
 from datetime import datetime
-from sqlalchemy import String, Integer, DateTime, Text, ARRAY, func
+from enum import Enum
+from sqlalchemy import String, Integer, DateTime, Text, ARRAY, func, JSON
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+
+class ConnectionMode(str, Enum):
+    DIRECT = "direct"   # Controller connects TO device (existing)
+    AGENT = "agent"     # Agent connects TO controller (new)
 
 
 class Device(Base):
@@ -15,11 +21,14 @@ class Device(Base):
         UUID(as_uuid=True), unique=True, nullable=False, default=uuid_pkg.uuid4
     )
 
-    # Connection info (controller connects TO device via RouterOS API)
-    host: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Connection mode: 'direct' (existing) or 'agent' (new)
+    connection_mode: Mapped[str] = mapped_column(String(20), default="direct")
+
+    # Connection info (for direct mode - controller connects TO device)
+    host: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Made nullable for agent mode
     api_port: Mapped[int] = mapped_column(Integer, default=8728)
     api_ssl: Mapped[bool] = mapped_column(default=False)
-    api_user: Mapped[str] = mapped_column(String(100), nullable=False)
+    api_user: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Made nullable for agent mode
     api_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # SSH for terminal (optional, uses API credentials if not set)
@@ -27,7 +36,13 @@ class Device(Base):
     ssh_user: Mapped[str | None] = mapped_column(String(100), nullable=True)
     ssh_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    # Identity (discovered via API)
+    # Agent mode fields
+    device_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    mqtt_client_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    org_id: Mapped[str] = mapped_column(String(50), default="default")
+    adopted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Identity (discovered via API or agent heartbeat)
     identity: Mapped[str | None] = mapped_column(String(255), nullable=True)
     board: Mapped[str | None] = mapped_column(String(100), nullable=True)
     serial: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -44,6 +59,9 @@ class Device(Base):
     status: Mapped[str] = mapped_column(String(20), default="unknown")
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Agent metrics (from heartbeat)
+    agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
     # Metadata
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -51,3 +69,50 @@ class Device(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class PendingDevice(Base):
+    """Devices that have registered but not yet been adopted."""
+    __tablename__ = "pending_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    serial: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    enrollment_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    org_id: Mapped[str] = mapped_column(String(50), default="default")
+
+    # Device info from registration
+    board: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    identity: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    architecture: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # Full registration payload
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+    # Timestamps
+    first_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class EnrollmentKey(Base):
+    """Enrollment keys for device adoption."""
+    __tablename__ = "enrollment_keys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    org_id: Mapped[str] = mapped_column(String(50), default="default")
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # Usage tracking
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    max_uses: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = unlimited
+
+    # Timestamps
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

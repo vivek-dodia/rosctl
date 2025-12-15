@@ -16,6 +16,21 @@ services:
       timeout: 5s
       retries: 5
 
+  mqtt:
+    image: emqx/nanomq:latest
+    container_name: rosctl-mqtt
+    ports:
+      - "1883:1883"     # MQTT
+      - "8083:8083"     # MQTT over WebSocket
+    volumes:
+      - ./mqtt/nanomq.conf:/etc/nanomq.conf
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
   backend:
     build:
       context: ./backend
@@ -29,8 +44,13 @@ services:
       CORS_ORIGINS: http://localhost:3200,http://127.0.0.1:3200
       LOG_LEVEL: DEBUG
       AUTH_DISABLED: "false"
+      MQTT_BROKER_HOST: mqtt
+      MQTT_BROKER_PORT: 1883
+      MQTT_CLIENT_ID: rosctl-controller
     depends_on:
       db:
+        condition: service_healthy
+      mqtt:
         condition: service_healthy
     volumes:
       - ./backend:/app

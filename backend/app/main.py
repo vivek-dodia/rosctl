@@ -1,15 +1,30 @@
 from contextlib import asynccontextmanager
+import logging
+import sys
+
 from fastapi import FastAPI
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+)
+# Set debug level for our app modules
+logging.getLogger("app").setLevel(logging.DEBUG)
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router
 from app.database import async_session_maker, engine, Base
 from app.models import User, UserRole
 from app.core.security import get_password_hash
+from app.core.mqtt_client import mqtt_client
+from app.core.mqtt_handlers import register_handlers
 
-settings = get_settings()
+config = get_settings()
+logger = logging.getLogger(__name__)
 
 
 async def create_default_admin():
@@ -35,8 +50,17 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     await create_default_admin()
+
+    # Register MQTT handlers and start client
+    register_handlers(mqtt_client)
+    await mqtt_client.start()
+    logger.info("MQTT client started")
+
     yield
+
     # Shutdown
+    await mqtt_client.stop()
+    logger.info("MQTT client stopped")
     await engine.dispose()
 
 
@@ -50,7 +74,7 @@ app = FastAPI(
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    allow_origins=config.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -61,6 +85,8 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
 app.include_router(devices.router, prefix="/api/v1/devices", tags=["devices"])
 app.include_router(terminal.router, prefix="/api/v1", tags=["terminal"])
+app.include_router(enrollment.router, prefix="/api/v1/enrollment", tags=["enrollment"])
+app.include_router(settings_router.router, prefix="/api/v1/settings", tags=["settings"])
 
 
 @app.get("/")
