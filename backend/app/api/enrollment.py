@@ -18,6 +18,7 @@ from app.database import get_db
 from app.models import Device, PendingDevice, EnrollmentKey, ConnectionMode, User
 from app.api.deps import get_current_user, require_admin
 from app.core.mqtt_client import mqtt_client
+from app.core.agent_manager import agent_manager
 
 router = APIRouter()
 
@@ -162,6 +163,11 @@ async def adopt_device(
     # Generate device token
     device_token = secrets.token_hex(32)
 
+    # Get connection type from pending device payload (websocket or mqtt)
+    connection_type = "mqtt"  # Default for MQTT agents
+    if pending.payload and pending.payload.get("connection_type"):
+        connection_type = pending.payload.get("connection_type")
+
     # Create adopted device
     device = Device(
         connection_mode=ConnectionMode.AGENT.value,
@@ -177,6 +183,7 @@ async def adopt_device(
         adopted_at=datetime.now(timezone.utc),
         status="online",  # Assume online since it just registered
         last_seen=pending.last_seen,
+        agent_metrics={"connection_type": connection_type},
     )
     db.add(device)
 
@@ -185,19 +192,25 @@ async def adopt_device(
     await db.commit()
     await db.refresh(device)
 
-    # Publish adoption confirmation to MQTT so agent knows it's adopted
-    adoption_topic = f"rosctl/{device.org_id}/devices/{device.serial}/adoption"
-    adoption_payload = json.dumps({
-        "device_id": str(device.uuid),
-        "device_token": device_token,
-        "adopted": True,
-        "name": device.name,
-    })
-    try:
-        await mqtt_client.publish(adoption_topic, adoption_payload, qos=1)
-        logger.info(f"Published adoption confirmation to {adoption_topic}")
-    except Exception as e:
-        logger.warning(f"Failed to publish adoption confirmation: {e}")
+    # Notify agent about adoption
+    if connection_type == "websocket":
+        # Send via WebSocket for container agents
+        await agent_manager.mark_adopted(device.serial, device.id, device_token)
+        logger.info(f"Sent adoption via WebSocket to {device.serial}")
+    else:
+        # Publish to MQTT for MQTT agents
+        adoption_topic = f"rosctl/{device.org_id}/devices/{device.serial}/adoption"
+        adoption_payload = json.dumps({
+            "device_id": str(device.uuid),
+            "device_token": device_token,
+            "adopted": True,
+            "name": device.name,
+        })
+        try:
+            await mqtt_client.publish(adoption_topic, adoption_payload, qos=1)
+            logger.info(f"Published adoption confirmation to {adoption_topic}")
+        except Exception as e:
+            logger.warning(f"Failed to publish adoption confirmation: {e}")
 
     return DeviceResponse(
         id=device.id,
