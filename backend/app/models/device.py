@@ -116,3 +116,45 @@ class EnrollmentKey(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CommandStatus(str, Enum):
+    PENDING = "pending"      # Waiting to be picked up by agent
+    DELIVERED = "delivered"  # Agent picked up the command
+    RUNNING = "running"      # Agent is executing
+    COMPLETED = "completed"  # Finished successfully
+    FAILED = "failed"        # Finished with error
+    TIMEOUT = "timeout"      # No response within timeout
+
+
+class DeviceCommand(Base):
+    """Command queue for agent mode devices."""
+    __tablename__ = "device_commands"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    command_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False)  # UUID for tracking
+    device_id: Mapped[int] = mapped_column(Integer, nullable=False)  # FK to devices.id
+    serial: Mapped[str] = mapped_column(String(100), nullable=False)  # For agent lookup
+
+    # Command details
+    command_type: Mapped[str] = mapped_column(String(20), default="cli")  # cli, script, api
+    command: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Status tracking
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+
+    # Results
+    output: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    # Timing
+    timeout_seconds: Mapped[int] = mapped_column(Integer, default=30)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Who initiated the command
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

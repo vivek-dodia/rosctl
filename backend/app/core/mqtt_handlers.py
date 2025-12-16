@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
-from app.models import Device, PendingDevice, EnrollmentKey
+from app.models import Device, PendingDevice, EnrollmentKey, DeviceCommand, CommandStatus
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +141,8 @@ async def handle_device_status(topic: str, data: dict):
         device.last_seen = datetime.now(timezone.utc)
         device.status = "online"
         if system_info:
+            # Add timestamp to metrics for UI display
+            system_info["updated_at"] = datetime.now(timezone.utc).isoformat()
             device.agent_metrics = system_info
             # Update device info if changed
             if system_info.get("version"):
@@ -154,17 +156,58 @@ async def handle_device_status(topic: str, data: dict):
 
 async def handle_command_response(topic: str, data: dict):
     """
-    Handle command response from device.
+    Handle command response from device via MQTT.
     Topic format: rosctl/{org_id}/devices/{device_id}/responses
 
-    Response is handled by mqtt_client._handle_message which
-    routes to pending command futures.
+    Updates the DeviceCommand record in the database with the result.
+    This allows agents to respond via MQTT instead of HTTP POST.
     """
+    import json
+
     cmd_id = data.get("id")
     success = data.get("success", False)
+    output = data.get("output")
+    error = data.get("error")
+
+    # For fetch commands, output is already a JSON array/object
+    # Convert to string for storage in Text field
+    if output is not None and not isinstance(output, str):
+        output = json.dumps(output)
+
+    if not cmd_id:
+        logger.warning("Command response missing 'id' field")
+        return
 
     logger.info(f"Command response {cmd_id}: success={success}")
-    # Actual response routing is handled in mqtt_client._handle_message
+
+    async with async_session_maker() as db:
+        # Find command by command_id
+        result = await db.execute(
+            select(DeviceCommand).where(DeviceCommand.command_id == cmd_id)
+        )
+        command = result.scalar_one_or_none()
+
+        if not command:
+            logger.warning(f"Command {cmd_id} not found in database")
+            return
+
+        # Update command with result
+        command.status = CommandStatus.COMPLETED.value if success else CommandStatus.FAILED.value
+        command.output = output
+        command.error = error
+        command.completed_at = datetime.now(timezone.utc)
+
+        # Also update device status
+        device_result = await db.execute(
+            select(Device).where(Device.serial == command.serial)
+        )
+        device = device_result.scalar_one_or_none()
+        if device:
+            device.status = "online"
+            device.last_seen = datetime.now(timezone.utc)
+
+        await db.commit()
+        logger.info(f"Command {cmd_id} updated: status={command.status}")
 
 
 def register_handlers(mqtt_client):

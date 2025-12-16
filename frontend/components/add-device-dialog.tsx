@@ -174,34 +174,298 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const generateScript = () => {
     if (!selectedKey || !brokerHost) return ""
 
+    // Use the broker host for API URL since backend runs on same server
+    const apiUrl = `http://${brokerHost}:8000`
+
     return `# rosctl Agent Setup Script - Paste into RouterOS terminal
+# Requires: RouterOS 7.x with IoT package installed
+
+# === CONFIGURATION ===
 :global rosctlBroker "${brokerHost}"
 :global rosctlBrokerPort ${brokerPort}
+:global rosctlApiUrl "${apiUrl}"
 :global rosctlEnrollmentKey "${selectedKey.key}"
 :global rosctlOrgId "default"
+:global rosctlAdopted false
+:global rosctlDeviceToken ""
+
+# === GET DEVICE INFO ===
 :global rosctlSerial
 :do { :set rosctlSerial [/system routerboard get serial-number] } on-error={ :set rosctlSerial [/system identity get name] }
 :if ([:len \$rosctlSerial] = 0) do={ :set rosctlSerial [/system identity get name] }
 :put ("Setting up rosctl agent for: " . \$rosctlSerial)
-# If re-running, manually remove existing: /iot mqtt brokers remove rosctl
-:global rosctlStatusTopic ("rosctl/" . \$rosctlOrgId . "/devices/" . \$rosctlSerial . "/status")
-:global rosctlPendingTopic ("rosctl/" . \$rosctlOrgId . "/pending/" . \$rosctlSerial)
+
+# === CLEANUP OLD INSTALLATION ===
+:do { /iot mqtt brokers remove [find name="rosctl"] } on-error={}
+:do { /iot mqtt subscriptions remove [find broker="rosctl"] } on-error={}
+:do { /system scheduler remove [find name~"rosctl"] } on-error={}
+:do { /system script remove [find name~"rosctl"] } on-error={}
+
+# === SETUP MQTT BROKER ===
 /iot mqtt brokers add name="rosctl" address=\$rosctlBroker port=\$rosctlBrokerPort client-id=("rosctl-" . \$rosctlSerial) auto-connect=yes keep-alive=30
 :put "Connecting to MQTT broker..."
 :delay 3s
-/system script add name="rosctl-heartbeat" source=":global rosctlSerial; :global rosctlStatusTopic; :local msg (\\"online:\\" . \\\$rosctlSerial); /iot mqtt publish broker=rosctl topic=\\\$rosctlStatusTopic message=\\\$msg qos=0"
-/system scheduler add name="rosctl-heartbeat" interval=30s on-event="/system script run rosctl-heartbeat" start-time=startup
+
+# === CREATE FETCH DATA FUNCTION (for on-demand data retrieval) ===
+:global rosctlFetchData do={
+  :local resource \$1
+  :local json "["
+  :local first true
+  :if (\$resource = "/interface") do={
+    :foreach i in=[/interface find] do={
+      :local name [/interface get \$i name]
+      :local type [/interface get \$i type]
+      :local running [/interface get \$i running]
+      :local disabled [/interface get \$i disabled]
+      :local mac ""
+      :do { :set mac [/interface get \$i mac-address] } on-error={}
+      :local mtu ""
+      :do { :set mtu [/interface get \$i mtu] } on-error={}
+      :local runStr "false"; :if (\$running) do={ :set runStr "true" }
+      :local disStr "false"; :if (\$disabled) do={ :set disStr "true" }
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"name\\":\\"" . \$name . "\\",\\"type\\":\\"" . \$type . "\\",\\"running\\":" . \$runStr . ",\\"disabled\\":" . \$disStr . ",\\"mac_address\\":\\"" . \$mac . "\\",\\"mtu\\":\\"" . \$mtu . "\\"}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/address") do={
+    :foreach i in=[/ip address find] do={
+      :local addr [/ip address get \$i address]
+      :local iface [/ip address get \$i interface]
+      :local network [/ip address get \$i network]
+      :local disabled [/ip address get \$i disabled]
+      :local disStr "false"; :if (\$disabled) do={ :set disStr "true" }
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"address\\":\\"" . \$addr . "\\",\\"interface\\":\\"" . \$iface . "\\",\\"network\\":\\"" . \$network . "\\",\\"disabled\\":" . \$disStr . "}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/route") do={
+    :foreach i in=[/ip route find] do={
+      :local dst [/ip route get \$i dst-address]
+      :local gw ""
+      :do { :set gw [/ip route get \$i gateway] } on-error={}
+      :local dist [/ip route get \$i distance]
+      :local active [/ip route get \$i active]
+      :local actStr "false"; :if (\$active) do={ :set actStr "true" }
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"dst-address\\":\\"" . \$dst . "\\",\\"gateway\\":\\"" . \$gw . "\\",\\"distance\\":" . \$dist . ",\\"active\\":" . \$actStr . "}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/arp") do={
+    :foreach i in=[/ip arp find] do={
+      :local addr [/ip arp get \$i address]
+      :local mac [/ip arp get \$i mac-address]
+      :local iface [/ip arp get \$i interface]
+      :local complete [/ip arp get \$i complete]
+      :local compStr "false"; :if (\$complete) do={ :set compStr "true" }
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"address\\":\\"" . \$addr . "\\",\\"mac-address\\":\\"" . \$mac . "\\",\\"interface\\":\\"" . \$iface . "\\",\\"complete\\":" . \$compStr . "}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/firewall/filter") do={
+    :foreach i in=[/ip firewall filter find] do={
+      :local chain [/ip firewall filter get \$i chain]
+      :local action [/ip firewall filter get \$i action]
+      :local disabled [/ip firewall filter get \$i disabled]
+      :local srcAddr ""
+      :local dstAddr ""
+      :local proto ""
+      :local comment ""
+      :do { :set srcAddr [/ip firewall filter get \$i src-address] } on-error={}
+      :do { :set dstAddr [/ip firewall filter get \$i dst-address] } on-error={}
+      :do { :set proto [/ip firewall filter get \$i protocol] } on-error={}
+      :do { :set comment [/ip firewall filter get \$i comment] } on-error={}
+      :local disStr "false"; :if (\$disabled) do={ :set disStr "true" }
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"chain\\":\\"" . \$chain . "\\",\\"action\\":\\"" . \$action . "\\",\\"disabled\\":" . \$disStr . ",\\"src-address\\":\\"" . \$srcAddr . "\\",\\"dst-address\\":\\"" . \$dstAddr . "\\",\\"protocol\\":\\"" . \$proto . "\\",\\"comment\\":\\"" . \$comment . "\\"}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/firewall/nat") do={
+    :foreach i in=[/ip firewall nat find] do={
+      :local chain [/ip firewall nat get \$i chain]
+      :local action [/ip firewall nat get \$i action]
+      :local disabled [/ip firewall nat get \$i disabled]
+      :local srcAddr ""
+      :local dstAddr ""
+      :local proto ""
+      :local comment ""
+      :do { :set srcAddr [/ip firewall nat get \$i src-address] } on-error={}
+      :do { :set dstAddr [/ip firewall nat get \$i dst-address] } on-error={}
+      :do { :set proto [/ip firewall nat get \$i protocol] } on-error={}
+      :do { :set comment [/ip firewall nat get \$i comment] } on-error={}
+      :local disStr "false"; :if (\$disabled) do={ :set disStr "true" }
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"chain\\":\\"" . \$chain . "\\",\\"action\\":\\"" . \$action . "\\",\\"disabled\\":" . \$disStr . ",\\"src-address\\":\\"" . \$srcAddr . "\\",\\"dst-address\\":\\"" . \$dstAddr . "\\",\\"protocol\\":\\"" . \$proto . "\\",\\"comment\\":\\"" . \$comment . "\\"}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/dhcp-server/lease") do={
+    :foreach i in=[/ip dhcp-server lease find] do={
+      :local addr [/ip dhcp-server lease get \$i address]
+      :local mac [/ip dhcp-server lease get \$i mac-address]
+      :local server [/ip dhcp-server lease get \$i server]
+      :local status [/ip dhcp-server lease get \$i status]
+      :local hostname ""
+      :do { :set hostname [/ip dhcp-server lease get \$i host-name] } on-error={}
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"address\\":\\"" . \$addr . "\\",\\"mac-address\\":\\"" . \$mac . "\\",\\"server\\":\\"" . \$server . "\\",\\"status\\":\\"" . \$status . "\\",\\"host-name\\":\\"" . \$hostname . "\\"}")
+      :set first false
+    }
+  }
+  :if (\$resource = "/ip/neighbor") do={
+    :foreach i in=[/ip neighbor find] do={
+      :local iface [/ip neighbor get \$i interface]
+      :local addr ""
+      :local mac ""
+      :local ident ""
+      :local platform ""
+      :do { :set addr [/ip neighbor get \$i address] } on-error={}
+      :do { :set mac [/ip neighbor get \$i mac-address] } on-error={}
+      :do { :set ident [/ip neighbor get \$i identity] } on-error={}
+      :do { :set platform [/ip neighbor get \$i platform] } on-error={}
+      :if (!\$first) do={ :set json (\$json . ",") }
+      :set json (\$json . "{\\"interface\\":\\"" . \$iface . "\\",\\"address\\":\\"" . \$addr . "\\",\\"mac-address\\":\\"" . \$mac . "\\",\\"identity\\":\\"" . \$ident . "\\",\\"platform\\":\\"" . \$platform . "\\"}")
+      :set first false
+    }
+  }
+  :set json (\$json . "]")
+  :return \$json
+}
+
+# === CREATE HEARTBEAT SCRIPT (with rich telemetry) ===
+/system script add name="rosctl-heartbeat" source={
+:global rosctlSerial
+:global rosctlOrgId
+:global rosctlAdopted
+:global rosctlFetchData
+:if (\$rosctlAdopted != true) do={ :return }
+:local identity [/system identity get name]
+:local board [/system resource get board-name]
+:local version [/system resource get version]
+:local arch [/system resource get architecture-name]
+:local uptime [/system resource get uptime]
+:local cpuLoad [/system resource get cpu-load]
+:local freeMem [/system resource get free-memory]
+:local totalMem [/system resource get total-memory]
+# Build interface summary
+:local ifaceJson "["
+:local ifFirst true
+:foreach i in=[/interface find] do={
+  :local name [/interface get \$i name]
+  :local type [/interface get \$i type]
+  :local running [/interface get \$i running]
+  :local runStr "false"; :if (\$running) do={ :set runStr "true" }
+  :if (!\$ifFirst) do={ :set ifaceJson (\$ifaceJson . ",") }
+  :set ifaceJson (\$ifaceJson . "{\\"name\\":\\"" . \$name . "\\",\\"type\\":\\"" . \$type . "\\",\\"running\\":" . \$runStr . "}")
+  :set ifFirst false
+}
+:set ifaceJson (\$ifaceJson . "]")
+# Build IP summary
+:local ipJson "["
+:local ipFirst true
+:foreach i in=[/ip address find] do={
+  :local addr [/ip address get \$i address]
+  :local iface [/ip address get \$i interface]
+  :if (!\$ipFirst) do={ :set ipJson (\$ipJson . ",") }
+  :set ipJson (\$ipJson . "{\\"address\\":\\"" . \$addr . "\\",\\"interface\\":\\"" . \$iface . "\\"}")
+  :set ipFirst false
+}
+:set ipJson (\$ipJson . "]")
+# Count routes and firewall rules
+:local routeCount [:len [/ip route find]]
+:local fwFilterCount [:len [/ip firewall filter find]]
+:local fwNatCount [:len [/ip firewall nat find]]
+:local dhcpLeaseCount 0
+:do { :set dhcpLeaseCount [:len [/ip dhcp-server lease find]] } on-error={}
+:local topic ("rosctl/" . \$rosctlOrgId . "/devices/" . \$rosctlSerial . "/status")
+:local payload ("{\\"type\\":\\"heartbeat\\",\\"system\\":{\\"serial\\":\\"" . \$rosctlSerial . "\\",\\"identity\\":\\"" . \$identity . "\\",\\"board\\":\\"" . \$board . "\\",\\"version\\":\\"" . \$version . "\\",\\"architecture\\":\\"" . \$arch . "\\",\\"uptime\\":\\"" . \$uptime . "\\",\\"cpu_load\\":" . \$cpuLoad . ",\\"memory_free\\":" . \$freeMem . ",\\"memory_total\\":" . \$totalMem . ",\\"interfaces\\":" . \$ifaceJson . ",\\"ip_addresses\\":" . \$ipJson . ",\\"route_count\\":" . \$routeCount . ",\\"firewall_filter_count\\":" . \$fwFilterCount . ",\\"firewall_nat_count\\":" . \$fwNatCount . ",\\"dhcp_lease_count\\":" . \$dhcpLeaseCount . "}}")
+/iot mqtt publish broker="rosctl" topic=\$topic message=\$payload qos=0
+}
+
+# === CREATE COMMAND POLL SCRIPT (HTTP with fetch support) ===
+/system script add name="rosctl-poll" source={
+:global rosctlSerial
+:global rosctlOrgId
+:global rosctlApiUrl
+:global rosctlAdopted
+:global rosctlDeviceToken
+:global rosctlFetchData
+:if (\$rosctlAdopted != true) do={ :return }
+:local url (\$rosctlApiUrl . "/api/v1/agent/poll/" . \$rosctlSerial)
+:if ([:len \$rosctlDeviceToken] > 0) do={ :set url (\$url . "?token=" . \$rosctlDeviceToken) }
+:local result ""
+:do {
+  :set result ([/tool fetch url=\$url mode=http output=user as-value]->"data")
+} on-error={ :return }
+:if ([:len \$result] > 0 && [:find \$result "|"] > 0) do={
+  :local p1 [:find \$result "|"]
+  :local cmdId [:pick \$result 0 \$p1]
+  :local rest [:pick \$result (\$p1+1) [:len \$result]]
+  :local p2 [:find \$rest "|"]
+  :local cmdType [:pick \$rest 0 \$p2]
+  :local cmd [:pick \$rest (\$p2+1) [:len \$rest]]
+  :local output ""
+  :local success true
+  :local respTopic ("rosctl/" . \$rosctlOrgId . "/devices/" . \$rosctlSerial . "/responses")
+  # Handle fetch commands (return JSON data)
+  :if (\$cmdType = "fetch") do={
+    :do {
+      :set output [\$rosctlFetchData \$cmd]
+    } on-error={
+      :set success false
+      :set output "[]"
+    }
+    :local resp ("{\\"id\\":\\"" . \$cmdId . "\\",\\"success\\":" . \$success . ",\\"output\\":" . \$output . "}")
+    /iot mqtt publish broker="rosctl" topic=\$respTopic message=\$resp qos=1
+    :return
+  }
+  # Handle exec commands (run CLI commands)
+  :do {
+    :set output [:execute script=\$cmd as-string]
+  } on-error={
+    :set success false
+    :set output "Command execution failed"
+  }
+  :local succStr "true"; :if (!\$success) do={ :set succStr "false" }
+  :local resp ("{\\"id\\":\\"" . \$cmdId . "\\",\\"success\\":" . \$succStr . ",\\"output\\":\\"\\"}")
+  /iot mqtt publish broker="rosctl" topic=\$respTopic message=\$resp qos=1
+}
+}
+
+# === SETUP SCHEDULERS ===
+/system scheduler add name="rosctl-heartbeat" interval=10s on-event="/system script run rosctl-heartbeat" start-time=startup
+/system scheduler add name="rosctl-poll" interval=3s on-event="/system script run rosctl-poll" start-time=startup
+
+# === SEND REGISTRATION ===
 :global rosctlIdentity [/system identity get name]
 :global rosctlBoard [/system resource get board-name]
 :global rosctlVersion [/system resource get version]
 :global rosctlArch [/system resource get architecture-name]
-:global rosctlRegPayload ("{\\"enrollment_key\\":\\"" . \$rosctlEnrollmentKey . "\\",\\"system\\":{\\"serial\\":\\"" . \$rosctlSerial . "\\",\\"identity\\":\\"" . \$rosctlIdentity . "\\",\\"board\\":\\"" . \$rosctlBoard . "\\",\\"version\\":\\"" . \$rosctlVersion . "\\",\\"architecture\\":\\"" . \$rosctlArch . "\\"}}")
-/iot mqtt publish broker="rosctl" topic=\$rosctlPendingTopic message=\$rosctlRegPayload qos=1
-/system script run rosctl-heartbeat
+/iot mqtt publish broker="rosctl" topic=("rosctl/" . \$rosctlOrgId . "/pending/" . \$rosctlSerial) message=("{\\"enrollment_key\\":\\"" . \$rosctlEnrollmentKey . "\\",\\"system\\":{\\"serial\\":\\"" . \$rosctlSerial . "\\",\\"identity\\":\\"" . \$rosctlIdentity . "\\",\\"board\\":\\"" . \$rosctlBoard . "\\",\\"version\\":\\"" . \$rosctlVersion . "\\",\\"architecture\\":\\"" . \$rosctlArch . "\\"}}") qos=1
+
+# === SUBSCRIBE TO ADOPTION ===
+/iot mqtt subscriptions add broker="rosctl" topic=("rosctl/" . \$rosctlOrgId . "/devices/" . \$rosctlSerial . "/adoption") qos=1 on-message={
+:global rosctlAdopted
+:global rosctlDeviceToken
+:set rosctlAdopted true
+:if ([:find \$payload "device_token"] > 0) do={
+  :local s ([:find \$payload "device_token"] + 15)
+  :local e [:find \$payload "\\"" \$s]
+  :set rosctlDeviceToken [:pick \$payload \$s \$e]
+}
+:log info "rosctl: Device adopted!"
+}
+
 :put "=== rosctl Agent Installed ==="
 :put ("Serial: " . \$rosctlSerial)
 :put ("Identity: " . \$rosctlIdentity)
-:put "Heartbeat: every 30s"
+:put "Heartbeat: every 10s (MQTT with full telemetry)"
+:put "Command Poll: every 3s (HTTP with fetch support)"
+:put "Supported fetch: interfaces, IP addresses, routes, ARP, firewall, NAT, DHCP leases, neighbors"
 :put "Go to Enrollment page to adopt this device."
 `
   }

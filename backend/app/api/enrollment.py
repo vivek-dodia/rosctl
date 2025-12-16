@@ -1,11 +1,15 @@
 """
 Enrollment API - handles device registration, adoption, and enrollment keys.
 """
+import json
+import logging
 import secrets
 from datetime import datetime, timezone
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+
+logger = logging.getLogger(__name__)
 from pydantic import BaseModel
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models import Device, PendingDevice, EnrollmentKey, ConnectionMode, User
 from app.api.deps import get_current_user, require_admin
+from app.core.mqtt_client import mqtt_client
 
 router = APIRouter()
 
@@ -180,8 +185,19 @@ async def adopt_device(
     await db.commit()
     await db.refresh(device)
 
-    # TODO: Publish adoption confirmation to MQTT so agent knows it's adopted
-    # This will be handled by the MQTT message handler
+    # Publish adoption confirmation to MQTT so agent knows it's adopted
+    adoption_topic = f"rosctl/{device.org_id}/devices/{device.serial}/adoption"
+    adoption_payload = json.dumps({
+        "device_id": str(device.uuid),
+        "device_token": device_token,
+        "adopted": True,
+        "name": device.name,
+    })
+    try:
+        await mqtt_client.publish(adoption_topic, adoption_payload, qos=1)
+        logger.info(f"Published adoption confirmation to {adoption_topic}")
+    except Exception as e:
+        logger.warning(f"Failed to publish adoption confirmation: {e}")
 
     return DeviceResponse(
         id=device.id,

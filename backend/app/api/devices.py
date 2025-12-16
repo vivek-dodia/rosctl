@@ -1,3 +1,5 @@
+import asyncio
+import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select, func
@@ -6,7 +8,7 @@ import routeros_api
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import encrypt_credential, decrypt_credential
 from app.core.mqtt_client import mqtt_client
-from app.models import Device, UserRole
+from app.models import Device, UserRole, DeviceCommand, CommandStatus
 from app.schemas import (
     DeviceCreate,
     DeviceUpdate,
@@ -34,7 +36,7 @@ def device_to_response(device: Device) -> DeviceResponse:
     """Convert a Device model to a DeviceResponse with computed fields."""
     # Terminal is enabled only if SSH password is explicitly set
     # This means the user explicitly enabled SSH terminal for this device
-    # For agent mode devices, terminal is always enabled via MQTT
+    # For agent mode devices, terminal is always enabled via command queue
     is_agent_mode = device.connection_mode == "agent"
     terminal_enabled = is_agent_mode or bool(device.ssh_password)
 
@@ -63,6 +65,7 @@ def device_to_response(device: Device) -> DeviceResponse:
         updated_at=device.updated_at,
         terminal_enabled=terminal_enabled,
         org_id=device.org_id,
+        agent_metrics=device.agent_metrics,
     )
 
 
@@ -382,6 +385,7 @@ async def execute_command(
         "/interface/wireless/registration-table",
         "/interface/bridge",
         "/interface/bridge/port",
+        "/interface/bridge/host",
         "/interface/vlan",
         "/ip/address",
         "/ip/route",
@@ -433,6 +437,10 @@ async def execute_command(
             success=False,
             error=f"Resource not allowed: {resource_path}",
         )
+
+    # Handle agent mode devices differently
+    if device.connection_mode == "agent":
+        return await execute_agent_fetch(device, resource_path, db)
 
     try:
         connection = get_api_connection(device)
@@ -567,53 +575,186 @@ async def get_interface_traffic(
 
 
 async def execute_agent_command(device: Device, command: str, db) -> TerminalResponse:
-    """Execute a command on an agent-mode device via MQTT."""
-    if not mqtt_client.connected:
-        return TerminalResponse(
-            success=False,
-            error="MQTT client not connected. Cannot communicate with agent devices.",
-        )
+    """
+    Execute a command on an agent-mode device using HTTP polling queue.
 
-    # Use serial as device_id for MQTT topic
-    device_id = device.serial or device.mqtt_client_id
-    if not device_id:
+    Flow:
+    1. Queue command in database with PENDING status
+    2. Agent polls GET /api/v1/agent/poll/{serial} to receive command
+    3. Agent executes command and responds via:
+       - HTTP POST /api/v1/agent/response/{serial}, or
+       - MQTT rosctl/{org}/devices/{serial}/responses
+    4. We poll the database until command completes or times out
+    """
+    # Use serial as device identifier
+    if not device.serial:
         return TerminalResponse(
             success=False,
-            error="Device has no serial number or MQTT client ID configured.",
+            error="Device has no serial number configured.",
         )
 
     try:
-        # Send command via MQTT and wait for response
-        response = await mqtt_client.send_command(
-            org_id=device.org_id or "default",
-            device_id=device_id,
-            command=command,
+        # Create command record in database
+        command_id = str(uuid.uuid4())
+        device_command = DeviceCommand(
+            command_id=command_id,
+            device_id=device.id,
+            serial=device.serial,
             command_type="cli",
-            timeout=30.0,
+            command=command,
+            status=CommandStatus.PENDING.value,
+            timeout_seconds=30,
         )
+        db.add(device_command)
+        await db.commit()
 
-        if response.get("success"):
-            output = response.get("output", "Command executed successfully")
-            # Update last seen
-            device.status = "online"
-            device.last_seen = datetime.now(timezone.utc)
-            await db.commit()
+        # Poll database for command completion (max 30 seconds)
+        timeout = 30.0
+        poll_interval = 0.5
+        elapsed = 0.0
 
-            return TerminalResponse(
-                success=True,
-                output=output,
-            )
-        else:
-            error = response.get("error", "Command failed")
-            return TerminalResponse(
-                success=False,
-                error=error,
-            )
+        while elapsed < timeout:
+            await asyncio.sleep(poll_interval)
+            elapsed += poll_interval
+
+            # Refresh command from database
+            await db.refresh(device_command)
+
+            if device_command.status == CommandStatus.COMPLETED.value:
+                # Update device last seen
+                device.status = "online"
+                device.last_seen = datetime.now(timezone.utc)
+                await db.commit()
+
+                return TerminalResponse(
+                    success=True,
+                    output=device_command.output or "Command executed successfully",
+                )
+
+            elif device_command.status == CommandStatus.FAILED.value:
+                return TerminalResponse(
+                    success=False,
+                    error=device_command.error or "Command failed",
+                )
+
+            elif device_command.status == CommandStatus.TIMEOUT.value:
+                return TerminalResponse(
+                    success=False,
+                    error="Command timed out waiting for agent response",
+                )
+
+        # Timeout reached - mark command as timed out
+        device_command.status = CommandStatus.TIMEOUT.value
+        await db.commit()
+
+        return TerminalResponse(
+            success=False,
+            error="Command timed out. Device may be offline or not polling.",
+        )
 
     except Exception as e:
         return TerminalResponse(
             success=False,
             error=f"Failed to execute command via agent: {str(e)}",
+        )
+
+
+async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterOSResponse:
+    """
+    Fetch structured data from an agent-mode device.
+
+    Queues a "fetch" command that the agent handles specially to return JSON data.
+    The agent executes the appropriate RouterOS commands and formats the output as JSON.
+    """
+    import json
+
+    if not device.serial:
+        return RouterOSResponse(
+            success=False,
+            error="Device has no serial number configured.",
+        )
+
+    try:
+        # Create command record with type "fetch" and resource path as the command
+        command_id = str(uuid.uuid4())
+        device_command = DeviceCommand(
+            command_id=command_id,
+            device_id=device.id,
+            serial=device.serial,
+            command_type="fetch",
+            command=resource_path,
+            status=CommandStatus.PENDING.value,
+            timeout_seconds=30,
+        )
+        db.add(device_command)
+        await db.commit()
+
+        # Poll database for command completion (max 30 seconds)
+        timeout = 30.0
+        poll_interval = 0.5
+        elapsed = 0.0
+
+        while elapsed < timeout:
+            await asyncio.sleep(poll_interval)
+            elapsed += poll_interval
+
+            # Refresh command from database
+            await db.refresh(device_command)
+
+            if device_command.status == CommandStatus.COMPLETED.value:
+                # Update device last seen
+                device.status = "online"
+                device.last_seen = datetime.now(timezone.utc)
+                await db.commit()
+
+                # Parse JSON output from agent
+                output = device_command.output or "[]"
+                try:
+                    data = json.loads(output)
+                    # Normalize keys (replace - with _)
+                    if isinstance(data, list):
+                        normalized_data = []
+                        for item in data:
+                            if isinstance(item, dict):
+                                normalized = {}
+                                for key, value in item.items():
+                                    normalized_key = key.replace("-", "_")
+                                    normalized[normalized_key] = value
+                                normalized_data.append(normalized)
+                            else:
+                                normalized_data.append(item)
+                        return RouterOSResponse(success=True, data=normalized_data)
+                    else:
+                        return RouterOSResponse(success=True, data=[data] if data else [])
+                except json.JSONDecodeError:
+                    # If not JSON, return as single item with raw output
+                    return RouterOSResponse(success=True, data=[{"output": output}])
+
+            elif device_command.status == CommandStatus.FAILED.value:
+                return RouterOSResponse(
+                    success=False,
+                    error=device_command.error or "Fetch failed",
+                )
+
+            elif device_command.status == CommandStatus.TIMEOUT.value:
+                return RouterOSResponse(
+                    success=False,
+                    error="Fetch timed out waiting for agent response",
+                )
+
+        # Timeout reached
+        device_command.status = CommandStatus.TIMEOUT.value
+        await db.commit()
+
+        return RouterOSResponse(
+            success=False,
+            error="Fetch timed out. Device may be offline or not polling.",
+        )
+
+    except Exception as e:
+        return RouterOSResponse(
+            success=False,
+            error=f"Failed to fetch data via agent: {str(e)}",
         )
 
 

@@ -353,6 +353,27 @@ export interface LoginResponse {
   user: User;
 }
 
+export interface AgentMetrics {
+  serial?: string;
+  identity?: string;
+  board?: string;
+  version?: string;
+  architecture?: string;
+  uptime?: string;
+  cpu_load?: number;
+  memory_free?: number;
+  memory_total?: number;
+  hdd_free?: number;
+  hdd_total?: number;
+  interfaces?: Array<{
+    name: string;
+    type: string;
+    running: boolean;
+    disabled: boolean;
+  }>;
+  updated_at?: string;
+}
+
 export interface Device {
   id: number;
   uuid: string;
@@ -378,6 +399,7 @@ export interface Device {
   updated_at: string;
   terminal_enabled: boolean;
   org_id: string | null;
+  agent_metrics: AgentMetrics | null;
 }
 
 export interface DeviceList {

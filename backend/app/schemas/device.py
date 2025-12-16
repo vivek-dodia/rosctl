@@ -51,6 +51,7 @@ class DeviceResponse(DeviceBase):
     updated_at: datetime
     terminal_enabled: bool = False
     org_id: str | None = None
+    agent_metrics: dict | None = None  # For agent mode: cached metrics from heartbeat
 
     model_config = {"from_attributes": True}
 
