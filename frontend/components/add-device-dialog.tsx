@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2, CheckCircle2, Terminal, Copy, Check, ExternalLink, AlertCircle } from "lucide-react"
+import { Loader2, CheckCircle2, Terminal, Copy, Check, ExternalLink, AlertCircle, Download } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,13 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { api, DeviceCreate, EnrollmentKey, PublicSettings } from "@/lib/api"
 import Link from "next/link"
 
@@ -49,12 +56,11 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [enrollmentKeys, setEnrollmentKeys] = useState<EnrollmentKey[]>([])
   const [selectedKeyId, setSelectedKeyId] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
-  const [loadingMqtt, setLoadingMqtt] = useState(false)
+  const [mqttDataLoaded, setMqttDataLoaded] = useState(false)
 
-  // Load MQTT settings and enrollment keys when tab changes to mqtt
+  // Load MQTT settings when switching to MQTT tab
   useEffect(() => {
-    if (activeTab === "mqtt" && open) {
-      setLoadingMqtt(true)
+    if (open && activeTab === "mqtt" && !mqttDataLoaded) {
       Promise.all([
         api.getPublicSettings(),
         api.getEnrollmentKeys(),
@@ -62,18 +68,17 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         .then(([settingsData, keysData]) => {
           setSettings(settingsData)
           setEnrollmentKeys(keysData)
-          if (keysData.length > 0 && !selectedKeyId) {
+          if (keysData.length > 0) {
             setSelectedKeyId(keysData[0].id)
           }
+          setMqttDataLoaded(true)
         })
         .catch((err) => {
           setError(err instanceof Error ? err.message : "Failed to load settings")
-        })
-        .finally(() => {
-          setLoadingMqtt(false)
+          setMqttDataLoaded(true)
         })
     }
-  }, [activeTab, open, selectedKeyId])
+  }, [open, activeTab, mqttDataLoaded])
 
   const resetForm = () => {
     setHost("")
@@ -90,6 +95,10 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     setError(null)
     setTestResult(null)
     setCopied(false)
+    setSettings(null)
+    setEnrollmentKeys([])
+    setSelectedKeyId(null)
+    setMqttDataLoaded(false)
   }
 
   const handleClose = () => {
@@ -479,25 +488,40 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     }
   }
 
+  const handleDownload = () => {
+    const script = generateScript()
+    if (script) {
+      const blob = new Blob([script], { type: "text/plain" })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = "rosctl-agent-setup.rsc"
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="bg-[#0D0D0D] border-[#333] sm:max-w-[500px] max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="bg-background border-border sm:max-w-[600px] max-h-[90vh] overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/30">
         <DialogHeader>
-          <DialogTitle className="text-white">Add Device</DialogTitle>
-          <DialogDescription className="text-gray-400">
+          <DialogTitle>Add Device</DialogTitle>
+          <DialogDescription>
             Add a new RouterOS device to manage.
           </DialogDescription>
         </DialogHeader>
 
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-[#1A1A1A] rounded-lg">
+        <div className="flex gap-1 p-1 bg-secondary/50 rounded-lg">
           <button
             type="button"
             onClick={() => setActiveTab("direct")}
-            className={`flex-1 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+            className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-md transition-all ${
               activeTab === "direct"
-                ? "bg-foreground/20 text-foreground"
-                : "text-gray-400 hover:text-white"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
             }`}
           >
             Direct API
@@ -505,10 +529,10 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
           <button
             type="button"
             onClick={() => setActiveTab("mqtt")}
-            className={`flex-1 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+            className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-md transition-all ${
               activeTab === "mqtt"
-                ? "bg-foreground/20 text-foreground"
-                : "text-gray-400 hover:text-white"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
             }`}
           >
             via MQTT
@@ -516,19 +540,19 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         </div>
 
         {activeTab === "direct" ? (
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-            <div className="grid gap-4 py-4 overflow-y-auto pr-2">
+          <form onSubmit={handleSubmit}>
+            <div className="grid gap-4 py-4 h-[680px] overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-thumb]:rounded-full">
               {/* Host/IP */}
               <div className="grid gap-2">
-                <Label htmlFor="host" className="text-white">
-                  Host / IP Address <span className="text-red-500">*</span>
+                <Label htmlFor="host">
+                  Host / IP Address <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="host"
                   placeholder="192.168.1.1 or router.example.com"
                   value={host}
                   onChange={(e) => setHost(e.target.value)}
-                  className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                  className="bg-background border-border"
                   disabled={loading}
                 />
               </div>
@@ -536,7 +560,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
               {/* API Port and SSL */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-2">
-                  <Label htmlFor="apiPort" className="text-white">
+                  <Label htmlFor="apiPort">
                     API Port
                   </Label>
                   <Input
@@ -545,12 +569,12 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                     placeholder="8728"
                     value={apiPort}
                     onChange={(e) => setApiPort(e.target.value)}
-                    className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                    className="bg-background border-border"
                     disabled={loading}
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label className="text-white">SSL</Label>
+                  <Label>SSL</Label>
                   <button
                     type="button"
                     onClick={() => {
@@ -559,8 +583,8 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                     }}
                     className={`h-10 px-4 rounded-md border transition-colors ${
                       apiSsl
-                        ? "bg-foreground/20 border-foreground text-foreground"
-                        : "bg-[#1A1A1A] border-[#333] text-gray-400"
+                        ? "bg-primary/10 border-primary text-primary"
+                        : "bg-background border-border text-muted-foreground hover:bg-secondary/50"
                     }`}
                     disabled={loading}
                   >
@@ -568,26 +592,26 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   </button>
                 </div>
               </div>
-              <p className="text-xs text-gray-500 -mt-2">Default: 8728 (non-SSL) or 8729 (SSL)</p>
+              <p className="text-xs text-muted-foreground -mt-2">Default: 8728 (non-SSL) or 8729 (SSL)</p>
 
               {/* Username */}
               <div className="grid gap-2">
-                <Label htmlFor="apiUser" className="text-white">
-                  API Username <span className="text-red-500">*</span>
+                <Label htmlFor="apiUser">
+                  API Username <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="apiUser"
                   placeholder="admin"
                   value={apiUser}
                   onChange={(e) => setApiUser(e.target.value)}
-                  className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                  className="bg-background border-border"
                   disabled={loading}
                 />
               </div>
 
               {/* Password */}
               <div className="grid gap-2">
-                <Label htmlFor="apiPassword" className="text-white">
+                <Label htmlFor="apiPassword">
                   API Password
                 </Label>
                 <Input
@@ -596,20 +620,20 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   placeholder="Enter password"
                   value={apiPassword}
                   onChange={(e) => setApiPassword(e.target.value)}
-                  className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                  className="bg-background border-border"
                   disabled={loading}
                 />
               </div>
 
               {/* Enable Terminal Toggle */}
-              <div className="grid gap-2 pt-2 border-t border-[#333]">
+              <div className="grid gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setEnableTerminal(!enableTerminal)}
                   className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
                     enableTerminal
-                      ? "bg-foreground/10 border-foreground text-foreground"
-                      : "bg-[#1A1A1A] border-[#333] text-gray-400 hover:border-[#444]"
+                      ? "bg-primary/10 border-primary text-foreground"
+                      : "bg-background border-border text-muted-foreground hover:border-muted-foreground/30"
                   }`}
                   disabled={loading}
                 >
@@ -618,17 +642,17 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                     <div className="font-medium">Enable SSH Terminal</div>
                     <div className="text-xs opacity-70">Allow full terminal access via SSH</div>
                   </div>
-                  <div className={`w-10 h-6 rounded-full transition-colors ${enableTerminal ? "bg-foreground" : "bg-[#333]"}`}>
-                    <div className={`w-5 h-5 rounded-full bg-white mt-0.5 transition-transform ${enableTerminal ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                  <div className={`w-10 h-6 rounded-full transition-colors ${enableTerminal ? "bg-primary" : "bg-border"}`}>
+                    <div className={`w-5 h-5 rounded-full bg-background mt-0.5 transition-transform ${enableTerminal ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                   </div>
                 </button>
               </div>
 
               {/* SSH Settings (shown when terminal enabled) */}
               {enableTerminal && (
-                <div className="grid gap-4 p-4 bg-[#1A1A1A]/50 rounded-lg border border-[#333]">
+                <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
                   <div className="grid gap-2">
-                    <Label htmlFor="sshUser" className="text-white">
+                    <Label htmlFor="sshUser">
                       SSH Username
                     </Label>
                     <Input
@@ -636,13 +660,13 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                       placeholder="Leave empty to use API username"
                       value={sshUser}
                       onChange={(e) => setSshUser(e.target.value)}
-                      className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                      className="bg-background border-border"
                       disabled={loading}
                     />
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="sshPassword" className="text-white">
+                    <Label htmlFor="sshPassword">
                       SSH Password
                     </Label>
                     <Input
@@ -651,13 +675,13 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                       placeholder="Leave empty to use API password"
                       value={sshPassword}
                       onChange={(e) => setSshPassword(e.target.value)}
-                      className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                      className="bg-background border-border"
                       disabled={loading}
                     />
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="sshPort" className="text-white">
+                    <Label htmlFor="sshPort">
                       SSH Port
                     </Label>
                     <Input
@@ -666,7 +690,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                       placeholder="22"
                       value={sshPort}
                       onChange={(e) => setSshPort(e.target.value)}
-                      className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                      className="bg-background border-border"
                       disabled={loading}
                     />
                   </div>
@@ -675,7 +699,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 
               {/* Device Name (optional) */}
               <div className="grid gap-2">
-                <Label htmlFor="name" className="text-white">
+                <Label htmlFor="name">
                   Device Name
                 </Label>
                 <Input
@@ -683,15 +707,15 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   placeholder="e.g., Core Router 1"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                  className="bg-background border-border"
                   disabled={loading}
                 />
-                <p className="text-xs text-gray-500">Optional display name</p>
+                <p className="text-xs text-muted-foreground">Optional display name</p>
               </div>
 
               {/* Group (optional) */}
               <div className="grid gap-2">
-                <Label htmlFor="group" className="text-white">
+                <Label htmlFor="group">
                   Group
                 </Label>
                 <Input
@@ -699,15 +723,15 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   placeholder="e.g., Production"
                   value={group}
                   onChange={(e) => setGroup(e.target.value)}
-                  className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                  className="bg-background border-border"
                   disabled={loading}
                 />
-                <p className="text-xs text-gray-500">Optional group for organization</p>
+                <p className="text-xs text-muted-foreground">Optional group for organization</p>
               </div>
 
               {/* Error message */}
               {error && (
-                <div className="text-red-500 text-sm bg-red-500/10 p-3 rounded-lg">
+                <div className="text-destructive text-sm bg-destructive/10 p-3 rounded-lg">
                   {error}
                 </div>
               )}
@@ -741,20 +765,18 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
               )}
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="mt-4">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleClose}
                 disabled={loading || testing}
-                className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
               >
                 {testResult?.success ? "Close" : "Cancel"}
               </Button>
               <Button
                 type="submit"
                 disabled={loading || testing || testResult?.success}
-                className="bg-foreground text-white hover:bg-[#00A0CC]"
               >
                 {loading ? (
                   <>
@@ -779,108 +801,112 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
           </form>
         ) : (
           /* MQTT Tab */
-          <div className="flex flex-col flex-1 overflow-hidden">
-            <div className="grid gap-4 py-4 overflow-y-auto pr-2 flex-1">
-              {loadingMqtt ? (
-                <div className="flex items-center justify-center py-8">
+          <div>
+            <div className="grid gap-4 py-4">
+              {!mqttDataLoaded ? (
+                <div className="flex items-center justify-center py-16">
                   <Loader2 className="h-6 w-6 animate-spin text-foreground" />
                 </div>
               ) : !brokerHost ? (
-                <div className="text-center py-6">
-                  <AlertCircle className="h-10 w-10 text-yellow-500 mx-auto mb-3" />
-                  <p className="text-white font-medium mb-2">MQTT Broker Address Not Configured</p>
-                  <p className="text-gray-400 text-sm mb-4">
-                    Please configure the MQTT broker address in Settings first.
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <p className="text-foreground font-medium mb-2">MQTT Broker Not Configured</p>
+                  <p className="text-muted-foreground text-sm mb-4">
+                    Configure the MQTT broker address in Settings first.
                   </p>
                   <Link
                     href="/settings"
                     onClick={handleClose}
-                    className="inline-flex items-center gap-2 text-foreground hover:underline"
+                    className="inline-flex items-center gap-2 text-primary hover:underline text-sm"
                   >
                     Go to Settings
                     <ExternalLink className="h-4 w-4" />
                   </Link>
                 </div>
               ) : enrollmentKeys.length === 0 ? (
-                <div className="text-center py-6">
-                  <AlertCircle className="h-10 w-10 text-yellow-500 mx-auto mb-3" />
-                  <p className="text-white font-medium mb-2">No Enrollment Keys</p>
-                  <p className="text-gray-400 text-sm mb-4">
-                    Create an enrollment key first to register devices via MQTT.
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <p className="text-foreground font-medium mb-2">No Enrollment Keys</p>
+                  <p className="text-muted-foreground text-sm mb-4">
+                    Create an enrollment key to register devices.
                   </p>
                   <Link
                     href="/enrollment"
                     onClick={handleClose}
-                    className="inline-flex items-center gap-2 text-foreground hover:underline"
+                    className="inline-flex items-center gap-2 text-primary hover:underline text-sm"
                   >
                     Go to Enrollment
                     <ExternalLink className="h-4 w-4" />
                   </Link>
                 </div>
               ) : (
-                <>
+                <div className="grid gap-4">
                   {/* Enrollment Key Selection */}
                   <div className="grid gap-2">
-                    <Label className="text-white">Enrollment Key</Label>
-                    <select
-                      value={selectedKeyId || ""}
-                      onChange={(e) => setSelectedKeyId(parseInt(e.target.value))}
-                      className="w-full px-3 py-2 bg-[#1A1A1A] border border-[#333] rounded-md text-white focus:outline-none focus:ring-2 focus:ring-foreground"
+                    <Label>Enrollment Key</Label>
+                    <Select
+                      value={selectedKeyId?.toString() || ""}
+                      onValueChange={(value) => setSelectedKeyId(parseInt(value))}
                     >
-                      {enrollmentKeys.map((key) => (
-                        <option key={key.id} value={key.id}>
-                          {key.description || key.key.substring(0, 20) + "..."}
-                          {key.max_uses ? ` (${key.uses}/${key.max_uses} uses)` : ` (${key.uses} uses)`}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full bg-background border-border focus:ring-ring focus:ring-offset-0">
+                        <SelectValue placeholder="Select an enrollment key" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-popover border-border">
+                        {enrollmentKeys.map((key) => (
+                          <SelectItem
+                            key={key.id}
+                            value={key.id.toString()}
+                            className="focus:bg-accent focus:text-accent-foreground"
+                          >
+                            {key.description || key.key.substring(0, 20) + "..."}
+                            {key.max_uses ? ` (${key.uses}/${key.max_uses} uses)` : ` (${key.uses} uses)`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   {/* Instructions */}
-                  <div className="bg-[#1A1A1A]/50 rounded-lg border border-[#333] p-4">
-                    <h4 className="text-white font-medium mb-2">Instructions</h4>
-                    <ol className="text-sm text-gray-400 space-y-2 list-decimal list-inside">
-                      <li>Make sure the <code className="text-foreground">iot</code> package is installed on your RouterOS device</li>
-                      <li>Copy the script below and paste it into your RouterOS terminal</li>
-                      <li>The device will appear in the <Link href="/enrollment" className="text-foreground hover:underline">Enrollment</Link> page</li>
-                      <li>Click &quot;Adopt&quot; to add the device to your fleet</li>
+                  <div className="bg-secondary/30 rounded-lg border border-border p-3">
+                    <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal list-inside">
+                      <li>Ensure <code className="text-primary bg-primary/10 px-1 py-0.5 rounded">iot</code> package is installed (RouterOS 7.x)</li>
+                      <li>Run the script below in RouterOS terminal</li>
+                      <li>Adopt the device from the <Link href="/enrollment" className="text-primary hover:underline">Enrollment</Link> page</li>
                     </ol>
                   </div>
 
-                  {/* Script Preview */}
+                  {/* Script Actions */}
                   <div className="grid gap-2">
-                    <Label className="text-white">RouterOS Script</Label>
-                    <div className="relative">
-                      <pre className="bg-[#1A1A1A] border border-[#333] rounded-lg p-4 pr-12 text-xs text-gray-300 overflow-x-auto max-h-[200px] overflow-y-auto font-mono">
-                        {generateScript()}
-                      </pre>
+                    <Label>RouterOS Script</Label>
+                    <div className="flex gap-3">
                       <button
                         type="button"
                         onClick={handleCopy}
-                        className="absolute top-2 right-2 p-2 bg-[#333] hover:bg-[#444] text-gray-300 hover:text-white rounded-md transition-colors"
-                        title="Copy to clipboard"
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-secondary/50 border border-border text-foreground rounded-lg transition-colors"
                       >
                         {copied ? (
-                          <Check className="h-4 w-4 text-green-500" />
+                          <>
+                            <Check className="h-4 w-4 text-green-500" />
+                            Copied to Clipboard
+                          </>
                         ) : (
-                          <Copy className="h-4 w-4" />
+                          <>
+                            <Copy className="h-4 w-4" />
+                            Copy Script
+                          </>
                         )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownload}
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-secondary/50 border border-border text-foreground rounded-lg transition-colors"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download .rsc
                       </button>
                     </div>
                   </div>
-
-                  {/* Link to Enrollment */}
-                  <div className="flex items-center justify-center pt-2">
-                    <Link
-                      href="/enrollment"
-                      onClick={handleClose}
-                      className="flex items-center gap-2 text-foreground hover:underline"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      Go to Enrollment page to adopt devices
-                    </Link>
-                  </div>
-                </>
+                </div>
               )}
             </div>
 
@@ -889,7 +915,6 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 type="button"
                 variant="outline"
                 onClick={handleClose}
-                className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
               >
                 Close
               </Button>
