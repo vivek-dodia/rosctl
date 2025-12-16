@@ -59,15 +59,17 @@ Traditional controller-to-device connectivity:
 4. Supports full SSH terminal via WebSocket proxy
 5. Status checked by polling API connection
 
-### Agent Mode (MQTT)
+### Agent Mode (MQTT + HTTP Polling)
 
 For devices behind NAT/CGNAT where inbound connections aren't possible:
 
 1. Device runs a lightweight agent script (RouterOS `iot` package)
-2. Agent connects outbound to MQTT broker on controller
-3. Heartbeats sent every 30 seconds to maintain status
-4. Commands sent via MQTT topics (future: command execution)
-5. No direct SSH terminal (device not reachable)
+2. Agent connects outbound to MQTT broker on controller for heartbeats
+3. Agent polls HTTP endpoint for pending commands (every 3 seconds)
+4. Rich heartbeats sent every 10 seconds with full telemetry
+5. Commands executed and responses sent via MQTT
+6. Supports on-demand data fetching for: interfaces, IP addresses, routes, ARP, firewall, NAT, DHCP leases, neighbors
+7. SSH terminal available if direct connection possible (e.g., via ZeroTier)
 
 ## Tech Stack
 
@@ -149,6 +151,14 @@ POST   /api/v1/enrollment/adopt/{serial}   # Adopt pending device
 DELETE /api/v1/enrollment/reject/{serial}  # Reject pending device
 ```
 
+### Agent API (Device → Controller)
+
+```
+GET    /api/v1/agent/poll/{serial}     # Poll for pending commands (returns plain text)
+POST   /api/v1/agent/heartbeat/{serial}    # Submit rich heartbeat data
+POST   /api/v1/agent/response/{serial}     # Submit command response (alternative to MQTT)
+```
+
 ### Settings
 
 ```
@@ -165,7 +175,7 @@ WS     /api/v1/devices/{id}/terminal   # SSH proxy WebSocket (direct mode)
 
 ## MQTT Topics
 
-Agent mode devices communicate via MQTT:
+Agent mode devices communicate via MQTT for heartbeats and responses:
 
 ### Registration (Device → Controller)
 
@@ -193,19 +203,61 @@ Payload:
 rosctl/{org_id}/devices/{serial}/status
 ```
 
-Payload: `online:{serial}` (simple format for RouterOS compatibility)
-
-### Commands (Controller → Device) - Future
-
+Payload (rich telemetry):
+```json
+{
+  "type": "heartbeat",
+  "system": {
+    "serial": "HGJ09SE8NZF",
+    "identity": "router-name",
+    "board": "CCR2004-1G-12S+2XS",
+    "version": "7.14.2",
+    "architecture": "arm64",
+    "uptime": "5d12h30m",
+    "cpu_load": 15,
+    "memory_free": 536870912,
+    "memory_total": 1073741824,
+    "interfaces": [
+      {"name": "ether1", "type": "ether", "running": true},
+      {"name": "sfp1", "type": "ether", "running": false}
+    ],
+    "ip_addresses": [
+      {"address": "192.168.1.1/24", "interface": "ether1"}
+    ],
+    "route_count": 15,
+    "firewall_filter_count": 25,
+    "firewall_nat_count": 5,
+    "dhcp_lease_count": 10
+  }
+}
 ```
-rosctl/{org_id}/devices/{serial}/commands
-```
 
-### Responses (Device → Controller) - Future
+### Commands (Controller → Device)
+
+Commands are delivered via HTTP polling (`GET /api/v1/agent/poll/{serial}`).
+
+Response format (plain text): `{command_id}|{type}|{command}`
+
+Command types:
+- `exec` - Execute CLI command, return text output
+- `fetch` - Fetch structured data, return JSON array
+
+### Responses (Device → Controller)
 
 ```
 rosctl/{org_id}/devices/{serial}/responses
 ```
+
+Payload:
+```json
+{
+  "id": "cmd-abc123",
+  "success": true,
+  "output": [{"name": "ether1", "type": "ether", "running": true}]
+}
+```
+
+For `fetch` commands, `output` contains a JSON array. For `exec` commands, `output` is a string.
 
 ## WebSocket Protocol
 
@@ -324,6 +376,25 @@ CREATE TABLE pending_devices (
 );
 ```
 
+### Device Command (Agent Mode Command Queue)
+
+```sql
+CREATE TABLE device_commands (
+    id              SERIAL PRIMARY KEY,
+    command_id      UUID UNIQUE NOT NULL,     -- Unique ID for tracking
+    serial          VARCHAR(100) NOT NULL,    -- Target device serial
+    command_type    VARCHAR(20) NOT NULL,     -- 'exec' or 'fetch'
+    command         TEXT NOT NULL,            -- Command or resource path
+    status          VARCHAR(20) DEFAULT 'pending',  -- pending/delivered/completed/failed/timeout
+    output          TEXT,                     -- Command output (JSON for fetch)
+    error           TEXT,                     -- Error message if failed
+    timeout         INT DEFAULT 30,           -- Timeout in seconds
+    created_at      TIMESTAMP DEFAULT NOW(),
+    delivered_at    TIMESTAMP,                -- When polled by agent
+    completed_at    TIMESTAMP                 -- When response received
+);
+```
+
 ### System Settings
 
 ```sql
@@ -369,15 +440,33 @@ When a user adds a device via MQTT:
 1. User creates an enrollment key in the UI
 2. User copies generated RouterOS script from "Add Device" → "via MQTT"
 3. Script is pasted into RouterOS terminal
-4. Script:
-   - Configures MQTT broker connection (using `iot` package)
-   - Creates heartbeat script and scheduler (every 30s)
-   - Sends registration message with enrollment key and system info
-5. Backend receives registration via MQTT subscription
-6. Device appears in "Pending Devices" on Enrollment page
-7. Admin clicks "Adopt" to add device to fleet
-8. Device record created with `connection_mode = 'agent'`
-9. Heartbeats update device status to "online"
+4. Script sets up:
+   - Global variables (serial, org ID, API URL, enrollment key)
+   - MQTT broker connection (using `iot` package)
+   - `rosctlFetchData` function for structured data retrieval
+   - Heartbeat script with rich telemetry (every 10s)
+   - Poll script for command execution (every 3s via HTTP)
+   - MQTT subscription for adoption confirmation
+5. Script sends registration message with enrollment key and system info
+6. Backend receives registration via MQTT subscription
+7. Device appears in "Pending Devices" on Enrollment page
+8. Admin clicks "Adopt" to add device to fleet
+9. Backend publishes adoption confirmation to MQTT
+10. Agent receives confirmation, sets `rosctlAdopted = true`
+11. Heartbeats and polling begin, device shows as "online"
+
+### Command Execution Flow (Agent Mode)
+
+1. UI requests data (e.g., user views Interfaces page)
+2. Backend creates `DeviceCommand` record with `status = 'pending'`
+3. Agent polls `GET /api/v1/agent/poll/{serial}`, receives command
+4. Backend marks command as `delivered`
+5. Agent executes command:
+   - For `fetch`: Calls `rosctlFetchData` function, returns JSON
+   - For `exec`: Runs CLI command, returns output
+6. Agent publishes response to MQTT topic
+7. Backend receives response, updates command record
+8. Frontend receives data via polling or WebSocket
 
 ## SSH Session Management
 
@@ -483,6 +572,7 @@ rosctl/
 │   │   │   ├── auth.py          # Login/register
 │   │   │   ├── devices.py       # Device CRUD + commands
 │   │   │   ├── enrollment.py    # Agent enrollment
+│   │   │   ├── agent.py         # Agent polling/response endpoints
 │   │   │   ├── settings.py      # System settings
 │   │   │   ├── terminal.py      # WebSocket SSH proxy
 │   │   │   ├── users.py         # User management
@@ -556,7 +646,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 
 ## Future Considerations
 
-1. **Command execution via MQTT** - Send commands to agent mode devices
+1. ~~**Command execution via MQTT** - Send commands to agent mode devices~~ ✅ Implemented
 2. **Background poller** - Periodic health checks, metric collection
 3. **Config backup** - Store and diff router configurations
 4. **Bulk operations** - Run commands across multiple devices
