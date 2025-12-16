@@ -15,8 +15,8 @@ interface InterfaceData {
   mtu?: string
   actual_mtu?: string
   mac_address?: string
-  running?: string
-  disabled?: string
+  running?: string | boolean
+  disabled?: string | boolean
   comment?: string
   last_link_up_time?: string
   last_link_down_time?: string
@@ -66,8 +66,8 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
     return <Network className="h-4 w-4 text-muted-foreground" />
   }
 
-  const isRunning = (iface: InterfaceData) => iface.running === "true"
-  const isDisabled = (iface: InterfaceData) => iface.disabled === "true"
+  const isRunning = (iface: InterfaceData) => iface.running === "true" || iface.running === true
+  const isDisabled = (iface: InterfaceData) => iface.disabled === "true" || iface.disabled === true
 
   const toggleTrafficChart = (interfaceName: string) => {
     setExpandedInterfaces(prev => {

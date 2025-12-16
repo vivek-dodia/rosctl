@@ -8,7 +8,9 @@
       "Bash(curl:*)",
       "Bash(docker exec:*)",
       "WebFetch(domain:www.shadcn.io)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "WebFetch(domain:ui.shadcn.com)",
+      "Bash(brew install:*)"
     ],
     "deny": [],
     "ask": []

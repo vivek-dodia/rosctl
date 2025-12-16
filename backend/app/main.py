@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent
 from app.database import async_session_maker, engine, Base
 from app.models import User, UserRole
 from app.core.security import get_password_hash
@@ -87,6 +87,7 @@ app.include_router(devices.router, prefix="/api/v1/devices", tags=["devices"])
 app.include_router(terminal.router, prefix="/api/v1", tags=["terminal"])
 app.include_router(enrollment.router, prefix="/api/v1/enrollment", tags=["enrollment"])
 app.include_router(settings_router.router, prefix="/api/v1/settings", tags=["settings"])
+app.include_router(agent.router, prefix="/api/v1/agent", tags=["agent"])
 
 
 @app.get("/")

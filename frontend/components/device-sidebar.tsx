@@ -17,6 +17,7 @@ import {
   MapPin,
   Users,
   Activity,
+  Radio,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -74,9 +75,10 @@ interface DeviceSidebarProps {
   onSectionChange: (section: string) => void
   terminalEnabled?: boolean
   canManageDevices?: boolean
+  isAgentMode?: boolean
 }
 
-export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false }: DeviceSidebarProps) {
+export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false, isAgentMode = false }: DeviceSidebarProps) {
   const [expandedItems, setExpandedItems] = useState<string[]>(["ip", "system"])
 
   const toggleExpand = (id: string) => {
@@ -85,6 +87,97 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     } else {
       setExpandedItems([...expandedItems, id])
     }
+  }
+
+  // Sections that work with agent mode fetch
+  const agentEnabledSections = ["interfaces", "ip-addresses", "ip-routes", "ip-arp", "ip-firewall", "ip-dhcp-server", "neighbors", "firewall"]
+
+  // For agent mode, show nav with supported sections enabled
+  if (isAgentMode) {
+    return (
+      <aside className="sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden w-44">
+        <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
+          {/* Agent Mode Badge */}
+          <div className="flex items-center gap-2 px-3 py-2 text-purple-400 text-sm mb-2">
+            <Radio className="h-4 w-4" />
+            <span>Agent Mode</span>
+          </div>
+
+          {/* Show all nav items, enable those that work with agent fetch */}
+          {navItems.map((item) => {
+            const hasChildren = item.children && item.children.length > 0
+            const isTerminal = item.id === "terminal"
+            const isEnabled = agentEnabledSections.includes(item.id) || isTerminal
+            const isExpanded = expandedItems.includes(item.id)
+            const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`)
+
+            // Filter children to only enabled ones
+            const enabledChildren = item.children?.filter(child =>
+              agentEnabledSections.includes(child.id)
+            )
+            const hasEnabledChildren = enabledChildren && enabledChildren.length > 0
+
+            // Skip items with no enabled children and not enabled themselves
+            if (hasChildren && !hasEnabledChildren && !isEnabled) {
+              return null
+            }
+
+            return (
+              <div key={item.id}>
+                <button
+                  onClick={() => {
+                    if (hasChildren && hasEnabledChildren) {
+                      toggleExpand(item.id)
+                    } else if (isEnabled || (isTerminal && terminalEnabled)) {
+                      onSectionChange(item.id)
+                    }
+                  }}
+                  disabled={!isEnabled && !hasEnabledChildren && !(isTerminal && terminalEnabled)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors duration-150 text-left w-full ${
+                    isActive
+                      ? "bg-foreground/[0.03] text-foreground"
+                      : !isEnabled && !hasEnabledChildren
+                      ? "text-muted-foreground/40 cursor-default"
+                      : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
+                  }`}
+                >
+                  <item.icon className="h-5 w-5 flex-shrink-0" />
+                  <span className="text-sm flex-1 whitespace-nowrap">{item.label}</span>
+                  {isTerminal && !terminalEnabled && (
+                    <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
+                  )}
+                  {hasEnabledChildren && (
+                    <ChevronDown className={`h-3 w-3 transition-transform duration-200 ease-out ${isExpanded ? "rotate-0" : "-rotate-90"}`} />
+                  )}
+                </button>
+
+                {hasEnabledChildren && (
+                  <div
+                    className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
+                      isExpanded ? "max-h-96 opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
+                    }`}
+                  >
+                    {enabledChildren?.map((child) => (
+                      <button
+                        key={child.id}
+                        onClick={() => onSectionChange(child.id)}
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-md transition-colors duration-150 text-left ${
+                          activeSection === child.id
+                            ? "bg-foreground/[0.03] text-foreground"
+                            : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
+                        }`}
+                      >
+                        <span className="text-sm whitespace-nowrap">{child.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </nav>
+      </aside>
+    )
   }
 
   return (
