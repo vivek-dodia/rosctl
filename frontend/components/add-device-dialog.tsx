@@ -29,7 +29,7 @@ interface AddDeviceDialogProps {
   onDeviceAdded?: () => void
 }
 
-type TabType = "direct" | "mqtt"
+type TabType = "direct" | "mqtt" | "container"
 
 export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDeviceDialogProps) {
   const [activeTab, setActiveTab] = useState<TabType>("direct")
@@ -58,9 +58,9 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [copied, setCopied] = useState(false)
   const [mqttDataLoaded, setMqttDataLoaded] = useState(false)
 
-  // Load MQTT settings when switching to MQTT tab
+  // Load settings when switching to MQTT or Container tab
   useEffect(() => {
-    if (open && activeTab === "mqtt" && !mqttDataLoaded) {
+    if (open && (activeTab === "mqtt" || activeTab === "container") && !mqttDataLoaded) {
       Promise.all([
         api.getPublicSettings(),
         api.getEnrollmentKeys(),
@@ -479,8 +479,115 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 `
   }
 
+  const generateContainerScript = () => {
+    if (!selectedKey || !brokerHost) return ""
+
+    // WebSocket URL for container agent
+    const wsUrl = `ws://${brokerHost}:8000/api/v1/agent/ws`
+
+    return `# rosctl Container Agent Setup Script
+# Requires: RouterOS 7.4+ with container package
+# Supported: ARM64 (CCR2xxx, RB5009, etc.) or x86_64 (CHR, x86 routers)
+
+# === CONFIGURATION ===
+:local rosctlUrl "${wsUrl}"
+:local enrollmentKey "${selectedKey.key}"
+:local containerName "rosctl-agent"
+:local vethName "veth-rosctl"
+:local containerImage "ghcr.io/vivek-dodia/rosctl-agent:latest"
+:local apiUser "rosctl-agent"
+:local apiPass ([/certificate scep-server otp generate minutes-valid=0 as-value]->"password")
+
+# === DETECT STORAGE ===
+:local storagePath ""
+:do {
+  :foreach disk in=[/disk find] do={
+    :local diskType [/disk get \$disk type]
+    :if (\$diskType = "hardware" || \$diskType = "partition") do={
+      :set storagePath [/disk get \$disk name]
+    }
+  }
+} on-error={}
+:if ([:len \$storagePath] = 0) do={
+  :put "ERROR: No suitable storage found. Container package requires disk/USB storage."
+  :error "No storage"
+}
+:put ("Using storage: " . \$storagePath)
+
+# === CLEANUP OLD INSTALLATION ===
+:put "Cleaning up old installation..."
+:do { /container stop [find name=\$containerName] } on-error={}
+:delay 2s
+:do { /container remove [find name=\$containerName] } on-error={}
+:do { /interface veth remove [find name=\$vethName] } on-error={}
+:do { /ip firewall nat remove [find comment="rosctl-agent NAT"] } on-error={}
+:do { /user remove [find name=\$apiUser] } on-error={}
+
+# === CREATE VETH INTERFACE ===
+:put "Creating veth interface..."
+/interface veth add name=\$vethName address=172.17.0.2/24 gateway=172.17.0.1
+
+# === ADD NAT FOR CONTAINER ===
+:put "Adding NAT rule..."
+/ip firewall nat add chain=srcnat src-address=172.17.0.0/24 action=masquerade comment="rosctl-agent NAT"
+
+# === CREATE API USER ===
+:put "Creating API user..."
+/user add name=\$apiUser password=\$apiPass group=full
+
+# === GET DEVICE INFO ===
+:local serial ""
+:do { :set serial [/system routerboard get serial-number] } on-error={ :set serial [/system identity get name] }
+:if ([:len \$serial] = 0) do={ :set serial [/system identity get name] }
+:put ("Device serial: " . \$serial)
+
+# === CREATE CONTAINER ENVS ===
+:put "Setting up container environment..."
+/container envs remove [find name="rosctl-envs"]
+/container envs add name="rosctl-envs" key="ROSCTL_URL" value=\$rosctlUrl
+/container envs add name="rosctl-envs" key="ENROLLMENT_KEY" value=\$enrollmentKey
+/container envs add name="rosctl-envs" key="ROUTEROS_HOST" value="172.17.0.1"
+/container envs add name="rosctl-envs" key="ROUTEROS_PORT" value="8728"
+/container envs add name="rosctl-envs" key="ROUTEROS_USER" value=\$apiUser
+/container envs add name="rosctl-envs" key="ROUTEROS_PASS" value=\$apiPass
+
+# === CREATE CONTAINER ===
+:put "Creating container..."
+/container add remote-image=\$containerImage interface=\$vethName root-dir=(\$storagePath . "/rosctl-agent") envlist="rosctl-envs" start-on-boot=yes logging=yes
+
+:put "Waiting for container image to download..."
+:local timeout 120
+:local elapsed 0
+:while (\$elapsed < \$timeout) do={
+  :local status ""
+  :do { :set status [/container get [find name~"rosctl"] status] } on-error={}
+  :if (\$status = "stopped" || \$status = "running") do={
+    :set elapsed \$timeout
+  } else={
+    :delay 5s
+    :set elapsed (\$elapsed + 5)
+    :put ("  Downloading... " . \$elapsed . "s")
+  }
+}
+
+# === START CONTAINER ===
+:put "Starting container..."
+/container start [find name~"rosctl"]
+
+:put ""
+:put "=== rosctl Container Agent Installed ==="
+:put ("Serial: " . \$serial)
+:put ("WebSocket URL: " . \$rosctlUrl)
+:put ("API User: " . \$apiUser)
+:put ("Container: " . \$containerName)
+:put ""
+:put "The agent will connect via WebSocket and appear on the Enrollment page."
+:put "Adopt the device from there to complete setup."
+`
+  }
+
   const handleCopy = async () => {
-    const script = generateScript()
+    const script = activeTab === "container" ? generateContainerScript() : generateScript()
     if (script) {
       await navigator.clipboard.writeText(script)
       setCopied(true)
@@ -489,13 +596,14 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   }
 
   const handleDownload = () => {
-    const script = generateScript()
+    const script = activeTab === "container" ? generateContainerScript() : generateScript()
+    const filename = activeTab === "container" ? "rosctl-container-agent.rsc" : "rosctl-agent-setup.rsc"
     if (script) {
       const blob = new Blob([script], { type: "text/plain" })
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = "rosctl-agent-setup.rsc"
+      a.download = filename
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -518,7 +626,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
           <button
             type="button"
             onClick={() => setActiveTab("direct")}
-            className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-md transition-all ${
+            className={`flex-1 px-3 py-2.5 text-sm font-medium rounded-md transition-all ${
               activeTab === "direct"
                 ? "bg-foreground text-background shadow-sm"
                 : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
@@ -529,13 +637,24 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
           <button
             type="button"
             onClick={() => setActiveTab("mqtt")}
-            className={`flex-1 px-4 py-2.5 text-sm font-medium rounded-md transition-all ${
+            className={`flex-1 px-3 py-2.5 text-sm font-medium rounded-md transition-all ${
               activeTab === "mqtt"
                 ? "bg-foreground text-background shadow-sm"
                 : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
             }`}
           >
             via MQTT
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("container")}
+            className={`flex-1 px-3 py-2.5 text-sm font-medium rounded-md transition-all ${
+              activeTab === "container"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
+            }`}
+          >
+            Container
           </button>
         </div>
 
@@ -799,7 +918,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
               </Button>
             </DialogFooter>
           </form>
-        ) : (
+        ) : activeTab === "mqtt" ? (
           /* MQTT Tab */
           <div>
             <div className="grid gap-4 py-4">
@@ -871,6 +990,137 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                     <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal list-inside">
                       <li>Ensure <code className="text-primary bg-primary/10 px-1 py-0.5 rounded">iot</code> package is installed (RouterOS 7.x)</li>
                       <li>Run the script below in RouterOS terminal</li>
+                      <li>Adopt the device from the <Link href="/enrollment" className="text-primary hover:underline">Enrollment</Link> page</li>
+                    </ol>
+                  </div>
+
+                  {/* Script Actions */}
+                  <div className="grid gap-2">
+                    <Label>RouterOS Script</Label>
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCopy}
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-secondary/50 border border-border text-foreground rounded-lg transition-colors"
+                      >
+                        {copied ? (
+                          <>
+                            <Check className="h-4 w-4 text-green-500" />
+                            Copied to Clipboard
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-4 w-4" />
+                            Copy Script
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownload}
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-secondary/50 border border-border text-foreground rounded-lg transition-colors"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download .rsc
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleClose}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          /* Container Agent Tab */
+          <div>
+            <div className="grid gap-4 py-4">
+              {!mqttDataLoaded ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 className="h-6 w-6 animate-spin text-foreground" />
+                </div>
+              ) : !brokerHost ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <p className="text-foreground font-medium mb-2">Server Address Not Configured</p>
+                  <p className="text-muted-foreground text-sm mb-4">
+                    Configure the public server address in Settings first.
+                  </p>
+                  <Link
+                    href="/settings"
+                    onClick={handleClose}
+                    className="inline-flex items-center gap-2 text-primary hover:underline text-sm"
+                  >
+                    Go to Settings
+                    <ExternalLink className="h-4 w-4" />
+                  </Link>
+                </div>
+              ) : enrollmentKeys.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <p className="text-foreground font-medium mb-2">No Enrollment Keys</p>
+                  <p className="text-muted-foreground text-sm mb-4">
+                    Create an enrollment key to register devices.
+                  </p>
+                  <Link
+                    href="/enrollment"
+                    onClick={handleClose}
+                    className="inline-flex items-center gap-2 text-primary hover:underline text-sm"
+                  >
+                    Go to Enrollment
+                    <ExternalLink className="h-4 w-4" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid gap-4">
+                  {/* Enrollment Key Selection */}
+                  <div className="grid gap-2">
+                    <Label>Enrollment Key</Label>
+                    <Select
+                      value={selectedKeyId?.toString() || ""}
+                      onValueChange={(value) => setSelectedKeyId(parseInt(value))}
+                    >
+                      <SelectTrigger className="w-full bg-background border-border focus:ring-ring focus:ring-offset-0">
+                        <SelectValue placeholder="Select an enrollment key" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-popover border-border">
+                        {enrollmentKeys.map((key) => (
+                          <SelectItem
+                            key={key.id}
+                            value={key.id.toString()}
+                            className="focus:bg-accent focus:text-accent-foreground"
+                          >
+                            {key.description || key.key.substring(0, 20) + "..."}
+                            {key.max_uses ? ` (${key.uses}/${key.max_uses} uses)` : ` (${key.uses} uses)`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Requirements */}
+                  <div className="bg-secondary/30 rounded-lg border border-border p-3">
+                    <p className="text-xs text-muted-foreground font-medium mb-2">Requirements:</p>
+                    <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+                      <li>RouterOS 7.4+ with <code className="text-primary bg-primary/10 px-1 py-0.5 rounded">container</code> package</li>
+                      <li>ARM64 or x86_64 device (CCR2xxx, RB5009, CHR)</li>
+                      <li>USB storage or disk for container rootfs</li>
+                    </ul>
+                  </div>
+
+                  {/* Instructions */}
+                  <div className="bg-secondary/30 rounded-lg border border-border p-3">
+                    <ol className="text-xs text-muted-foreground space-y-1.5 list-decimal list-inside">
+                      <li>Run the script below in RouterOS terminal</li>
+                      <li>Wait for the container image to download</li>
                       <li>Adopt the device from the <Link href="/enrollment" className="text-primary hover:underline">Enrollment</Link> page</li>
                     </ol>
                   </div>

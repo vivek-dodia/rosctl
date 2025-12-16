@@ -1,0 +1,208 @@
+"""
+Agent Manager - tracks connected WebSocket agents and routes messages.
+"""
+import asyncio
+import json
+import logging
+import secrets
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Dict, Optional, Callable, Any
+from fastapi import WebSocket
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class AgentConnection:
+    """Represents a connected agent."""
+    websocket: WebSocket
+    serial: str
+    device_id: Optional[int] = None
+    device_token: Optional[str] = None
+    enrollment_key: Optional[str] = None
+    identity: Optional[str] = None
+    connected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    last_heartbeat: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    adopted: bool = False
+
+    # System info from registration
+    board: Optional[str] = None
+    version: Optional[str] = None
+    architecture: Optional[str] = None
+    agent_version: Optional[str] = None
+
+    # Pending command responses
+    pending_commands: Dict[str, asyncio.Future] = field(default_factory=dict)
+
+
+class AgentManager:
+    """Manages WebSocket connections from container agents."""
+
+    def __init__(self):
+        # Map serial -> AgentConnection
+        self._agents: Dict[str, AgentConnection] = {}
+        # Map device_token -> serial (for quick lookup)
+        self._token_to_serial: Dict[str, str] = {}
+        # Lock for thread safety
+        self._lock = asyncio.Lock()
+
+    async def register_agent(
+        self,
+        websocket: WebSocket,
+        serial: str,
+        enrollment_key: Optional[str] = None,
+        device_token: Optional[str] = None,
+        **kwargs
+    ) -> AgentConnection:
+        """Register a new agent connection."""
+        async with self._lock:
+            # Close existing connection if any
+            if serial in self._agents:
+                old_agent = self._agents[serial]
+                try:
+                    await old_agent.websocket.close(code=1000, reason="Replaced by new connection")
+                except Exception:
+                    pass
+                logger.info(f"Replaced existing connection for {serial}")
+
+            agent = AgentConnection(
+                websocket=websocket,
+                serial=serial,
+                enrollment_key=enrollment_key,
+                device_token=device_token,
+                identity=kwargs.get("identity"),
+                board=kwargs.get("board"),
+                version=kwargs.get("version"),
+                architecture=kwargs.get("architecture"),
+                agent_version=kwargs.get("agent_version"),
+            )
+
+            self._agents[serial] = agent
+            if device_token:
+                self._token_to_serial[device_token] = serial
+                agent.adopted = True
+
+            logger.info(f"Agent registered: {serial} (adopted={agent.adopted})")
+            return agent
+
+    async def unregister_agent(self, serial: str):
+        """Remove an agent connection."""
+        async with self._lock:
+            if serial in self._agents:
+                agent = self._agents.pop(serial)
+                if agent.device_token and agent.device_token in self._token_to_serial:
+                    del self._token_to_serial[agent.device_token]
+                logger.info(f"Agent unregistered: {serial}")
+
+    async def get_agent(self, serial: str) -> Optional[AgentConnection]:
+        """Get agent by serial."""
+        return self._agents.get(serial)
+
+    async def get_agent_by_token(self, token: str) -> Optional[AgentConnection]:
+        """Get agent by device token."""
+        serial = self._token_to_serial.get(token)
+        if serial:
+            return self._agents.get(serial)
+        return None
+
+    async def update_heartbeat(self, serial: str, metrics: dict):
+        """Update agent's last heartbeat time and metrics."""
+        agent = self._agents.get(serial)
+        if agent:
+            agent.last_heartbeat = datetime.now(timezone.utc)
+
+    async def mark_adopted(self, serial: str, device_id: int, device_token: str):
+        """Mark an agent as adopted and send adoption message."""
+        agent = self._agents.get(serial)
+        if agent:
+            agent.adopted = True
+            agent.device_id = device_id
+            agent.device_token = device_token
+            self._token_to_serial[device_token] = serial
+
+            # Send adoption message to agent
+            await self.send_to_agent(serial, {
+                "type": "adopted",
+                "payload": {
+                    "device_id": device_id,
+                    "device_token": device_token,
+                }
+            })
+            logger.info(f"Agent {serial} marked as adopted")
+
+    async def send_to_agent(self, serial: str, message: dict) -> bool:
+        """Send a message to a specific agent."""
+        agent = self._agents.get(serial)
+        if not agent:
+            logger.warning(f"Agent not found: {serial}")
+            return False
+
+        try:
+            await agent.websocket.send_json(message)
+            return True
+        except Exception as e:
+            logger.error(f"Failed to send to agent {serial}: {e}")
+            return False
+
+    async def send_command(
+        self,
+        serial: str,
+        command_id: str,
+        command_type: str,
+        command: str,
+        timeout: int = 30
+    ) -> Optional[dict]:
+        """Send a command to an agent and wait for response."""
+        agent = self._agents.get(serial)
+        if not agent:
+            return None
+
+        # Create future for response
+        future = asyncio.get_event_loop().create_future()
+        agent.pending_commands[command_id] = future
+
+        # Send command
+        await self.send_to_agent(serial, {
+            "type": "command" if command_type == "exec" else "fetch",
+            "payload": {
+                "id": command_id,
+                "command": command,
+                "resource": command,  # For fetch type
+                "timeout": timeout,
+            }
+        })
+
+        try:
+            # Wait for response with timeout
+            result = await asyncio.wait_for(future, timeout=timeout)
+            return result
+        except asyncio.TimeoutError:
+            logger.warning(f"Command {command_id} timed out")
+            return {"success": False, "error": "Command timed out"}
+        finally:
+            agent.pending_commands.pop(command_id, None)
+
+    async def handle_response(self, serial: str, command_id: str, response: dict):
+        """Handle a command response from an agent."""
+        agent = self._agents.get(serial)
+        if agent and command_id in agent.pending_commands:
+            future = agent.pending_commands[command_id]
+            if not future.done():
+                future.set_result(response)
+
+    def is_connected(self, serial: str) -> bool:
+        """Check if an agent is connected."""
+        return serial in self._agents
+
+    def get_connected_serials(self) -> list[str]:
+        """Get list of connected agent serials."""
+        return list(self._agents.keys())
+
+    def get_connection_count(self) -> int:
+        """Get number of connected agents."""
+        return len(self._agents)
+
+
+# Global instance
+agent_manager = AgentManager()
