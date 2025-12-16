@@ -24,8 +24,8 @@ rosctl supports two connection modes:
 ### Direct Mode
 The controller connects TO your routers via SSH/API. Works with any RouterOS device with SSH enabled - no agent software required. Best for routers on the same network or with public IPs.
 
-### Agent Mode (MQTT)
-Routers connect TO the controller via MQTT. Works with devices behind NAT/CGNAT where inbound connections aren't possible. Requires the RouterOS `iot` package.
+### Agent Mode (MQTT + HTTP)
+Routers connect TO the controller via MQTT for heartbeats and HTTP for command polling. Works with devices behind NAT/CGNAT where inbound connections aren't possible. Requires the RouterOS `iot` package. Supports on-demand data fetching with the same UI experience as direct mode.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -228,6 +228,8 @@ Once the backend is running:
 | POST | `/api/v1/enrollment/keys` | Create enrollment key |
 | GET | `/api/v1/enrollment/pending` | List pending devices |
 | POST | `/api/v1/enrollment/adopt/{serial}` | Adopt pending device |
+| GET | `/api/v1/agent/poll/{serial}` | Agent polls for commands |
+| POST | `/api/v1/agent/heartbeat/{serial}` | Agent submits heartbeat |
 | GET | `/api/v1/settings` | Get system settings |
 | PUT | `/api/v1/settings` | Update settings (admin+) |
 | GET | `/api/v1/users` | List users (superuser only) |

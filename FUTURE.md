@@ -20,10 +20,11 @@ This document outlines the planned architecture for rosctl's agent-based device 
 - Works when router is reachable (same network, VPN, ZeroTier)
 
 ### Agent Mode Capabilities (Current)
-- MQTT-based heartbeat (online/offline status)
-- Basic device info from registration (serial, board, version)
-- Device enrollment flow
-- **Limitations**: No command execution, no live metrics, no terminal
+- MQTT-based heartbeat with rich telemetry (every 10s)
+- HTTP polling for command execution (every 3s)
+- On-demand data fetching for: interfaces, IP addresses, routes, ARP, firewall, NAT, DHCP leases, neighbors
+- Device enrollment flow with adoption confirmation
+- Same UI experience as direct mode devices
 
 ---
 
@@ -68,10 +69,11 @@ Features    Features     Features      Features
 |---------|-------------|-------------------|---------------------|
 | Online/Offline Status | ✅ | ✅ | ✅ |
 | Device Info | ✅ | ✅ | ✅ |
-| Live System Resources | ✅ | ✅ (periodic) | ✅ (real-time) |
-| Interface List | ✅ | ✅ (periodic) | ✅ (real-time) |
+| Live System Resources | ✅ | ✅ (on-demand) | ✅ (real-time) |
+| Interface List | ✅ | ✅ (on-demand) | ✅ (real-time) |
+| IP/Routes/ARP/Firewall | ✅ | ✅ (on-demand) | ✅ (real-time) |
 | Traffic Metrics | ✅ | ❌ | ✅ |
-| Command Execution | ✅ | ✅ (basic) | ✅ (full) |
+| Command Execution | ✅ | ✅ (fetch/exec) | ✅ (full) |
 | Terminal Access | ✅ | ❌ | ✅ (proxied) |
 | Config Backup | ✅ | ❌ | ✅ |
 | Firmware Info | ✅ | ✅ | ✅ |
@@ -318,20 +320,21 @@ Each agent gets a unique token for authentication:
 
 ## Implementation Phases
 
-### Phase 1: Enhanced MQTT Agent (Basic Tier)
+### Phase 1: Enhanced MQTT Agent (Basic Tier) ✅ COMPLETED
 **Goal:** Improve current MQTT implementation for basic functionality
 
-- [ ] Rich heartbeat with system resources
-- [ ] Interface list in heartbeat
-- [ ] MQTT command subscription
-- [ ] Command polling scheduler
-- [ ] Basic command execution (CLI)
-- [ ] Response publishing
-- [ ] UI updates for agent device detail page
-- [ ] Show cached data for agent devices
-- [ ] Basic command execution UI
+- [x] Rich heartbeat with system resources
+- [x] Interface list in heartbeat
+- [x] HTTP command polling (alternative to MQTT subscription)
+- [x] Command polling scheduler (3s interval)
+- [x] Basic command execution (CLI via exec)
+- [x] Structured data fetch (via fetch command type)
+- [x] Response publishing via MQTT
+- [x] UI updates for agent device detail page
+- [x] On-demand data fetching for agent devices
+- [x] Unified UI between direct and agent modes
 
-**Estimated Effort:** 1-2 weeks
+**Completed:** December 2024
 
 ### Phase 2: Go Agent Foundation (Advanced Tier)
 **Goal:** Build core Go agent with WebSocket connectivity
