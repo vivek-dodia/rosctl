@@ -496,32 +496,34 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 :local vethName "veth-rosctl"
 :local containerImage "ghcr.io/vivek-dodia/rosctl-agent:latest"
 :local apiUser "rosctl-agent"
-:local apiPass ([/certificate scep-server otp generate minutes-valid=0 as-value]->"password")
+:local apiPass ([:pick ([/certificate scep-server otp generate minutes-valid=0 as-value]->"password") 0 16])
 
 # === DETECT STORAGE ===
+# Try to find USB/disk storage first, fall back to internal flash
 :local storagePath ""
 :do {
   :foreach disk in=[/disk find] do={
-    :local diskType [/disk get \$disk type]
-    :if (\$diskType = "hardware" || \$diskType = "partition") do={
-      :set storagePath [/disk get \$disk name]
+    :local diskName [/disk get \$disk name]
+    :if ([:len \$diskName] > 0) do={
+      :set storagePath (\$diskName . "/")
     }
   }
 } on-error={}
-:if ([:len \$storagePath] = 0) do={
-  :put "ERROR: No suitable storage found. Container package requires disk/USB storage."
-  :error "No storage"
+:if ([:len \$storagePath] > 0) do={
+  :put ("Using external storage: " . \$storagePath)
+} else={
+  :put "Using internal flash storage"
 }
-:put ("Using storage: " . \$storagePath)
 
 # === CLEANUP OLD INSTALLATION ===
 :put "Cleaning up old installation..."
-:do { /container stop [find name=\$containerName] } on-error={}
+:do { /container stop [find name~"rosctl"] } on-error={}
 :delay 2s
-:do { /container remove [find name=\$containerName] } on-error={}
+:do { /container remove [find name~"rosctl"] } on-error={}
 :do { /interface veth remove [find name=\$vethName] } on-error={}
 :do { /ip firewall nat remove [find comment="rosctl-agent NAT"] } on-error={}
 :do { /user remove [find name=\$apiUser] } on-error={}
+:do { /container envs remove [find name="rosctl-envs"] } on-error={}
 
 # === CREATE VETH INTERFACE ===
 :put "Creating veth interface..."
@@ -543,7 +545,6 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 
 # === CREATE CONTAINER ENVS ===
 :put "Setting up container environment..."
-/container envs remove [find name="rosctl-envs"]
 /container envs add name="rosctl-envs" key="ROSCTL_URL" value=\$rosctlUrl
 /container envs add name="rosctl-envs" key="ENROLLMENT_KEY" value=\$enrollmentKey
 /container envs add name="rosctl-envs" key="ROUTEROS_HOST" value="172.17.0.1"
@@ -553,10 +554,10 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 
 # === CREATE CONTAINER ===
 :put "Creating container..."
-/container add remote-image=\$containerImage interface=\$vethName root-dir=(\$storagePath . "/rosctl-agent") envlist="rosctl-envs" start-on-boot=yes logging=yes
+/container add remote-image=\$containerImage interface=\$vethName root-dir=(\$storagePath . "rosctl-agent") envlist="rosctl-envs" start-on-boot=yes logging=yes
 
 :put "Waiting for container image to download..."
-:local timeout 120
+:local timeout 180
 :local elapsed 0
 :while (\$elapsed < \$timeout) do={
   :local status ""

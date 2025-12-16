@@ -11,7 +11,8 @@ This document outlines the planned architecture for rosctl's agent-based device 
 | Mode | Description | Status |
 |------|-------------|--------|
 | **Direct** | Controller connects to router via API/SSH | ✅ Implemented |
-| **Agent (Basic)** | Router connects to controller via MQTT | ✅ Implemented (limited) |
+| **MQTT Agent** | Router connects to controller via MQTT | ✅ Implemented |
+| **Container Agent** | Go agent runs in RouterOS container via WebSocket | ✅ Implemented |
 
 ### Direct Mode Capabilities
 - Full RouterOS API access
@@ -19,12 +20,23 @@ This document outlines the planned architecture for rosctl's agent-based device 
 - Real-time metrics and command execution
 - Works when router is reachable (same network, VPN, ZeroTier)
 
-### Agent Mode Capabilities (Current)
+### MQTT Agent Mode Capabilities
 - MQTT-based heartbeat with rich telemetry (every 10s)
 - HTTP polling for command execution (every 3s)
 - On-demand data fetching for: interfaces, IP addresses, routes, ARP, firewall, NAT, DHCP leases, neighbors
 - Device enrollment flow with adoption confirmation
 - Same UI experience as direct mode devices
+- Requires `iot` package only
+
+### Container Agent Mode Capabilities
+- Persistent WebSocket connection to controller
+- Real-time bidirectional communication
+- Full RouterOS API access via local connection
+- Auto-reconnect with exponential backoff
+- Device token authentication after adoption
+- Multi-architecture support (ARM64, AMD64)
+- Docker image: `ghcr.io/vivek-dodia/rosctl-agent:latest`
+- Requires `container` package and device-mode enabled
 
 ---
 
@@ -65,21 +77,22 @@ Features    Features     Features      Features
 
 ### Tier Comparison
 
-| Feature | Direct Mode | Basic Agent (MQTT) | Advanced Agent (Go) |
-|---------|-------------|-------------------|---------------------|
+| Feature | Direct Mode | MQTT Agent | Container Agent |
+|---------|-------------|------------|-----------------|
 | Online/Offline Status | ✅ | ✅ | ✅ |
 | Device Info | ✅ | ✅ | ✅ |
 | Live System Resources | ✅ | ✅ (on-demand) | ✅ (real-time) |
 | Interface List | ✅ | ✅ (on-demand) | ✅ (real-time) |
 | IP/Routes/ARP/Firewall | ✅ | ✅ (on-demand) | ✅ (real-time) |
-| Traffic Metrics | ✅ | ❌ | ✅ |
+| Traffic Metrics | ✅ | ❌ | ✅ (planned) |
 | Command Execution | ✅ | ✅ (fetch/exec) | ✅ (full) |
-| Terminal Access | ✅ | ❌ | ✅ (proxied) |
-| Config Backup | ✅ | ❌ | ✅ |
+| Terminal Access | ✅ | ❌ | 🚧 (planned) |
+| Config Backup | ✅ | ❌ | 🚧 (planned) |
 | Firmware Info | ✅ | ✅ | ✅ |
 | Works Behind NAT | ❌ | ✅ | ✅ |
-| RouterOS Version | Any | 7.x + IoT pkg | 7.x + Container |
-| Hardware Support | Any | Any | x86/CHR only |
+| RouterOS Version | Any | 7.x + IoT pkg | 7.4+ + Container |
+| Hardware Support | Any | Any | ARM64/x86 only |
+| Status | ✅ Implemented | ✅ Implemented | ✅ Implemented |
 
 ---
 
@@ -336,19 +349,26 @@ Each agent gets a unique token for authentication:
 
 **Completed:** December 2024
 
-### Phase 2: Go Agent Foundation (Advanced Tier)
+### Phase 2: Go Agent Foundation (Advanced Tier) ✅ COMPLETED
 **Goal:** Build core Go agent with WebSocket connectivity
 
-- [ ] Go agent project structure
-- [ ] WebSocket client with auto-reconnect
-- [ ] RouterOS API client integration
-- [ ] Heartbeat with full metrics
-- [ ] Command execution
-- [ ] Agent token authentication
-- [ ] Backend WebSocket server for agents
-- [ ] Container image build pipeline
+- [x] Go agent project structure
+- [x] WebSocket client with auto-reconnect
+- [x] RouterOS API client integration
+- [x] Heartbeat with full metrics
+- [x] Command execution
+- [x] Agent token authentication
+- [x] Backend WebSocket server for agents
+- [x] Container image build pipeline
+- [x] Multi-arch Docker image (ARM64/AMD64)
+- [x] UI integration (Container Agent tab in Add Device dialog)
+- [x] Connection type badge display (Container vs MQTT vs API)
 
-**Estimated Effort:** 2-3 weeks
+**Completed:** December 2024
+
+**Docker Image:** `ghcr.io/vivek-dodia/rosctl-agent:latest`
+
+**Note:** Container deployment requires RouterOS 7.4+ with `container` package and device-mode enabled. Device-mode requires physical confirmation (power cycle or reset button press).
 
 ### Phase 3: Terminal Proxy
 **Goal:** Enable terminal access for agent devices
@@ -444,18 +464,20 @@ Each agent gets a unique token for authentication:
 
 ## Open Questions
 
-1. **ARM64 Container Support**: RouterOS container support for ARM64 is limited. Need to verify which ARM devices support containers.
+1. **ARM64 Container Support**: RouterOS container support for ARM64 is available on CCR2xxx and RB5009 series. Multi-arch Docker image built for both ARM64 and AMD64.
 
-2. **Agent Update Mechanism**: How to update Go agent on deployed devices? Options:
+2. **Device-Mode Requirement**: RouterOS 7.17+ requires physical confirmation (power cycle or reset button) to enable container mode. This is a security feature that cannot be bypassed via software. Users without physical access should use the MQTT agent instead.
+
+3. **Agent Update Mechanism**: How to update Go agent on deployed devices? Options:
    - Pull new image from registry
    - Self-update via signed binary
    - Manual update
 
-3. **Offline Handling**: How long to cache commands when device is offline? Immediate fail vs queue?
+4. **Offline Handling**: How long to cache commands when device is offline? Immediate fail vs queue?
 
-4. **Resource Limits**: What are safe polling intervals for basic agent to avoid impacting router performance?
+5. **Resource Limits**: What are safe polling intervals for basic agent to avoid impacting router performance? Current: heartbeat every 10s.
 
-5. **Terminal Security**: Should terminal access require additional authentication step?
+6. **Terminal Security**: Should terminal access require additional authentication step?
 
 ---
 
