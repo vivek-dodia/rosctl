@@ -485,105 +485,57 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     // WebSocket URL for container agent
     const wsUrl = `ws://${brokerHost}:8000/api/v1/agent/ws`
 
+    // Generate a random password for the API user
+    const randomPass = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10)
+
     return `# rosctl Container Agent Setup Script
-# Requires: RouterOS 7.4+ with container package
-# Supported: ARM64 (CCR2xxx, RB5009, etc.) or x86_64 (CHR, x86 routers)
+# Requires: RouterOS 7.4+ with container package enabled
+# Run each section separately if you encounter issues
 
-# === CONFIGURATION ===
-:local rosctlUrl "${wsUrl}"
-:local enrollmentKey "${selectedKey.key}"
-:local containerName "rosctl-agent"
-:local vethName "veth-rosctl"
-:local containerImage "ghcr.io/vivek-dodia/rosctl-agent:latest"
-:local apiUser "rosctl-agent"
-:local apiPass ([:pick ([/certificate scep-server otp generate minutes-valid=0 as-value]->"password") 0 16])
+# === STEP 1: CLEANUP OLD INSTALLATION ===
+/container/stop [find tag~"rosctl-agent"]
+/container/remove [find tag~"rosctl-agent"]
+/interface/veth/remove [find name="veth-rosctl"]
+/ip/firewall/nat/remove [find comment="rosctl-agent NAT"]
+/user/remove [find name="rosctl-agent"]
+/container/envs/remove [find name="rosctl-envs"]
 
-# === DETECT STORAGE ===
-# Try to find USB/disk storage first, fall back to internal flash
-:local storagePath ""
-:do {
-  :foreach disk in=[/disk find] do={
-    :local diskName [/disk get \$disk name]
-    :if ([:len \$diskName] > 0) do={
-      :set storagePath (\$diskName . "/")
-    }
-  }
-} on-error={}
-:if ([:len \$storagePath] > 0) do={
-  :put ("Using external storage: " . \$storagePath)
-} else={
-  :put "Using internal flash storage"
-}
+# === STEP 2: SET REGISTRY (required for ghcr.io) ===
+/container/config/set registry-url=https://ghcr.io tmpdir=disk1/tmp
 
-# === CLEANUP OLD INSTALLATION ===
-:put "Cleaning up old installation..."
-:do { /container stop [find name~"rosctl"] } on-error={}
-:delay 2s
-:do { /container remove [find name~"rosctl"] } on-error={}
-:do { /interface veth remove [find name=\$vethName] } on-error={}
-:do { /ip firewall nat remove [find comment="rosctl-agent NAT"] } on-error={}
-:do { /user remove [find name=\$apiUser] } on-error={}
-:do { /container envs remove [find name="rosctl-envs"] } on-error={}
+# === STEP 3: CREATE VETH INTERFACE ===
+/interface/veth/add name=veth-rosctl address=172.17.0.2/24 gateway=172.17.0.1
 
-# === CREATE VETH INTERFACE ===
-:put "Creating veth interface..."
-/interface veth add name=\$vethName address=172.17.0.2/24 gateway=172.17.0.1
+# === STEP 4: ADD NAT FOR CONTAINER ===
+/ip/firewall/nat/add chain=srcnat src-address=172.17.0.0/24 action=masquerade comment="rosctl-agent NAT"
 
-# === ADD NAT FOR CONTAINER ===
-:put "Adding NAT rule..."
-/ip firewall nat add chain=srcnat src-address=172.17.0.0/24 action=masquerade comment="rosctl-agent NAT"
+# === STEP 5: CREATE API USER ===
+/user/add name=rosctl-agent password=${randomPass} group=full
 
-# === CREATE API USER ===
-:put "Creating API user..."
-/user add name=\$apiUser password=\$apiPass group=full
+# === STEP 6: CREATE CONTAINER ENVIRONMENT ===
+/container/envs/add name=rosctl-envs key=ROSCTL_URL value="${wsUrl}"
+/container/envs/add name=rosctl-envs key=ENROLLMENT_KEY value="${selectedKey.key}"
+/container/envs/add name=rosctl-envs key=ROUTEROS_HOST value=172.17.0.1
+/container/envs/add name=rosctl-envs key=ROUTEROS_PORT value=8728
+/container/envs/add name=rosctl-envs key=ROUTEROS_USER value=rosctl-agent
+/container/envs/add name=rosctl-envs key=ROUTEROS_PASS value=${randomPass}
 
-# === GET DEVICE INFO ===
-:local serial ""
-:do { :set serial [/system routerboard get serial-number] } on-error={ :set serial [/system identity get name] }
-:if ([:len \$serial] = 0) do={ :set serial [/system identity get name] }
-:put ("Device serial: " . \$serial)
+# === STEP 7: CREATE CONTAINER ===
+# Wait for this command to finish downloading the image (may take 30-60 seconds)
+/container/add remote-image=ghcr.io/vivek-dodia/rosctl-agent:latest interface=veth-rosctl root-dir=rosctl-agent envlist=rosctl-envs logging=yes start-on-boot=yes
 
-# === CREATE CONTAINER ENVS ===
-:put "Setting up container environment..."
-/container envs add name="rosctl-envs" key="ROSCTL_URL" value=\$rosctlUrl
-/container envs add name="rosctl-envs" key="ENROLLMENT_KEY" value=\$enrollmentKey
-/container envs add name="rosctl-envs" key="ROUTEROS_HOST" value="172.17.0.1"
-/container envs add name="rosctl-envs" key="ROUTEROS_PORT" value="8728"
-/container envs add name="rosctl-envs" key="ROUTEROS_USER" value=\$apiUser
-/container envs add name="rosctl-envs" key="ROUTEROS_PASS" value=\$apiPass
+# === STEP 8: CHECK STATUS AND START ===
+# Wait for download to complete, then:
+/container/print
+# When status shows "stopped", start it:
+/container/start [find tag~"rosctl-agent"]
 
-# === CREATE CONTAINER ===
-:put "Creating container..."
-/container add remote-image=\$containerImage interface=\$vethName root-dir=(\$storagePath . "rosctl-agent") envlist="rosctl-envs" start-on-boot=yes logging=yes
+# === STEP 9: VERIFY ===
+# Check logs for connection status:
+/log/print where topics~"container"
 
-:put "Waiting for container image to download..."
-:local timeout 180
-:local elapsed 0
-:while (\$elapsed < \$timeout) do={
-  :local status ""
-  :do { :set status [/container get [find name~"rosctl"] status] } on-error={}
-  :if (\$status = "stopped" || \$status = "running") do={
-    :set elapsed \$timeout
-  } else={
-    :delay 5s
-    :set elapsed (\$elapsed + 5)
-    :put ("  Downloading... " . \$elapsed . "s")
-  }
-}
-
-# === START CONTAINER ===
-:put "Starting container..."
-/container start [find name~"rosctl"]
-
-:put ""
-:put "=== rosctl Container Agent Installed ==="
-:put ("Serial: " . \$serial)
-:put ("WebSocket URL: " . \$rosctlUrl)
-:put ("API User: " . \$apiUser)
-:put ("Container: " . \$containerName)
-:put ""
-:put "The agent will connect via WebSocket and appear on the Enrollment page."
-:put "Adopt the device from there to complete setup."
+# The agent will connect via WebSocket and appear on the Enrollment page.
+# Adopt the device from there to complete setup.
 `
   }
 
