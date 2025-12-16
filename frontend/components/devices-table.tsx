@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronsUpDown, ChevronRight, Wifi, Radio } from "lucide-react"
+import { ChevronsUpDown, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { Status } from "@/components/ui/status"
@@ -100,13 +100,17 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-foreground">{getDisplayName(device)}</span>
                       {device.connection_mode === "agent" ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded-full" title="Connected via MQTT Agent">
-                          <Radio className="h-2.5 w-2.5" />
-                          MQTT
-                        </span>
+                        device.agent_metrics?.connection_type === "websocket" ? (
+                          <span className="text-[10px] px-1.5 py-0.5 bg-cyan-500/20 text-cyan-400 rounded-full" title="Connected via Container Agent">
+                            Container
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded-full" title="Connected via MQTT Agent">
+                            MQTT
+                          </span>
+                        )
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded-full" title="Connected via Direct API">
-                          <Wifi className="h-2.5 w-2.5" />
+                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded-full" title="Connected via Direct API">
                           API
                         </span>
                       )}

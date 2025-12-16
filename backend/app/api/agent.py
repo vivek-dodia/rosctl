@@ -1,19 +1,23 @@
 """
-Agent API - HTTP endpoints for agent devices to poll commands and submit responses.
-These endpoints are called by RouterOS devices using /tool/fetch.
+Agent API - HTTP and WebSocket endpoints for agent devices.
+- HTTP endpoints: For MQTT-based agents using /tool/fetch polling
+- WebSocket endpoint: For container agents with persistent connections
 """
+import json
 import logging
+import secrets
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
-from app.models import Device, DeviceCommand, CommandStatus
+from app.database import get_db, async_session_maker
+from app.models import Device, DeviceCommand, CommandStatus, PendingDevice, EnrollmentKey, ConnectionMode
+from app.core.agent_manager import agent_manager
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -210,3 +214,277 @@ async def submit_response(
     logger.info(f"Command {data.id} completed: success={data.success}")
 
     return {"status": "ok"}
+
+
+# ============== WebSocket Endpoint for Container Agents ==============
+
+@router.websocket("/ws")
+async def agent_websocket(
+    websocket: WebSocket,
+    enrollment_key: str = Query(default=None),
+    device_token: str = Query(default=None),
+):
+    """
+    WebSocket endpoint for container agents.
+
+    Authentication:
+    - New devices: Connect with ?enrollment_key=xxx
+    - Adopted devices: Connect with ?device_token=xxx
+
+    Messages from agent:
+    - {"type": "register", "payload": {...}}  - Initial registration
+    - {"type": "heartbeat", "payload": {...}}  - Periodic heartbeat
+    - {"type": "response", "id": "...", "payload": {...}}  - Command response
+
+    Messages to agent:
+    - {"type": "adopted", "payload": {"device_token": "...", "device_id": ...}}
+    - {"type": "command", "payload": {"id": "...", "command": "..."}}
+    - {"type": "fetch", "payload": {"id": "...", "resource": "..."}}
+    """
+    # Validate auth params
+    if not enrollment_key and not device_token:
+        await websocket.close(code=4001, reason="Missing enrollment_key or device_token")
+        return
+
+    await websocket.accept()
+    logger.info(f"Agent WebSocket connected (token={bool(device_token)}, key={bool(enrollment_key)})")
+
+    agent_serial = None
+
+    try:
+        # Wait for registration message
+        data = await websocket.receive_json()
+
+        if data.get("type") != "register":
+            await websocket.close(code=4002, reason="Expected register message")
+            return
+
+        payload = data.get("payload", {})
+        agent_serial = payload.get("serial")
+
+        if not agent_serial:
+            await websocket.close(code=4003, reason="Missing serial in registration")
+            return
+
+        async with async_session_maker() as db:
+            # Check if device is already adopted
+            if device_token:
+                result = await db.execute(
+                    select(Device).where(
+                        and_(
+                            Device.device_token == device_token,
+                            Device.connection_mode == ConnectionMode.AGENT.value
+                        )
+                    )
+                )
+                device = result.scalar_one_or_none()
+
+                if not device:
+                    await websocket.close(code=4004, reason="Invalid device token")
+                    return
+
+                if device.serial != agent_serial:
+                    await websocket.close(code=4005, reason="Serial mismatch")
+                    return
+
+                # Update device status
+                device.last_seen = datetime.now(timezone.utc)
+                device.status = "online"
+                device.agent_metrics = {
+                    "connection_type": "websocket",
+                    "agent_version": payload.get("agent_version"),
+                    "connected_at": datetime.now(timezone.utc).isoformat(),
+                }
+                await db.commit()
+
+                # Register with agent manager
+                agent = await agent_manager.register_agent(
+                    websocket=websocket,
+                    serial=agent_serial,
+                    device_token=device_token,
+                    **payload
+                )
+                agent.device_id = device.id
+                agent.adopted = True
+
+                logger.info(f"Adopted agent connected: {agent_serial} (device_id={device.id})")
+
+            else:
+                # New device - validate enrollment key
+                result = await db.execute(
+                    select(EnrollmentKey).where(EnrollmentKey.key == enrollment_key)
+                )
+                key = result.scalar_one_or_none()
+
+                if not key:
+                    await websocket.close(code=4006, reason="Invalid enrollment key")
+                    return
+
+                # Check expiry
+                if key.expires_at and key.expires_at < datetime.now(timezone.utc):
+                    await websocket.close(code=4007, reason="Enrollment key expired")
+                    return
+
+                # Check max uses
+                if key.max_uses and key.uses >= key.max_uses:
+                    await websocket.close(code=4008, reason="Enrollment key usage limit reached")
+                    return
+
+                # Create or update pending device
+                result = await db.execute(
+                    select(PendingDevice).where(PendingDevice.serial == agent_serial)
+                )
+                pending = result.scalar_one_or_none()
+
+                if pending:
+                    # Update existing pending device
+                    pending.last_seen = datetime.now(timezone.utc)
+                    pending.board = payload.get("board")
+                    pending.version = payload.get("version")
+                    pending.identity = payload.get("identity")
+                    pending.architecture = payload.get("architecture")
+                    pending.payload = payload
+                else:
+                    # Create new pending device
+                    key.uses += 1  # Increment usage
+                    pending = PendingDevice(
+                        serial=agent_serial,
+                        enrollment_key=enrollment_key,
+                        org_id=key.org_id,
+                        board=payload.get("board"),
+                        version=payload.get("version"),
+                        identity=payload.get("identity"),
+                        architecture=payload.get("architecture"),
+                        payload=payload,
+                    )
+                    db.add(pending)
+
+                await db.commit()
+
+                # Register with agent manager (not adopted)
+                agent = await agent_manager.register_agent(
+                    websocket=websocket,
+                    serial=agent_serial,
+                    enrollment_key=enrollment_key,
+                    **payload
+                )
+
+                logger.info(f"Pending agent connected: {agent_serial}")
+
+        # Main message loop
+        while True:
+            try:
+                data = await websocket.receive_json()
+                msg_type = data.get("type")
+                payload = data.get("payload", {})
+                msg_id = data.get("id")
+
+                if msg_type == "heartbeat":
+                    await handle_agent_heartbeat(agent_serial, payload)
+
+                elif msg_type == "response":
+                    # Handle command/fetch response
+                    response_id = payload.get("id") or msg_id
+                    if response_id:
+                        await agent_manager.handle_response(agent_serial, response_id, payload)
+
+                elif msg_type == "terminal_output":
+                    # Terminal output - forward to appropriate handler
+                    # TODO: Implement terminal session routing
+                    pass
+
+                else:
+                    logger.warning(f"Unknown message type from {agent_serial}: {msg_type}")
+
+            except json.JSONDecodeError:
+                logger.warning(f"Invalid JSON from agent {agent_serial}")
+
+    except WebSocketDisconnect:
+        logger.info(f"Agent disconnected: {agent_serial}")
+    except Exception as e:
+        logger.error(f"Agent WebSocket error: {e}")
+    finally:
+        # Cleanup
+        if agent_serial:
+            await agent_manager.unregister_agent(agent_serial)
+
+            # Update device status to offline
+            async with async_session_maker() as db:
+                result = await db.execute(
+                    select(Device).where(Device.serial == agent_serial)
+                )
+                device = result.scalar_one_or_none()
+                if device:
+                    device.status = "offline"
+                    device.last_seen = datetime.now(timezone.utc)
+                    await db.commit()
+
+
+async def handle_agent_heartbeat(serial: str, payload: dict):
+    """Process heartbeat from agent and update database."""
+    await agent_manager.update_heartbeat(serial, payload)
+
+    async with async_session_maker() as db:
+        result = await db.execute(
+            select(Device).where(Device.serial == serial)
+        )
+        device = result.scalar_one_or_none()
+
+        if device:
+            device.last_seen = datetime.now(timezone.utc)
+            device.status = "online"
+
+            # Extract system info
+            system_info = payload.get("system", {})
+
+            # Update agent metrics
+            device.agent_metrics = {
+                "connection_type": "websocket",
+                "uptime": system_info.get("uptime"),
+                "cpu_load": system_info.get("cpu_load"),
+                "memory_free": system_info.get("memory_free"),
+                "memory_total": system_info.get("memory_total"),
+                "memory_percent": system_info.get("memory_percent"),
+                "disk_free": system_info.get("disk_free"),
+                "disk_total": system_info.get("disk_total"),
+                "interfaces": payload.get("interfaces"),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+            await db.commit()
+
+
+# ============== Helper Endpoints ==============
+
+@router.get("/ws/status")
+async def get_agent_ws_status():
+    """Get status of WebSocket agent connections."""
+    return {
+        "connected_count": agent_manager.get_connection_count(),
+        "connected_serials": agent_manager.get_connected_serials(),
+    }
+
+
+@router.post("/ws/send/{serial}")
+async def send_to_agent(
+    serial: str,
+    command_type: str = Query(default="fetch", description="Command type: fetch or exec"),
+    command: str = Query(..., description="Command or resource to fetch"),
+):
+    """Send a command to a connected WebSocket agent."""
+    if not agent_manager.is_connected(serial):
+        raise HTTPException(status_code=404, detail="Agent not connected")
+
+    command_id = secrets.token_hex(8)
+    result = await agent_manager.send_command(
+        serial=serial,
+        command_id=command_id,
+        command_type=command_type,
+        command=command,
+        timeout=30
+    )
+
+    if result is None:
+        raise HTTPException(status_code=500, detail="Failed to send command")
+
+    return result

@@ -1,0 +1,14 @@
+# Binaries
+rosctl-agent
+rosctl-agent-*
+
+# Dependencies
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Test coverage
+coverage.out
