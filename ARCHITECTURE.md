@@ -2,49 +2,51 @@
 
 ## Overview
 
-rosctl is a RouterOS fleet manager that supports two connection modes:
+rosctl is a RouterOS fleet manager that supports three connection modes:
 - **Direct Mode**: Controller connects TO routers via API/SSH
-- **Agent Mode**: Routers connect TO controller via MQTT (for NAT/CGNAT scenarios)
+- **MQTT Agent Mode**: Routers connect TO controller via MQTT (for NAT/CGNAT scenarios)
+- **Container Agent Mode**: Go agent runs in RouterOS container with WebSocket connection (full features)
 
 ## System Topology
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              CONTROLLER HOST                                 │
-│                                                                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌─────────────┐  ┌───────────────────┐ │
-│  │   Frontend   │  │   Backend    │  │   NanoMQ    │  │   SSH Sessions    │ │
-│  │   (Next.js)  │  │   (FastAPI)  │  │   (MQTT)    │  │    (asyncssh)     │ │
-│  │              │  │              │  │             │  │                   │ │
-│  │  • Dashboard │  │  • REST API  │  │  • Broker   │  │  • 1 per terminal │ │
-│  │  • Devices   │  │  • WS proxy  │  │  • :1883    │  │  • Direct mode    │ │
-│  │  • Terminal  │  │  • MQTT sub  │  │             │  │    only           │ │
-│  │  • Enrollment│  │  • Handlers  │  │             │  │                   │ │
-│  │  • Settings  │  │              │  │             │  │                   │ │
-│  └──────────────┘  └──────────────┘  └─────────────┘  └───────────────────┘ │
-│         │                 │                 │                               │
-│         └────────┬────────┘                 │                               │
-│                  │                          │                               │
-│         ┌────────┴────────┐                 │                               │
-│         │   PostgreSQL    │                 │                               │
-│         │   • Devices     │                 │                               │
-│         │   • Users       │                 │                               │
-│         │   • Enrollment  │                 │                               │
-│         │   • Settings    │                 │                               │
-│         └─────────────────┘                 │                               │
-└─────────────────────────────────────────────┼───────────────────────────────┘
-                      │                       │
-                      │ Direct Mode           │ Agent Mode
-                      │ (API/SSH inbound)     │ (MQTT outbound from router)
-                      │                       │
-                ┌─────┴─────┐           ┌─────┴─────┐
-                │           │           │           │
-           ┌────┴────┐ ┌────┴────┐ ┌────┴────┐ ┌────┴────┐
-           │ CCR2004 │ │ RB5009  │ │ hAP ax³ │ │ hEX S   │
-           │ :22 SSH │ │ :22 SSH │ │ behind  │ │ behind  │
-           │ :8728   │ │ :8728   │ │   NAT   │ │  CGNAT  │
-           └─────────┘ └─────────┘ └─────────┘ └─────────┘
-             Reachable              Unreachable (outbound only)
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│                                CONTROLLER HOST                                      │
+│                                                                                     │
+│  ┌──────────────┐  ┌──────────────┐  ┌─────────────┐  ┌───────────────────┐        │
+│  │   Frontend   │  │   Backend    │  │   NanoMQ    │  │   SSH Sessions    │        │
+│  │   (Next.js)  │  │   (FastAPI)  │  │   (MQTT)    │  │    (asyncssh)     │        │
+│  │              │  │              │  │             │  │                   │        │
+│  │  • Dashboard │  │  • REST API  │  │  • Broker   │  │  • 1 per terminal │        │
+│  │  • Devices   │  │  • WS proxy  │  │  • :1883    │  │  • Direct mode    │        │
+│  │  • Terminal  │  │  • MQTT sub  │  │             │  │    only           │        │
+│  │  • Enrollment│  │  • Agent WS  │  │             │  │                   │        │
+│  │  • Settings  │  │  • Handlers  │  │             │  │                   │        │
+│  └──────────────┘  └──────────────┘  └─────────────┘  └───────────────────┘        │
+│         │                 │                 │                                       │
+│         └────────┬────────┘                 │                                       │
+│                  │                          │                                       │
+│         ┌────────┴────────┐                 │                                       │
+│         │   PostgreSQL    │                 │                                       │
+│         │   • Devices     │                 │                                       │
+│         │   • Users       │                 │                                       │
+│         │   • Enrollment  │                 │                                       │
+│         │   • Settings    │                 │                                       │
+│         └─────────────────┘                 │                                       │
+└─────────────────────────────────────────────┼───────────────────────────────────────┘
+          │                       │           │                     │
+          │ Direct Mode           │ MQTT Agent                      │ Container Agent
+          │ (API/SSH)             │ (MQTT outbound)                 │ (WebSocket outbound)
+          │                       │                                 │
+    ┌─────┴─────┐           ┌─────┴─────┐                    ┌──────┴──────┐
+    │           │           │           │                    │             │
+┌───┴───┐   ┌───┴───┐   ┌───┴───┐   ┌───┴───┐         ┌──────┴─────┐  ┌────┴────┐
+│CCR2004│   │RB5009 │   │hAP ax³│   │ hEX S │         │  CCR2004   │  │   CHR   │
+│:22 SSH│   │:22 SSH│   │ IoT   │   │ IoT   │         │ Container  │  │Container│
+│:8728  │   │:8728  │   │ Pkg   │   │ Pkg   │         │   Agent    │  │  Agent  │
+└───────┘   └───────┘   └───────┘   └───────┘         └────────────┘  └─────────┘
+  Reachable              Unreachable (MQTT)                Unreachable (WebSocket)
+                         Limited features                  Full features
 ```
 
 ## Connection Modes
@@ -59,7 +61,7 @@ Traditional controller-to-device connectivity:
 4. Supports full SSH terminal via WebSocket proxy
 5. Status checked by polling API connection
 
-### Agent Mode (MQTT + HTTP Polling)
+### MQTT Agent Mode (IoT Package)
 
 For devices behind NAT/CGNAT where inbound connections aren't possible:
 
@@ -70,6 +72,26 @@ For devices behind NAT/CGNAT where inbound connections aren't possible:
 5. Commands executed and responses sent via MQTT
 6. Supports on-demand data fetching for: interfaces, IP addresses, routes, ARP, firewall, NAT, DHCP leases, neighbors
 7. SSH terminal available if direct connection possible (e.g., via ZeroTier)
+
+### Container Agent Mode (Go Agent)
+
+For full-featured agent support with persistent WebSocket connection:
+
+1. Lightweight Go binary (~5MB) runs as a container inside RouterOS
+2. Maintains persistent WebSocket connection to controller
+3. Connects to local RouterOS API (127.0.0.1:8728) for command execution
+4. Real-time bidirectional communication
+5. Full feature parity with direct mode
+6. Supports terminal proxy (planned)
+7. Requires RouterOS 7.4+ with container package and device-mode enabled
+
+**Container Agent Features:**
+- Auto-reconnect with exponential backoff
+- Device token authentication after adoption
+- Enrollment key validation for new devices
+- System metrics collection (CPU, memory, disk, interfaces)
+- RouterOS API command execution
+- Multi-architecture support (ARM64, AMD64)
 
 ## Tech Stack
 
@@ -153,10 +175,18 @@ DELETE /api/v1/enrollment/reject/{serial}  # Reject pending device
 
 ### Agent API (Device → Controller)
 
+**MQTT Agent (HTTP Polling):**
 ```
 GET    /api/v1/agent/poll/{serial}     # Poll for pending commands (returns plain text)
 POST   /api/v1/agent/heartbeat/{serial}    # Submit rich heartbeat data
 POST   /api/v1/agent/response/{serial}     # Submit command response (alternative to MQTT)
+```
+
+**Container Agent (WebSocket):**
+```
+WS     /api/v1/agent/ws                # WebSocket endpoint for container agents
+GET    /api/v1/agent/ws/status         # Get connected container agents
+POST   /api/v1/agent/ws/send/{serial}  # Send command to connected agent
 ```
 
 ### Settings
@@ -259,12 +289,13 @@ Payload:
 
 For `fetch` commands, `output` contains a JSON array. For `exec` commands, `output` is a string.
 
-## WebSocket Protocol
+## WebSocket Protocols
+
+### Terminal WebSocket (Browser ↔ Controller)
 
 The terminal uses WebSocket to proxy SSH I/O between browser and RouterOS.
 
-### Client → Server
-
+**Client → Server:**
 ```json
 // Send keyboard input (base64 encoded)
 {"type": "input", "data": "bHM="}
@@ -276,8 +307,7 @@ The terminal uses WebSocket to proxy SSH I/O between browser and RouterOS.
 {"type": "ping"}
 ```
 
-### Server → Client
-
+**Server → Client:**
 ```json
 // Terminal output (base64 encoded)
 {"type": "output", "data": "W2FkbWluQHJvdXRlcl0gPiA="}
@@ -290,6 +320,90 @@ The terminal uses WebSocket to proxy SSH I/O between browser and RouterOS.
 
 // Ping response
 {"type": "pong"}
+```
+
+### Container Agent WebSocket (Agent ↔ Controller)
+
+Container agents maintain persistent WebSocket connections for bidirectional communication.
+
+**Connection:**
+```
+ws://rosctl:8000/api/v1/agent/ws?enrollment_key=xxx  # New device
+ws://rosctl:8000/api/v1/agent/ws?device_token=xxx   # Adopted device
+```
+
+**Agent → Controller:**
+```json
+// Registration (first message after connection)
+{
+  "type": "register",
+  "payload": {
+    "serial": "HGJ09SE8NZF",
+    "identity": "router-name",
+    "board": "CCR2004-1G-12S+2XS",
+    "version": "7.14.2",
+    "architecture": "arm64",
+    "agent_version": "1.0.0"
+  }
+}
+
+// Heartbeat (every 10 seconds)
+{
+  "type": "heartbeat",
+  "payload": {
+    "serial": "HGJ09SE8NZF",
+    "system": {
+      "uptime": "5d12h30m",
+      "cpu_load": 15,
+      "memory_free": 536870912,
+      "memory_total": 1073741824,
+      "memory_percent": 50.0
+    },
+    "interfaces": [
+      {"name": "ether1", "type": "ether", "running": true}
+    ]
+  }
+}
+
+// Command response
+{
+  "type": "response",
+  "id": "cmd-abc123",
+  "payload": {
+    "success": true,
+    "output": [{"name": "ether1", "type": "ether", "running": true}]
+  }
+}
+```
+
+**Controller → Agent:**
+```json
+// Adoption confirmation (after admin adopts device)
+{
+  "type": "adopted",
+  "payload": {
+    "device_id": 123,
+    "device_token": "tok_xxx..."
+  }
+}
+
+// Execute command
+{
+  "type": "command",
+  "payload": {
+    "id": "cmd-abc123",
+    "command": "/interface/print"
+  }
+}
+
+// Fetch data
+{
+  "type": "fetch",
+  "payload": {
+    "id": "fetch-456",
+    "resource": "/ip/address"
+  }
+}
 ```
 
 ## Data Models
@@ -572,7 +686,7 @@ rosctl/
 │   │   │   ├── auth.py          # Login/register
 │   │   │   ├── devices.py       # Device CRUD + commands
 │   │   │   ├── enrollment.py    # Agent enrollment
-│   │   │   ├── agent.py         # Agent polling/response endpoints
+│   │   │   ├── agent.py         # Agent polling/response + WebSocket
 │   │   │   ├── settings.py      # System settings
 │   │   │   ├── terminal.py      # WebSocket SSH proxy
 │   │   │   ├── users.py         # User management
@@ -581,7 +695,8 @@ rosctl/
 │   │   │   ├── security.py      # JWT, encryption
 │   │   │   ├── ssh_manager.py   # SSH sessions
 │   │   │   ├── mqtt_client.py   # MQTT connection
-│   │   │   └── mqtt_handlers.py # Message handlers
+│   │   │   ├── mqtt_handlers.py # Message handlers
+│   │   │   └── agent_manager.py # Container agent connections
 │   │   ├── models/              # SQLAlchemy models
 │   │   └── schemas/             # Pydantic schemas
 │   ├── Dockerfile
@@ -596,7 +711,7 @@ rosctl/
 │   │   └── login/               # Login page
 │   ├── components/
 │   │   ├── terminal.tsx         # xterm.js component
-│   │   ├── add-device-dialog.tsx
+│   │   ├── add-device-dialog.tsx    # Device add dialog (3 tabs)
 │   │   ├── edit-device-dialog.tsx
 │   │   ├── sections/            # Device detail sections
 │   │   └── ui/                  # shadcn/ui components
@@ -605,9 +720,18 @@ rosctl/
 │   ├── Dockerfile
 │   └── package.json
 │
+├── agent/                       # Go container agent
+│   ├── main.go                  # Agent entry point
+│   ├── routeros/                # RouterOS API client
+│   │   └── client.go            # API connection and commands
+│   ├── Dockerfile               # Multi-arch container build
+│   ├── Makefile                 # Build targets
+│   └── README.md                # Agent documentation
+│
 ├── docker-compose.yml
 ├── README.md
-└── ARCHITECTURE.md
+├── ARCHITECTURE.md
+└── FUTURE.md
 ```
 
 ## Environment Variables
@@ -651,8 +775,10 @@ NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 3. **Config backup** - Store and diff router configurations
 4. **Bulk operations** - Run commands across multiple devices
 5. ~~**RBAC** - Role-based access (admin, operator, viewer)~~ ✅ Implemented
-6. ~~**Agent mode** - MQTT-based for NAT/CGNAT devices~~ ✅ Implemented
-7. **Multi-tenancy** - Organizations with separate device pools
-8. **Audit logging** - Track all actions for compliance
-9. **SSH key auth** - Support key-based authentication
-10. **Firmware management** - Track and update RouterOS versions
+6. ~~**MQTT Agent mode** - MQTT-based for NAT/CGNAT devices~~ ✅ Implemented
+7. ~~**Container Agent** - Go agent with WebSocket for full features~~ ✅ Implemented
+8. **Terminal proxy via agent** - SSH terminal through container agent
+9. **Multi-tenancy** - Organizations with separate device pools
+10. **Audit logging** - Track all actions for compliance
+11. **SSH key auth** - Support key-based authentication
+12. **Firmware management** - Track and update RouterOS versions
