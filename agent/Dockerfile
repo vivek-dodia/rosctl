@@ -21,16 +21,17 @@ COPY *.go ./
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -ldflags="-s -w" -o rosctl-agent .
 
-# Final stage - minimal image
-FROM scratch
+# Final stage - minimal alpine image for broader compatibility
+FROM alpine:3.21
 
-# Copy CA certificates for HTTPS
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+# Install CA certificates
+RUN apk add --no-cache ca-certificates
 
 # Copy binary
 COPY --from=builder /app/rosctl-agent /rosctl-agent
 
-# Create data directory mount point
+# Create data directory
+RUN mkdir -p /data
 VOLUME ["/data"]
 
 ENTRYPOINT ["/rosctl-agent"]
