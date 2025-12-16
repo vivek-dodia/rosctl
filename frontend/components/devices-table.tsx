@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronsUpDown, ChevronRight } from "lucide-react"
+import { ChevronsUpDown, ChevronRight, Wifi, Radio } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { Status } from "@/components/ui/status"
@@ -62,7 +62,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                 </div>
               </th>
               <th className="px-3 py-2 text-left font-medium w-[12%]">Model</th>
-              <th className="px-3 py-2 text-left font-medium w-[12%]">IP Address</th>
+              <th className="px-3 py-2 text-left font-medium w-[12%]">IP / Serial</th>
               <th className="px-3 py-2 text-left font-medium w-[10%]">ROS Version</th>
               <th className="px-3 py-2 text-left font-medium w-[15%]">Last Seen</th>
               <th className="px-3 py-2 text-left font-medium w-[8%]">Group</th>
@@ -97,15 +97,34 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <span className="font-medium text-foreground">{getDisplayName(device)}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-foreground">{getDisplayName(device)}</span>
+                      {device.connection_mode === "agent" ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded-full" title="Connected via MQTT Agent">
+                          <Radio className="h-2.5 w-2.5" />
+                          MQTT
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded-full" title="Connected via Direct API">
+                          <Wifi className="h-2.5 w-2.5" />
+                          API
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-3 py-2">
                     <span className="text-sm text-muted-foreground">{device.board || "-"}</span>
                   </td>
                   <td className="px-3 py-2">
-                    <code className="text-sm text-foreground bg-foreground/10 px-1.5 py-0.5 rounded">
-                      {device.host}
-                    </code>
+                    {device.connection_mode === "agent" ? (
+                      <span className="text-sm text-muted-foreground italic">
+                        {device.serial || "Agent"}
+                      </span>
+                    ) : (
+                      <code className="text-sm text-foreground bg-foreground/10 px-1.5 py-0.5 rounded">
+                        {device.host}
+                      </code>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     <span className="text-sm text-muted-foreground">{device.version || "-"}</span>
