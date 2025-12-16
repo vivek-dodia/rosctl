@@ -336,6 +336,9 @@ async def agent_websocket(
                 )
                 pending = result.scalar_one_or_none()
 
+                # Add connection type to payload for WebSocket agents
+                payload["connection_type"] = "websocket"
+
                 if pending:
                     # Update existing pending device
                     pending.last_seen = datetime.now(timezone.utc)
