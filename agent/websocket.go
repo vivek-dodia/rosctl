@@ -219,15 +219,12 @@ func (c *WSClient) readPump(done chan struct{}) {
 	defer close(done)
 	defer c.conn.Close()
 
-	// Set initial read deadline - extended on each message received
-	c.conn.SetReadDeadline(time.Now().Add(readTimeout))
+	// No read deadline - we rely on application-level heartbeats for keepalive
+	// The server doesn't send periodic messages, so we just wait for commands
+	c.conn.SetReadDeadline(time.Time{}) // No timeout
 
 	for {
 		_, data, err := c.conn.ReadMessage()
-		// Reset deadline on successful read
-		if err == nil {
-			c.conn.SetReadDeadline(time.Now().Add(readTimeout))
-		}
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				log.Printf("Read error: %v", err)
