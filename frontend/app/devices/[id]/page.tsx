@@ -104,6 +104,7 @@ import { SocksSection } from "@/components/sections/socks-section"
 import { GraphingSection } from "@/components/sections/graphing-section"
 import { SnifferSection } from "@/components/sections/sniffer-section"
 import { ProfileSection } from "@/components/sections/profile-section"
+import { SystemOverviewSection } from "@/components/sections/system-overview-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
@@ -194,6 +195,8 @@ export default function DevicePage() {
         return <IpDhcpClientSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-dns":
         return <IpDnsSection deviceId={device.id} searchQuery={searchQuery} />
+      case "system-overview":
+        return <SystemOverviewSection deviceId={device.id} />
       case "system-resources":
         return <SystemResourcesSection deviceId={device.id} />
       case "system-identity":

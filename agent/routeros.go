@@ -139,11 +139,16 @@ func (r *RouterOSClient) GetSystemResources() (*SystemResources, error) {
 
 	reply, err := r.client.Run("/system/resource/print")
 	if err != nil {
+		// Handle !empty response (no data) - not a real error
+		if strings.Contains(err.Error(), "!empty") || strings.Contains(err.Error(), "unknown RouterOS reply word") {
+			return &SystemResources{}, nil
+		}
 		return nil, err
 	}
 
 	if len(reply.Re) == 0 {
-		return nil, fmt.Errorf("no resource data")
+		// Return empty resources instead of error
+		return &SystemResources{}, nil
 	}
 
 	m := reply.Re[0].Map
@@ -175,6 +180,10 @@ func (r *RouterOSClient) GetInterfaces() ([]map[string]interface{}, error) {
 
 	reply, err := r.client.Run("/interface/print")
 	if err != nil {
+		// Handle !empty response (no data) - not a real error
+		if strings.Contains(err.Error(), "!empty") || strings.Contains(err.Error(), "unknown RouterOS reply word") {
+			return []map[string]interface{}{}, nil
+		}
 		return nil, err
 	}
 
@@ -215,6 +224,11 @@ func (r *RouterOSClient) RunCommand(command string) ([]map[string]string, error)
 
 	reply, err := r.client.Run(parts...)
 	if err != nil {
+		// Handle !empty response (no data) - not a real error
+		// RouterOS returns !empty when a resource has no entries
+		if strings.Contains(err.Error(), "!empty") || strings.Contains(err.Error(), "unknown RouterOS reply word") {
+			return []map[string]string{}, nil
+		}
 		return nil, err
 	}
 
