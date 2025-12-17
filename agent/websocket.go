@@ -16,11 +16,12 @@ const (
 	// Time allowed to write a message
 	writeWait = 10 * time.Second
 
-	// Time allowed to read the next pong message
-	pongWait = 60 * time.Second
+	// Read timeout - we rely on application-level heartbeats (every 10s)
+	// so give enough time for a few missed heartbeats before considering dead
+	readTimeout = 60 * time.Second
 
-	// Send pings to peer with this period (must be less than pongWait)
-	pingPeriod = 30 * time.Second
+	// Heartbeat interval - application-level keepalive
+	heartbeatInterval = 10 * time.Second
 
 	// Reconnect delays
 	initialReconnectDelay = 1 * time.Second
@@ -184,7 +185,7 @@ func (c *WSClient) Run() {
 
 		if err := c.Connect(); err != nil {
 			log.Printf("Connection error: %v", err)
-			c.reconnect()
+			c.waitBeforeReconnect()
 			continue
 		}
 
@@ -201,27 +202,16 @@ func (c *WSClient) Run() {
 		c.mu.Unlock()
 
 		log.Println("Disconnected, will reconnect...")
-		c.reconnect()
+		c.waitBeforeReconnect()
 	}
 }
 
-func (c *WSClient) reconnect() {
-	delay := initialReconnectDelay
-	for {
-		select {
-		case <-c.ctx.Done():
-			return
-		case <-time.After(delay):
-			if err := c.Connect(); err == nil {
-				return
-			}
-			// Exponential backoff
-			delay *= 2
-			if delay > maxReconnectDelay {
-				delay = maxReconnectDelay
-			}
-			log.Printf("Reconnecting in %v...", delay)
-		}
+func (c *WSClient) waitBeforeReconnect() {
+	select {
+	case <-c.ctx.Done():
+		return
+	case <-time.After(initialReconnectDelay):
+		// Just wait before next connection attempt
 	}
 }
 
@@ -229,14 +219,15 @@ func (c *WSClient) readPump(done chan struct{}) {
 	defer close(done)
 	defer c.conn.Close()
 
-	c.conn.SetReadDeadline(time.Now().Add(pongWait))
-	c.conn.SetPongHandler(func(string) error {
-		c.conn.SetReadDeadline(time.Now().Add(pongWait))
-		return nil
-	})
+	// Set initial read deadline - extended on each message received
+	c.conn.SetReadDeadline(time.Now().Add(readTimeout))
 
 	for {
 		_, data, err := c.conn.ReadMessage()
+		// Reset deadline on successful read
+		if err == nil {
+			c.conn.SetReadDeadline(time.Now().Add(readTimeout))
+		}
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				log.Printf("Read error: %v", err)
@@ -270,9 +261,8 @@ func (c *WSClient) readPump(done chan struct{}) {
 }
 
 func (c *WSClient) writePump(done chan struct{}) {
-	ticker := time.NewTicker(pingPeriod)
-	heartbeatTicker := time.NewTicker(10 * time.Second)
-	defer ticker.Stop()
+	// Application-level heartbeat replaces WebSocket ping/pong
+	heartbeatTicker := time.NewTicker(heartbeatInterval)
 	defer heartbeatTicker.Stop()
 
 	for {
@@ -292,7 +282,7 @@ func (c *WSClient) writePump(done chan struct{}) {
 			}
 
 		case <-heartbeatTicker.C:
-			// Send heartbeat
+			// Send application-level heartbeat (serves as keepalive)
 			payload, err := c.handler.GetHeartbeat()
 			if err != nil {
 				log.Printf("Heartbeat error: %v", err)
@@ -304,12 +294,6 @@ func (c *WSClient) writePump(done chan struct{}) {
 			}
 			if err := c.SendMessage(&msg); err != nil {
 				log.Printf("Failed to send heartbeat: %v", err)
-			}
-
-		case <-ticker.C:
-			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
-				return
 			}
 		}
 	}
