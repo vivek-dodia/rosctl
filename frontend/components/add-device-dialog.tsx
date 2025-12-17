@@ -498,7 +498,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 /interface/veth/remove [find name="veth-rosctl"]
 /ip/firewall/nat/remove [find comment="rosctl-agent NAT"]
 /user/remove [find name="rosctl-agent"]
-/container/envs/remove [find name="rosctl-envs"]
+/container/envs/remove [find list="rosctl-envs"]
 
 # === STEP 2: SET REGISTRY (required for ghcr.io) ===
 /container/config/set registry-url=https://ghcr.io tmpdir=disk1/tmp
@@ -513,12 +513,12 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 /user/add name=rosctl-agent password=${randomPass} group=full
 
 # === STEP 6: CREATE CONTAINER ENVIRONMENT ===
-/container/envs/add name=rosctl-envs key=ROSCTL_URL value="${wsUrl}"
-/container/envs/add name=rosctl-envs key=ENROLLMENT_KEY value="${selectedKey.key}"
-/container/envs/add name=rosctl-envs key=ROUTEROS_HOST value=172.17.0.1
-/container/envs/add name=rosctl-envs key=ROUTEROS_PORT value=8728
-/container/envs/add name=rosctl-envs key=ROUTEROS_USER value=rosctl-agent
-/container/envs/add name=rosctl-envs key=ROUTEROS_PASS value=${randomPass}
+/container/envs/add list=rosctl-envs key=ROSCTL_URL value="${wsUrl}"
+/container/envs/add list=rosctl-envs key=ENROLLMENT_KEY value="${selectedKey.key}"
+/container/envs/add list=rosctl-envs key=ROUTEROS_HOST value=172.17.0.1
+/container/envs/add list=rosctl-envs key=ROUTEROS_PORT value=8728
+/container/envs/add list=rosctl-envs key=ROUTEROS_USER value=rosctl-agent
+/container/envs/add list=rosctl-envs key=ROUTEROS_PASS value=${randomPass}
 
 # === STEP 7: CREATE CONTAINER ===
 # Wait for this command to finish downloading the image (may take 30-60 seconds)
