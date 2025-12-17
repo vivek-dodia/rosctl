@@ -22,12 +22,25 @@ interface NetwatchHost {
 
 interface NetwatchSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function NetwatchSection({ deviceId }: NetwatchSectionProps) {
+export function NetwatchSection({ deviceId, searchQuery = "" }: NetwatchSectionProps) {
   const [hosts, setHosts] = useState<NetwatchHost[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter based on search query
+  const filteredHosts = hosts.filter(host => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      host.host?.toLowerCase().includes(query) ||
+      host.status?.toLowerCase().includes(query) ||
+      host.type?.toLowerCase().includes(query) ||
+      host.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -98,7 +111,7 @@ export function NetwatchSection({ deviceId }: NetwatchSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Netwatch ({hosts.length} hosts)
+          Netwatch ({filteredHosts.length}{searchQuery && ` of ${hosts.length}`} hosts)
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -122,11 +135,11 @@ export function NetwatchSection({ deviceId }: NetwatchSectionProps) {
         </div>
       </div>
 
-      {hosts.length === 0 ? (
+      {filteredHosts.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Activity className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No netwatch hosts configured</p>
-          <p className="text-sm mt-2">Netwatch monitors host reachability and runs scripts on state changes</p>
+          <p>{searchQuery ? `No hosts match "${searchQuery}"` : "No netwatch hosts configured"}</p>
+          {!searchQuery && <p className="text-sm mt-2">Netwatch monitors host reachability and runs scripts on state changes</p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
@@ -144,7 +157,7 @@ export function NetwatchSection({ deviceId }: NetwatchSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {hosts.map((host, idx) => (
+                {filteredHosts.map((host, idx) => (
                   <tr
                     key={`${host.host}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

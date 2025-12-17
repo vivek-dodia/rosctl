@@ -19,9 +19,10 @@ interface AddressListEntry {
 
 interface FirewallAddressListsSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function FirewallAddressListsSection({ deviceId }: FirewallAddressListsSectionProps) {
+export function FirewallAddressListsSection({ deviceId, searchQuery = "" }: FirewallAddressListsSectionProps) {
   const [entries, setEntries] = useState<AddressListEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -54,9 +55,17 @@ export function FirewallAddressListsSection({ deviceId }: FirewallAddressListsSe
   }, [fetchData])
 
   const lists = ["all", ...Array.from(new Set(entries.map(e => e.list).filter(Boolean))).sort()]
-  const filteredEntries = selectedList === "all"
-    ? entries
-    : entries.filter(entry => entry.list === selectedList)
+  const filteredEntries = entries.filter(entry => {
+    const listMatch = selectedList === "all" || entry.list === selectedList
+    if (!listMatch) return false
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      entry.list?.toLowerCase().includes(query) ||
+      entry.address?.toLowerCase().includes(query) ||
+      entry.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const isDisabled = (entry: AddressListEntry) => entry.disabled === "true"
   const isDynamic = (entry: AddressListEntry) => entry.dynamic === "true"
@@ -92,7 +101,7 @@ export function FirewallAddressListsSection({ deviceId }: FirewallAddressListsSe
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Address Lists ({filteredEntries.length} entries)
+          Address Lists ({filteredEntries.length}{searchQuery && ` of ${entries.filter(e => selectedList === "all" || e.list === selectedList).length}`} entries)
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -140,8 +149,8 @@ export function FirewallAddressListsSection({ deviceId }: FirewallAddressListsSe
       {filteredEntries.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <List className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No address list entries</p>
-          <p className="text-sm mt-2">Address lists are used to group IPs for firewall rules</p>
+          <p>{searchQuery ? `No entries match "${searchQuery}"` : "No address list entries"}</p>
+          {!searchQuery && <p className="text-sm mt-2">Address lists are used to group IPs for firewall rules</p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">

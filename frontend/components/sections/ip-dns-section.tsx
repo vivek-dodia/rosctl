@@ -34,17 +34,41 @@ interface DnsCacheData {
 
 interface IpDnsSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "settings" | "cache" | "static"
 
-export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
+export function IpDnsSection({ deviceId, searchQuery = "" }: IpDnsSectionProps) {
   const [settings, setSettings] = useState<DnsSettingsData | null>(null)
   const [cache, setCache] = useState<DnsCacheData[]>([])
   const [staticEntries, setStaticEntries] = useState<DnsCacheData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("settings")
+
+  // Filter based on search query
+  const filteredCache = cache.filter(entry => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      entry.name?.toLowerCase().includes(query) ||
+      entry.address?.toLowerCase().includes(query) ||
+      entry.data?.toLowerCase().includes(query) ||
+      entry.type?.toLowerCase().includes(query)
+    )
+  })
+
+  const filteredStatic = staticEntries.filter(entry => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      entry.name?.toLowerCase().includes(query) ||
+      entry.address?.toLowerCase().includes(query) ||
+      entry.data?.toLowerCase().includes(query) ||
+      entry.type?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchSettings = async () => {
     try {
@@ -155,7 +179,7 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
             activeTab === "cache" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Cache ({cache.length})
+          Cache ({filteredCache.length}{searchQuery && activeTab === "cache" && ` of ${cache.length}`})
         </button>
         <button
           onClick={() => handleTabChange("static")}
@@ -163,7 +187,7 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
             activeTab === "static" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          Static ({staticEntries.length})
+          Static ({filteredStatic.length}{searchQuery && activeTab === "static" && ` of ${staticEntries.length}`})
         </button>
       </div>
 
@@ -241,14 +265,14 @@ export function IpDnsSection({ deviceId }: IpDnsSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {(activeTab === "cache" ? cache : staticEntries).length === 0 ? (
+                {(activeTab === "cache" ? filteredCache : filteredStatic).length === 0 ? (
                   <tr>
                     <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                      No {activeTab} entries found
+                      {searchQuery ? `No entries match "${searchQuery}"` : `No ${activeTab} entries found`}
                     </td>
                   </tr>
                 ) : (
-                  (activeTab === "cache" ? cache : staticEntries).map((entry, idx) => (
+                  (activeTab === "cache" ? filteredCache : filteredStatic).map((entry, idx) => (
                     <tr
                       key={`${entry.name}-${idx}`}
                       className="border-b border-border last:border-0 hover:bg-secondary transition-colors"

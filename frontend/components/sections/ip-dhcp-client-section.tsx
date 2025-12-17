@@ -27,12 +27,27 @@ interface DhcpClientData {
 
 interface IpDhcpClientSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
+export function IpDhcpClientSection({ deviceId, searchQuery = "" }: IpDhcpClientSectionProps) {
   const [clients, setClients] = useState<DhcpClientData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter based on search query
+  const filteredClients = clients.filter(client => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      client.interface?.toLowerCase().includes(query) ||
+      client.address?.toLowerCase().includes(query) ||
+      client.gateway?.toLowerCase().includes(query) ||
+      client.dhcp_server?.toLowerCase().includes(query) ||
+      client.primary_dns?.toLowerCase().includes(query) ||
+      client.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchClients = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -100,7 +115,9 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">DHCP Clients ({clients.length})</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          DHCP Clients ({filteredClients.length}{searchQuery && ` of ${clients.length}`})
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchClients(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
@@ -123,14 +140,14 @@ export function IpDhcpClientSection({ deviceId }: IpDhcpClientSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {clients.length === 0 ? (
+              {filteredClients.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-muted-foreground">
-                    No DHCP clients configured
+                    {searchQuery ? `No clients match "${searchQuery}"` : "No DHCP clients configured"}
                   </td>
                 </tr>
               ) : (
-                clients.map((client, idx) => (
+                filteredClients.map((client, idx) => (
                   <tr
                     key={`${client.interface}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

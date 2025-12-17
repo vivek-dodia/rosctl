@@ -26,16 +26,39 @@ interface InterfaceListMember {
 
 interface InterfaceListsSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "lists" | "members"
 
-export function InterfaceListsSection({ deviceId }: InterfaceListsSectionProps) {
+export function InterfaceListsSection({ deviceId, searchQuery = "" }: InterfaceListsSectionProps) {
   const [lists, setLists] = useState<InterfaceList[]>([])
   const [members, setMembers] = useState<InterfaceListMember[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("lists")
+
+  // Filter based on search query
+  const filteredLists = lists.filter(list => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      list.name?.toLowerCase().includes(query) ||
+      list.include?.toLowerCase().includes(query) ||
+      list.exclude?.toLowerCase().includes(query) ||
+      list.comment?.toLowerCase().includes(query)
+    )
+  })
+
+  const filteredMembers = members.filter(member => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      member.list?.toLowerCase().includes(query) ||
+      member.interface?.toLowerCase().includes(query) ||
+      member.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -96,7 +119,7 @@ export function InterfaceListsSection({ deviceId }: InterfaceListsSectionProps) 
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Interface Lists ({activeTab === "lists" ? lists.length : members.length})
+          Interface Lists ({activeTab === "lists" ? filteredLists.length : filteredMembers.length}{searchQuery && ` of ${activeTab === "lists" ? lists.length : members.length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -126,10 +149,10 @@ export function InterfaceListsSection({ deviceId }: InterfaceListsSectionProps) 
       </div>
 
       {activeTab === "lists" ? (
-        lists.length === 0 ? (
+        filteredLists.length === 0 ? (
           <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
             <List className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p>No interface lists configured</p>
+            <p>{searchQuery ? `No lists match "${searchQuery}"` : "No interface lists configured"}</p>
           </div>
         ) : (
           <div className="bg-card rounded-lg overflow-hidden">
@@ -146,7 +169,7 @@ export function InterfaceListsSection({ deviceId }: InterfaceListsSectionProps) 
                   </tr>
                 </thead>
                 <tbody>
-                  {lists.map((list, idx) => (
+                  {filteredLists.map((list, idx) => (
                     <tr
                       key={`${list.name}-${idx}`}
                       className="border-b border-border last:border-0 hover:bg-secondary transition-colors"
@@ -186,10 +209,10 @@ export function InterfaceListsSection({ deviceId }: InterfaceListsSectionProps) 
           </div>
         )
       ) : (
-        members.length === 0 ? (
+        filteredMembers.length === 0 ? (
           <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
             <Network className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p>No interface list members</p>
+            <p>{searchQuery ? `No members match "${searchQuery}"` : "No interface list members"}</p>
           </div>
         ) : (
           <div className="bg-card rounded-lg overflow-hidden">
@@ -205,7 +228,7 @@ export function InterfaceListsSection({ deviceId }: InterfaceListsSectionProps) 
                   </tr>
                 </thead>
                 <tbody>
-                  {members.map((member, idx) => (
+                  {filteredMembers.map((member, idx) => (
                     <tr
                       key={`${member.list}-${member.interface}-${idx}`}
                       className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
