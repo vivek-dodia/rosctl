@@ -302,6 +302,52 @@ async def test_device_connection(device_id: int, db: DB, current_user: CurrentUs
             detail="Device not found",
         )
 
+    # Handle agent mode devices
+    if device.connection_mode == "agent":
+        from app.core.agent_manager import agent_manager
+
+        if not agent_manager.is_connected(device.serial):
+            return DeviceTestResult(
+                success=False,
+                message="Agent not connected",
+            )
+
+        # Fetch system identity and resource via agent
+        identity_result = await execute_agent_fetch(device, "/system/identity", db)
+        resource_result = await execute_agent_fetch(device, "/system/resource", db)
+
+        identity = None
+        version = None
+        board = None
+
+        if identity_result.success and identity_result.data:
+            identity = identity_result.data[0].get("name")
+
+        if resource_result.success and resource_result.data:
+            res = resource_result.data[0]
+            version = res.get("version", "").split()[0] if res.get("version") else None
+            board = res.get("board_name")
+
+        # Update device info
+        if identity:
+            device.identity = identity
+        if version:
+            device.version = version
+        if board:
+            device.board = board
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+        await db.commit()
+
+        return DeviceTestResult(
+            success=True,
+            message="Agent connection successful",
+            identity=identity,
+            version=version,
+            board=board,
+        )
+
+    # Direct API connection for non-agent devices
     try:
         connection = get_api_connection(device)
         api = connection.get_api()
@@ -1082,6 +1128,33 @@ async def system_reboot(
             detail="Device not found",
         )
 
+    # Handle agent mode devices
+    if device.connection_mode == "agent":
+        from app.core.agent_manager import agent_manager
+
+        if not agent_manager.is_connected(device.serial):
+            return SystemOperationResponse(
+                success=False,
+                message="Agent not connected",
+            )
+
+        # Send reboot command via agent
+        command_id = str(uuid.uuid4())
+        result = await agent_manager.send_command(
+            serial=device.serial,
+            command_id=command_id,
+            command_type="exec",
+            command="/system/reboot",
+            timeout=10
+        )
+
+        # Connection drop is expected during reboot
+        return SystemOperationResponse(
+            success=True,
+            message="Reboot command sent successfully. Device will restart shortly.",
+        )
+
+    # Direct API connection for non-agent devices
     try:
         password = decrypt_credential(device.api_password) if device.api_password else ""
 
@@ -1160,6 +1233,36 @@ async def system_shutdown(
             detail="Device not found",
         )
 
+    # Handle agent mode devices
+    if device.connection_mode == "agent":
+        from app.core.agent_manager import agent_manager
+
+        if not agent_manager.is_connected(device.serial):
+            return SystemOperationResponse(
+                success=False,
+                message="Agent not connected",
+            )
+
+        # Send shutdown command via agent
+        command_id = str(uuid.uuid4())
+        result = await agent_manager.send_command(
+            serial=device.serial,
+            command_id=command_id,
+            command_type="exec",
+            command="/system/shutdown",
+            timeout=10
+        )
+
+        # Update device status
+        device.status = "offline"
+        await db.commit()
+
+        return SystemOperationResponse(
+            success=True,
+            message="Shutdown command sent successfully. Device will power off shortly.",
+        )
+
+    # Direct API connection for non-agent devices
     try:
         password = decrypt_credential(device.api_password) if device.api_password else ""
 

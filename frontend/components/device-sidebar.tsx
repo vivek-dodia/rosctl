@@ -90,7 +90,20 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   }
 
   // Sections that work with agent mode fetch
-  const agentEnabledSections = ["interfaces", "ip-addresses", "ip-routes", "ip-arp", "ip-firewall", "ip-dhcp-server", "neighbors", "firewall"]
+  const agentEnabledSections = [
+    "interfaces",
+    "ip-addresses",
+    "ip-routes",
+    "ip-arp",
+    "ip-firewall",
+    "ip-dhcp-server",
+    "neighbors",
+    "firewall",
+    "system-identity",
+    "system-resources",
+    "system-users",
+    "system-reboot",
+  ]
 
   // For agent mode, show nav with supported sections enabled
   if (isAgentMode) {
