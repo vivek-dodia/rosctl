@@ -495,6 +495,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 # === STEP 1: CLEANUP OLD INSTALLATION ===
 /container/stop [find tag~"rosctl-agent"]
 /container/remove [find tag~"rosctl-agent"]
+/ip/address/remove [find comment="rosctl-agent"]
 /interface/veth/remove [find name="veth-rosctl"]
 /ip/firewall/nat/remove [find comment="rosctl-agent NAT"]
 /user/remove [find name="rosctl-agent"]
@@ -506,13 +507,19 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 # === STEP 3: CREATE VETH INTERFACE ===
 /interface/veth/add name=veth-rosctl address=172.17.0.2/24 gateway=172.17.0.1
 
-# === STEP 4: ADD NAT FOR CONTAINER ===
+# === STEP 4: ADD IP ADDRESS TO VETH (RouterOS side) ===
+/ip/address/add address=172.17.0.1/24 interface=veth-rosctl comment="rosctl-agent"
+
+# === STEP 5: ADD NAT FOR CONTAINER ===
 /ip/firewall/nat/add chain=srcnat src-address=172.17.0.0/24 action=masquerade comment="rosctl-agent NAT"
 
-# === STEP 5: CREATE API USER ===
+# === STEP 6: ENABLE API SERVICE ===
+/ip/service/enable api
+
+# === STEP 7: CREATE API USER ===
 /user/add name=rosctl-agent password=${randomPass} group=full
 
-# === STEP 6: CREATE CONTAINER ENVIRONMENT ===
+# === STEP 8: CREATE CONTAINER ENVIRONMENT ===
 /container/envs/add list=rosctl-envs key=ROSCTL_URL value="${wsUrl}"
 /container/envs/add list=rosctl-envs key=ENROLLMENT_KEY value="${selectedKey.key}"
 /container/envs/add list=rosctl-envs key=ROUTEROS_HOST value=172.17.0.1
@@ -520,17 +527,17 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 /container/envs/add list=rosctl-envs key=ROUTEROS_USER value=rosctl-agent
 /container/envs/add list=rosctl-envs key=ROUTEROS_PASS value=${randomPass}
 
-# === STEP 7: CREATE CONTAINER ===
+# === STEP 9: CREATE CONTAINER ===
 # Wait for this command to finish downloading the image (may take 30-60 seconds)
 /container/add remote-image=ghcr.io/vivek-dodia/rosctl-agent:latest interface=veth-rosctl root-dir=rosctl-agent envlist=rosctl-envs logging=yes start-on-boot=yes
 
-# === STEP 8: CHECK STATUS AND START ===
+# === STEP 10: CHECK STATUS AND START ===
 # Wait for download to complete, then:
 /container/print
 # When status shows "stopped", start it:
 /container/start [find tag~"rosctl-agent"]
 
-# === STEP 9: VERIFY ===
+# === STEP 11: VERIFY ===
 # Check logs for connection status:
 /log/print where topics~"container"
 
