@@ -1,0 +1,247 @@
+"use client"
+
+import { useEffect, useState, useCallback } from "react"
+import { Loader2, RefreshCw, Tag, ArrowDownUp } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+
+interface MangleRule {
+  _index?: string
+  chain?: string
+  action?: string
+  protocol?: string
+  src_address?: string
+  dst_address?: string
+  src_port?: string
+  dst_port?: string
+  in_interface?: string
+  out_interface?: string
+  new_packet_mark?: string
+  new_connection_mark?: string
+  new_routing_mark?: string
+  passthrough?: string
+  comment?: string
+  disabled?: string
+  bytes?: string
+  packets?: string
+}
+
+interface FirewallMangleSectionProps {
+  deviceId: number
+}
+
+function formatBytes(bytes: string | undefined): string {
+  if (!bytes) return "0"
+  const num = parseInt(bytes, 10)
+  if (isNaN(num)) return bytes
+  if (num < 1024) return `${num} B`
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`
+  if (num < 1024 * 1024 * 1024) return `${(num / 1024 / 1024).toFixed(1)} MB`
+  return `${(num / 1024 / 1024 / 1024).toFixed(1)} GB`
+}
+
+export function FirewallMangleSection({ deviceId }: FirewallMangleSectionProps) {
+  const [rules, setRules] = useState<MangleRule[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedChain, setSelectedChain] = useState<string>("all")
+
+  const fetchData = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/ip/firewall/mangle/print")
+      if (result.success && result.data) {
+        setRules(result.data as MangleRule[])
+      } else {
+        setError(result.error || "Failed to fetch mangle rules")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch mangle rules")
+    } finally {
+      setLoading(false)
+    }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchData(false),
+  })
+
+  useEffect(() => {
+    fetchData(true)
+  }, [fetchData])
+
+  const chains = ["all", ...Array.from(new Set(rules.map(r => r.chain).filter(Boolean)))]
+  const filteredRules = selectedChain === "all"
+    ? rules
+    : rules.filter(rule => rule.chain === selectedChain)
+
+  const isDisabled = (rule: MangleRule) => rule.disabled === "true"
+
+  const getActionColor = (action: string | undefined) => {
+    switch (action) {
+      case "mark-packet": return "bg-purple-500/20 text-purple-400"
+      case "mark-connection": return "bg-blue-500/20 text-blue-400"
+      case "mark-routing": return "bg-cyan-500/20 text-cyan-400"
+      case "change-mss": return "bg-yellow-500/20 text-yellow-400"
+      case "change-ttl": return "bg-orange-500/20 text-orange-400"
+      case "passthrough": return "bg-green-500/20 text-green-400"
+      case "accept": return "bg-green-500/20 text-green-400"
+      case "jump": return "bg-indigo-500/20 text-indigo-400"
+      default: return "bg-secondary text-muted-foreground"
+    }
+  }
+
+  const getChainColor = (chain: string | undefined) => {
+    switch (chain) {
+      case "prerouting": return "bg-blue-500/20 text-blue-400"
+      case "input": return "bg-green-500/20 text-green-400"
+      case "forward": return "bg-yellow-500/20 text-yellow-400"
+      case "output": return "bg-orange-500/20 text-orange-400"
+      case "postrouting": return "bg-purple-500/20 text-purple-400"
+      default: return "bg-secondary text-muted-foreground"
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-lg">
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchData(true)}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          Mangle ({filteredRules.length} rules)
+        </h2>
+        <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
+        </Button>
+      </div>
+
+      {chains.length > 1 && (
+        <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit flex-wrap">
+          {chains.map(chain => (
+            <button
+              key={chain}
+              onClick={() => setSelectedChain(chain)}
+              className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
+                selectedChain === chain ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {chain === "all" ? "All Chains" : chain}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {filteredRules.length === 0 ? (
+        <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
+          <Tag className="h-12 w-12 mx-auto mb-4 opacity-50" />
+          <p>No mangle rules configured</p>
+          <p className="text-sm mt-2">Mangle rules are used for packet marking and QoS</p>
+        </div>
+      ) : (
+        <div className="bg-card rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Chain</th>
+                  <th className="p-4 text-left font-medium">Action</th>
+                  <th className="p-4 text-left font-medium">Protocol</th>
+                  <th className="p-4 text-left font-medium">Src/Dst</th>
+                  <th className="p-4 text-left font-medium">Mark</th>
+                  <th className="p-4 text-left font-medium">Bytes</th>
+                  <th className="p-4 text-left font-medium">Comment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRules.map((rule, idx) => (
+                  <tr
+                    key={`${rule._index}-${idx}`}
+                    className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                      isDisabled(rule) ? "opacity-50" : ""
+                    }`}
+                  >
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{rule._index || idx}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${getChainColor(rule.chain)}`}>
+                        {rule.chain || "-"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${getActionColor(rule.action)}`}>
+                        {rule.action || "-"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-foreground">{rule.protocol || "all"}</span>
+                    </td>
+                    <td className="p-4">
+                      <div className="text-sm">
+                        <div className="text-muted-foreground">
+                          {rule.src_address || "any"} → {rule.dst_address || "any"}
+                        </div>
+                        {(rule.src_port || rule.dst_port) && (
+                          <div className="text-xs text-muted-foreground/70">
+                            :{rule.src_port || "*"} → :{rule.dst_port || "*"}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <div className="text-sm space-y-0.5">
+                        {rule.new_packet_mark && (
+                          <div className="text-purple-400">pkt: {rule.new_packet_mark}</div>
+                        )}
+                        {rule.new_connection_mark && (
+                          <div className="text-blue-400">conn: {rule.new_connection_mark}</div>
+                        )}
+                        {rule.new_routing_mark && (
+                          <div className="text-cyan-400">route: {rule.new_routing_mark}</div>
+                        )}
+                        {!rule.new_packet_mark && !rule.new_connection_mark && !rule.new_routing_mark && (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{formatBytes(rule.bytes)}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground truncate max-w-32 block">
+                        {rule.comment || "-"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,169 @@
+"use client"
+
+import { useEffect, useState, useCallback } from "react"
+import { Loader2, RefreshCw, Layers } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+
+interface VlanInterface {
+  _index?: string
+  name?: string
+  mtu?: string
+  mac_address?: string
+  arp?: string
+  vlan_id?: string
+  interface?: string
+  use_service_tag?: string
+  running?: string
+  disabled?: string
+  comment?: string
+}
+
+interface VlansSectionProps {
+  deviceId: number
+}
+
+export function VlansSection({ deviceId }: VlansSectionProps) {
+  const [vlans, setVlans] = useState<VlanInterface[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchData = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/interface/vlan/print")
+      if (result.success && result.data) {
+        setVlans(result.data as VlanInterface[])
+      } else {
+        setError(result.error || "Failed to fetch VLANs")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch VLANs")
+    } finally {
+      setLoading(false)
+    }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchData(false),
+  })
+
+  useEffect(() => {
+    fetchData(true)
+  }, [fetchData])
+
+  const isRunning = (vlan: VlanInterface) => vlan.running === "true"
+  const isDisabled = (vlan: VlanInterface) => vlan.disabled === "true"
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-lg">
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchData(true)}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          VLANs ({vlans.length})
+        </h2>
+        <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
+        </Button>
+      </div>
+
+      {vlans.length === 0 ? (
+        <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
+          <Layers className="h-12 w-12 mx-auto mb-4 opacity-50" />
+          <p>No VLAN interfaces configured</p>
+          <p className="text-sm mt-2">VLANs allow network segmentation on a single physical interface</p>
+        </div>
+      ) : (
+        <div className="bg-card rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Name</th>
+                  <th className="p-4 text-left font-medium">VLAN ID</th>
+                  <th className="p-4 text-left font-medium">Interface</th>
+                  <th className="p-4 text-left font-medium">MTU</th>
+                  <th className="p-4 text-left font-medium">MAC Address</th>
+                  <th className="p-4 text-left font-medium">Status</th>
+                  <th className="p-4 text-left font-medium">Comment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vlans.map((vlan, idx) => (
+                  <tr
+                    key={`${vlan.name}-${idx}`}
+                    className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                      isDisabled(vlan) ? "opacity-50" : ""
+                    }`}
+                  >
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{vlan._index || idx}</span>
+                    </td>
+                    <td className="p-4">
+                      <div className="flex items-center gap-2">
+                        <Layers className="h-4 w-4 text-cyan-400" />
+                        <span className="text-sm font-medium text-foreground">{vlan.name || "-"}</span>
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-400">
+                        {vlan.vlan_id || "-"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{vlan.interface || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{vlan.mtu || "1500"}</span>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{vlan.mac_address || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                        isRunning(vlan)
+                          ? "bg-green-500/20 text-green-400"
+                          : "bg-secondary text-muted-foreground"
+                      }`}>
+                        {isRunning(vlan) ? "Running" : "Stopped"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground truncate max-w-32 block">
+                        {vlan.comment || "-"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
