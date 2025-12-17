@@ -26,12 +26,27 @@ interface RouteData {
 
 interface IpRoutesSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
+export function IpRoutesSection({ deviceId, searchQuery = "" }: IpRoutesSectionProps) {
   const [routes, setRoutes] = useState<RouteData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter routes based on search query
+  const filteredRoutes = routes.filter(route => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      route.dst_address?.toLowerCase().includes(query) ||
+      route.gateway?.toLowerCase().includes(query) ||
+      route.routing_table?.toLowerCase().includes(query) ||
+      route.pref_src?.toLowerCase().includes(query) ||
+      route.immediate_gw?.toLowerCase().includes(query) ||
+      route.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchRoutes = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -86,7 +101,9 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">IP Routes ({routes.length})</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          IP Routes ({filteredRoutes.length}{searchQuery && ` of ${routes.length}`})
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchRoutes(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
@@ -109,14 +126,14 @@ export function IpRoutesSection({ deviceId }: IpRoutesSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {routes.length === 0 ? (
+              {filteredRoutes.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-muted-foreground">
-                    No routes found
+                    {searchQuery ? `No routes match "${searchQuery}"` : "No routes found"}
                   </td>
                 </tr>
               ) : (
-                routes.map((route, idx) => (
+                filteredRoutes.map((route, idx) => (
                   <tr
                     key={`${route.dst_address}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
