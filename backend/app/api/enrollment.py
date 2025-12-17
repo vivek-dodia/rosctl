@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 logger = logging.getLogger(__name__)
 from pydantic import BaseModel
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -168,24 +168,50 @@ async def adopt_device(
     if pending.payload and pending.payload.get("connection_type"):
         connection_type = pending.payload.get("connection_type")
 
-    # Create adopted device
-    device = Device(
-        connection_mode=ConnectionMode.AGENT.value,
-        serial=pending.serial,
-        board=pending.board,
-        version=pending.version,
-        identity=pending.identity,
-        architecture=pending.architecture,
-        name=data.name or pending.identity or pending.serial,
-        org_id=pending.org_id,
-        device_token=device_token,
-        mqtt_client_id=pending.serial,
-        adopted_at=datetime.now(timezone.utc),
-        status="online",  # Assume online since it just registered
-        last_seen=pending.last_seen,
-        agent_metrics={"connection_type": connection_type},
+    # Check if a device with this serial already exists (re-adoption scenario)
+    existing_result = await db.execute(
+        select(Device).where(
+            and_(
+                Device.serial == pending.serial,
+                Device.connection_mode == ConnectionMode.AGENT.value
+            )
+        )
     )
-    db.add(device)
+    existing_device = existing_result.scalars().first()
+
+    if existing_device:
+        # Update existing device with new token and info
+        device = existing_device
+        device.device_token = device_token
+        device.board = pending.board
+        device.version = pending.version
+        device.identity = pending.identity
+        device.architecture = pending.architecture
+        device.name = data.name or pending.identity or pending.serial
+        device.adopted_at = datetime.now(timezone.utc)
+        device.status = "online"
+        device.last_seen = pending.last_seen
+        device.agent_metrics = {"connection_type": connection_type}
+        logger.info(f"Re-adopting existing device {serial} (id={device.id})")
+    else:
+        # Create new adopted device
+        device = Device(
+            connection_mode=ConnectionMode.AGENT.value,
+            serial=pending.serial,
+            board=pending.board,
+            version=pending.version,
+            identity=pending.identity,
+            architecture=pending.architecture,
+            name=data.name or pending.identity or pending.serial,
+            org_id=pending.org_id,
+            device_token=device_token,
+            mqtt_client_id=pending.serial,
+            adopted_at=datetime.now(timezone.utc),
+            status="online",  # Assume online since it just registered
+            last_seen=pending.last_seen,
+            agent_metrics={"connection_type": connection_type},
+        )
+        db.add(device)
 
     # Remove from pending
     await db.delete(pending)
