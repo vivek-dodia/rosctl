@@ -107,7 +107,8 @@ import { ProfileSection } from "@/components/sections/profile-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
-import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
+import { Loader2, Terminal as TerminalIcon, ShieldX, Search } from "lucide-react"
+import { SectionSearch } from "@/components/section-search"
 
 export default function DevicePage() {
   const params = useParams()
@@ -120,6 +121,13 @@ export default function DevicePage() {
   const [error, setError] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<string | null>(null)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState("")
+
+  // Clear search when section changes
+  const handleSectionChange = (section: string) => {
+    setActiveSection(section)
+    setSearchQuery("")
+  }
 
   // Terminal is only accessible if device has it enabled AND user has permission
   const canAccessTerminal = canManageDevices
@@ -171,21 +179,21 @@ export default function DevicePage() {
 
     switch (activeSection) {
       case "interfaces":
-        return <InterfacesSection deviceId={device.id} />
+        return <InterfacesSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-addresses":
-        return <IpAddressesSection deviceId={device.id} />
+        return <IpAddressesSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-firewall":
-        return <IpFirewallSection deviceId={device.id} />
+        return <IpFirewallSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-routes":
-        return <IpRoutesSection deviceId={device.id} />
+        return <IpRoutesSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-arp":
-        return <IpArpSection deviceId={device.id} />
+        return <IpArpSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-dhcp-server":
-        return <IpDhcpServerSection deviceId={device.id} />
+        return <IpDhcpServerSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-dhcp-client":
-        return <IpDhcpClientSection deviceId={device.id} />
+        return <IpDhcpClientSection deviceId={device.id} searchQuery={searchQuery} />
       case "ip-dns":
-        return <IpDnsSection deviceId={device.id} />
+        return <IpDnsSection deviceId={device.id} searchQuery={searchQuery} />
       case "system-resources":
         return <SystemResourcesSection deviceId={device.id} />
       case "system-identity":
@@ -201,11 +209,11 @@ export default function DevicePage() {
       case "system-reboot":
         return <SystemRebootSection deviceId={device.id} />
       case "neighbors":
-        return <NeighborsSection deviceId={device.id} />
+        return <NeighborsSection deviceId={device.id} searchQuery={searchQuery} />
       case "wireless":
-        return <WirelessSection deviceId={device.id} />
+        return <WirelessSection deviceId={device.id} searchQuery={searchQuery} />
       case "bridge":
-        return <BridgeSection deviceId={device.id} />
+        return <BridgeSection deviceId={device.id} searchQuery={searchQuery} />
       case "tools":
         return <ToolsSection deviceId={device.id} />
       case "user-manager":
@@ -277,20 +285,20 @@ export default function DevicePage() {
         return <PPPSection deviceId={device.id} />
       // Firewall enhanced sections
       case "firewall-nat":
-        return <FirewallNatSection deviceId={device.id} />
+        return <FirewallNatSection deviceId={device.id} searchQuery={searchQuery} />
       case "firewall-mangle":
-        return <FirewallMangleSection deviceId={device.id} />
+        return <FirewallMangleSection deviceId={device.id} searchQuery={searchQuery} />
       case "firewall-connections":
-        return <FirewallConnectionsSection deviceId={device.id} />
+        return <FirewallConnectionsSection deviceId={device.id} searchQuery={searchQuery} />
       case "firewall-address-lists":
-        return <FirewallAddressListsSection deviceId={device.id} />
+        return <FirewallAddressListsSection deviceId={device.id} searchQuery={searchQuery} />
       // Interface type sections
       case "vlans":
-        return <VlansSection deviceId={device.id} />
+        return <VlansSection deviceId={device.id} searchQuery={searchQuery} />
       case "bonding":
-        return <BondingSection deviceId={device.id} />
+        return <BondingSection deviceId={device.id} searchQuery={searchQuery} />
       case "tunnels":
-        return <TunnelsSection deviceId={device.id} />
+        return <TunnelsSection deviceId={device.id} searchQuery={searchQuery} />
       // More VPN sections
       case "vpn-l2tp":
         return <L2tpSection deviceId={device.id} />
@@ -322,13 +330,13 @@ export default function DevicePage() {
         return <SnmpSection deviceId={device.id} />
       // New sections - Network Management
       case "dhcp-leases":
-        return <DhcpLeasesSection deviceId={device.id} />
+        return <DhcpLeasesSection deviceId={device.id} searchQuery={searchQuery} />
       case "netwatch":
-        return <NetwatchSection deviceId={device.id} />
+        return <NetwatchSection deviceId={device.id} searchQuery={searchQuery} />
       case "interface-lists":
-        return <InterfaceListsSection deviceId={device.id} />
+        return <InterfaceListsSection deviceId={device.id} searchQuery={searchQuery} />
       case "radius":
-        return <RadiusSection deviceId={device.id} />
+        return <RadiusSection deviceId={device.id} searchQuery={searchQuery} />
       // Switch sections
       case "switch-chip":
       case "switch-port":
@@ -469,7 +477,7 @@ export default function DevicePage() {
         <main className="flex gap-4 p-4 pt-14 min-h-full">
           <DeviceSidebar
             activeSection={activeSection || "interfaces"}
-            onSectionChange={setActiveSection}
+            onSectionChange={handleSectionChange}
             terminalEnabled={device.terminal_enabled && canAccessTerminal}
             canManageDevices={canManageDevices}
             isAgentMode={isAgentMode}
@@ -482,6 +490,17 @@ export default function DevicePage() {
               onDelete={handleDelete}
             />
             <DeviceStats device={device} />
+
+            {/* Search bar for filterable sections */}
+            {activeSection && !["terminal", "graphs", "tools", "system-backup", "system-reboot"].includes(activeSection) && (
+              <div className="max-w-md">
+                <SectionSearch
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  placeholder={`Search in ${activeSection?.replace(/-/g, ' ')}...`}
+                />
+              </div>
+            )}
 
             {renderSection()}
           </div>

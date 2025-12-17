@@ -26,15 +26,34 @@ interface FirewallRuleData {
 
 interface IpFirewallSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "filter" | "nat" | "mangle"
 
-export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
+export function IpFirewallSection({ deviceId, searchQuery = "" }: IpFirewallSectionProps) {
   const [rules, setRules] = useState<FirewallRuleData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("filter")
+
+  // Filter rules based on search query
+  const filteredRules = rules.filter(rule => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      rule.chain?.toLowerCase().includes(query) ||
+      rule.action?.toLowerCase().includes(query) ||
+      rule.protocol?.toLowerCase().includes(query) ||
+      rule.src_address?.toLowerCase().includes(query) ||
+      rule.dst_address?.toLowerCase().includes(query) ||
+      rule.src_port?.toLowerCase().includes(query) ||
+      rule.dst_port?.toLowerCase().includes(query) ||
+      rule.in_interface?.toLowerCase().includes(query) ||
+      rule.out_interface?.toLowerCase().includes(query) ||
+      rule.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const tabs: { id: TabType; label: string; command: string }[] = [
     { id: "filter", label: "Filter Rules", command: "/ip/firewall/filter/print detail" },
@@ -108,7 +127,9 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">IP Firewall ({rules.length} rules)</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          IP Firewall ({filteredRules.length}{searchQuery && ` of ${rules.length}`} rules)
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchRules(activeTab, false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
@@ -146,14 +167,14 @@ export function IpFirewallSection({ deviceId }: IpFirewallSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {rules.length === 0 ? (
+              {filteredRules.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-8 text-center text-muted-foreground">
-                    No {activeTab} rules found
+                    {searchQuery ? `No rules match "${searchQuery}"` : `No ${activeTab} rules found`}
                   </td>
                 </tr>
               ) : (
-                rules.map((rule, idx) => (
+                filteredRules.map((rule, idx) => (
                   <tr
                     key={`${rule._index}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

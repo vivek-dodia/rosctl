@@ -25,13 +25,27 @@ interface InterfaceData {
 
 interface InterfacesSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
+export function InterfacesSection({ deviceId, searchQuery = "" }: InterfacesSectionProps) {
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
+
+  // Filter interfaces based on search query
+  const filteredInterfaces = interfaces.filter(iface => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      iface.name?.toLowerCase().includes(query) ||
+      iface.default_name?.toLowerCase().includes(query) ||
+      iface.type?.toLowerCase().includes(query) ||
+      iface.mac_address?.toLowerCase().includes(query) ||
+      iface.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchInterfaces = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -104,13 +118,20 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">Interfaces ({interfaces.length})</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          Interfaces ({filteredInterfaces.length}{searchQuery && ` of ${interfaces.length}`})
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchInterfaces(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
+      {filteredInterfaces.length === 0 && searchQuery ? (
+        <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
+          <p>No interfaces match "{searchQuery}"</p>
+        </div>
+      ) : (
       <div className="bg-card rounded-lg overflow-hidden">
         <table className="w-full">
           <thead>
@@ -131,7 +152,7 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
             </tr>
           </thead>
           <tbody>
-            {interfaces.map((iface, idx) => {
+            {filteredInterfaces.map((iface, idx) => {
               const isExpanded = iface.name ? expandedInterfaces.has(iface.name) : false
               const canExpand = iface.name && isRunning(iface)
 
@@ -218,6 +239,7 @@ export function InterfacesSection({ deviceId }: InterfacesSectionProps) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }
