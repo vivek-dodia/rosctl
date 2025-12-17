@@ -29,6 +29,7 @@ interface MangleRule {
 
 interface FirewallMangleSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 function formatBytes(bytes: string | undefined): string {
@@ -41,7 +42,7 @@ function formatBytes(bytes: string | undefined): string {
   return `${(num / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
-export function FirewallMangleSection({ deviceId }: FirewallMangleSectionProps) {
+export function FirewallMangleSection({ deviceId, searchQuery = "" }: FirewallMangleSectionProps) {
   const [rules, setRules] = useState<MangleRule[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -74,9 +75,23 @@ export function FirewallMangleSection({ deviceId }: FirewallMangleSectionProps) 
   }, [fetchData])
 
   const chains = ["all", ...Array.from(new Set(rules.map(r => r.chain).filter(Boolean)))]
-  const filteredRules = selectedChain === "all"
-    ? rules
-    : rules.filter(rule => rule.chain === selectedChain)
+  const filteredRules = rules.filter(rule => {
+    const chainMatch = selectedChain === "all" || rule.chain === selectedChain
+    if (!chainMatch) return false
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      rule.chain?.toLowerCase().includes(query) ||
+      rule.action?.toLowerCase().includes(query) ||
+      rule.protocol?.toLowerCase().includes(query) ||
+      rule.src_address?.toLowerCase().includes(query) ||
+      rule.dst_address?.toLowerCase().includes(query) ||
+      rule.new_packet_mark?.toLowerCase().includes(query) ||
+      rule.new_connection_mark?.toLowerCase().includes(query) ||
+      rule.new_routing_mark?.toLowerCase().includes(query) ||
+      rule.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const isDisabled = (rule: MangleRule) => rule.disabled === "true"
 
@@ -129,7 +144,7 @@ export function FirewallMangleSection({ deviceId }: FirewallMangleSectionProps) 
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Mangle ({filteredRules.length} rules)
+          Mangle ({filteredRules.length}{searchQuery && ` of ${rules.filter(r => selectedChain === "all" || r.chain === selectedChain).length}`} rules)
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -156,8 +171,8 @@ export function FirewallMangleSection({ deviceId }: FirewallMangleSectionProps) 
       {filteredRules.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Tag className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No mangle rules configured</p>
-          <p className="text-sm mt-2">Mangle rules are used for packet marking and QoS</p>
+          <p>{searchQuery ? `No rules match "${searchQuery}"` : "No mangle rules configured"}</p>
+          {!searchQuery && <p className="text-sm mt-2">Mangle rules are used for packet marking and QoS</p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">

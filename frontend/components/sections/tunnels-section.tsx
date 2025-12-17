@@ -49,17 +49,34 @@ interface IpipTunnel {
 
 interface TunnelsSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "eoip" | "gre" | "ipip"
 
-export function TunnelsSection({ deviceId }: TunnelsSectionProps) {
+export function TunnelsSection({ deviceId, searchQuery = "" }: TunnelsSectionProps) {
   const [eoipTunnels, setEoipTunnels] = useState<EoipTunnel[]>([])
   const [greTunnels, setGreTunnels] = useState<GreTunnel[]>([])
   const [ipipTunnels, setIpipTunnels] = useState<IpipTunnel[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("eoip")
+
+  // Filter based on search query
+  const filterTunnel = (tunnel: EoipTunnel | GreTunnel | IpipTunnel) => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      tunnel.name?.toLowerCase().includes(query) ||
+      tunnel.local_address?.toLowerCase().includes(query) ||
+      tunnel.remote_address?.toLowerCase().includes(query) ||
+      tunnel.comment?.toLowerCase().includes(query)
+    )
+  }
+
+  const filteredEoipTunnels = eoipTunnels.filter(filterTunnel)
+  const filteredGreTunnels = greTunnels.filter(filterTunnel)
+  const filteredIpipTunnels = ipipTunnels.filter(filterTunnel)
 
   const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -108,9 +125,17 @@ export function TunnelsSection({ deviceId }: TunnelsSectionProps) {
 
   const getCurrentTunnels = () => {
     switch (activeTab) {
-      case "eoip": return eoipTunnels
-      case "gre": return greTunnels
-      case "ipip": return ipipTunnels
+      case "eoip": return filteredEoipTunnels
+      case "gre": return filteredGreTunnels
+      case "ipip": return filteredIpipTunnels
+    }
+  }
+
+  const getTotalTunnels = () => {
+    switch (activeTab) {
+      case "eoip": return eoipTunnels.length
+      case "gre": return greTunnels.length
+      case "ipip": return ipipTunnels.length
     }
   }
 
@@ -140,7 +165,7 @@ export function TunnelsSection({ deviceId }: TunnelsSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Tunnels ({tunnels.length})
+          Tunnels ({tunnels.length}{searchQuery && ` of ${getTotalTunnels()}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -181,12 +206,12 @@ export function TunnelsSection({ deviceId }: TunnelsSectionProps) {
       {tunnels.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Waypoints className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No {activeTab.toUpperCase()} tunnels configured</p>
-          <p className="text-sm mt-2">
+          <p>{searchQuery ? `No tunnels match "${searchQuery}"` : `No ${activeTab.toUpperCase()} tunnels configured`}</p>
+          {!searchQuery && <p className="text-sm mt-2">
             {activeTab === "eoip" && "EoIP creates Layer 2 tunnels over IP"}
             {activeTab === "gre" && "GRE encapsulates packets for point-to-point links"}
             {activeTab === "ipip" && "IPIP creates simple IP-over-IP tunnels"}
-          </p>
+          </p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">

@@ -35,16 +35,40 @@ interface DhcpLeaseData {
 
 interface IpDhcpServerSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "servers" | "leases"
 
-export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
+export function IpDhcpServerSection({ deviceId, searchQuery = "" }: IpDhcpServerSectionProps) {
   const [servers, setServers] = useState<DhcpServerData[]>([])
   const [leases, setLeases] = useState<DhcpLeaseData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("servers")
+
+  // Filter based on search query
+  const filteredServers = servers.filter(server => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      server.name?.toLowerCase().includes(query) ||
+      server.interface?.toLowerCase().includes(query) ||
+      server.address_pool?.toLowerCase().includes(query)
+    )
+  })
+
+  const filteredLeases = leases.filter(lease => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      lease.address?.toLowerCase().includes(query) ||
+      lease.mac_address?.toLowerCase().includes(query) ||
+      lease.host_name?.toLowerCase().includes(query) ||
+      lease.server?.toLowerCase().includes(query) ||
+      lease.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const tabs: { id: TabType; label: string; command: string }[] = [
     { id: "servers", label: "DHCP Servers", command: "/ip/dhcp-server/print detail" },
@@ -110,7 +134,7 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          DHCP Server ({activeTab === "servers" ? servers.length : leases.length} {activeTab})
+          DHCP Server ({activeTab === "servers" ? filteredServers.length : filteredLeases.length}{searchQuery && ` of ${activeTab === "servers" ? servers.length : leases.length}`} {activeTab})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -147,14 +171,14 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {servers.length === 0 ? (
+                {filteredServers.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="p-8 text-center text-muted-foreground">
-                      No DHCP servers configured
+                      {searchQuery ? `No servers match "${searchQuery}"` : "No DHCP servers configured"}
                     </td>
                   </tr>
                 ) : (
-                  servers.map((server, idx) => (
+                  filteredServers.map((server, idx) => (
                     <tr
                       key={`${server.name}-${idx}`}
                       className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
@@ -209,14 +233,14 @@ export function IpDhcpServerSection({ deviceId }: IpDhcpServerSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {leases.length === 0 ? (
+                {filteredLeases.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      No DHCP leases found
+                      {searchQuery ? `No leases match "${searchQuery}"` : "No DHCP leases found"}
                     </td>
                   </tr>
                 ) : (
-                  leases.map((lease, idx) => (
+                  filteredLeases.map((lease, idx) => (
                     <tr
                       key={`${lease.address}-${idx}`}
                       className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

@@ -25,12 +25,26 @@ interface BondingInterface {
 
 interface BondingSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function BondingSection({ deviceId }: BondingSectionProps) {
+export function BondingSection({ deviceId, searchQuery = "" }: BondingSectionProps) {
   const [bonds, setBonds] = useState<BondingInterface[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter based on search query
+  const filteredBonds = bonds.filter(bond => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      bond.name?.toLowerCase().includes(query) ||
+      bond.mode?.toLowerCase().includes(query) ||
+      bond.slaves?.toLowerCase().includes(query) ||
+      bond.mac_address?.toLowerCase().includes(query) ||
+      bond.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -98,7 +112,7 @@ export function BondingSection({ deviceId }: BondingSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Bonding ({bonds.length})
+          Bonding ({filteredBonds.length}{searchQuery && ` of ${bonds.length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -106,11 +120,11 @@ export function BondingSection({ deviceId }: BondingSectionProps) {
         </Button>
       </div>
 
-      {bonds.length === 0 ? (
+      {filteredBonds.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Link2 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No bonding interfaces configured</p>
-          <p className="text-sm mt-2">Bonding combines multiple interfaces for redundancy or increased throughput</p>
+          <p>{searchQuery ? `No bonds match "${searchQuery}"` : "No bonding interfaces configured"}</p>
+          {!searchQuery && <p className="text-sm mt-2">Bonding combines multiple interfaces for redundancy or increased throughput</p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
@@ -129,7 +143,7 @@ export function BondingSection({ deviceId }: BondingSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {bonds.map((bond, idx) => (
+                {filteredBonds.map((bond, idx) => (
                   <tr
                     key={`${bond.name}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

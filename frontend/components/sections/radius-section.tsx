@@ -28,13 +28,26 @@ interface RadiusIncoming {
 
 interface RadiusSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function RadiusSection({ deviceId }: RadiusSectionProps) {
+export function RadiusSection({ deviceId, searchQuery = "" }: RadiusSectionProps) {
   const [servers, setServers] = useState<RadiusServer[]>([])
   const [incoming, setIncoming] = useState<RadiusIncoming | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter based on search query
+  const filteredServers = servers.filter(server => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      server.address?.toLowerCase().includes(query) ||
+      server.service?.toLowerCase().includes(query) ||
+      server.domain?.toLowerCase().includes(query) ||
+      server.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -92,7 +105,7 @@ export function RadiusSection({ deviceId }: RadiusSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          RADIUS ({servers.length} servers)
+          RADIUS ({filteredServers.length}{searchQuery && ` of ${servers.length}`} servers)
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -122,11 +135,11 @@ export function RadiusSection({ deviceId }: RadiusSectionProps) {
         </div>
       )}
 
-      {servers.length === 0 ? (
+      {filteredServers.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Key className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No RADIUS servers configured</p>
-          <p className="text-sm mt-2">RADIUS is used for centralized authentication</p>
+          <p>{searchQuery ? `No servers match "${searchQuery}"` : "No RADIUS servers configured"}</p>
+          {!searchQuery && <p className="text-sm mt-2">RADIUS is used for centralized authentication</p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
@@ -144,7 +157,7 @@ export function RadiusSection({ deviceId }: RadiusSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {servers.map((server, idx) => (
+                {filteredServers.map((server, idx) => (
                   <tr
                     key={`${server.address}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

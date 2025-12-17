@@ -41,16 +41,37 @@ interface BridgePortData {
 
 interface BridgeSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "bridges" | "ports"
 
-export function BridgeSection({ deviceId }: BridgeSectionProps) {
+export function BridgeSection({ deviceId, searchQuery = "" }: BridgeSectionProps) {
   const [bridges, setBridges] = useState<BridgeData[]>([])
   const [ports, setPorts] = useState<BridgePortData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("bridges")
+
+  // Filter based on search query
+  const filteredBridges = bridges.filter(bridge => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      bridge.name?.toLowerCase().includes(query) ||
+      bridge.mac_address?.toLowerCase().includes(query) ||
+      bridge.protocol_mode?.toLowerCase().includes(query)
+    )
+  })
+
+  const filteredPorts = ports.filter(port => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      port.interface?.toLowerCase().includes(query) ||
+      port.bridge?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -114,7 +135,7 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Bridge ({activeTab === "bridges" ? bridges.length : ports.length})
+          Bridge ({activeTab === "bridges" ? filteredBridges.length : filteredPorts.length}{searchQuery && ` of ${activeTab === "bridges" ? bridges.length : ports.length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -157,14 +178,14 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {bridges.length === 0 ? (
+                {filteredBridges.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      No bridges configured
+                      {searchQuery ? `No bridges match "${searchQuery}"` : "No bridges configured"}
                     </td>
                   </tr>
                 ) : (
-                  bridges.map((bridge, idx) => (
+                  filteredBridges.map((bridge, idx) => (
                     <tr
                       key={`${bridge.name}-${idx}`}
                       className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
@@ -233,14 +254,14 @@ export function BridgeSection({ deviceId }: BridgeSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {ports.length === 0 ? (
+                {filteredPorts.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="p-8 text-center text-muted-foreground">
-                      No bridge ports configured
+                      {searchQuery ? `No ports match "${searchQuery}"` : "No bridge ports configured"}
                     </td>
                   </tr>
                 ) : (
-                  ports.map((port, idx) => (
+                  filteredPorts.map((port, idx) => (
                     <tr
                       key={`${port.interface}-${idx}`}
                       className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${

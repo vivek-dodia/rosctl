@@ -43,16 +43,40 @@ interface WirelessRegistrationData {
 
 interface WirelessSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "interfaces" | "registrations"
 
-export function WirelessSection({ deviceId }: WirelessSectionProps) {
+export function WirelessSection({ deviceId, searchQuery = "" }: WirelessSectionProps) {
   const [interfaces, setInterfaces] = useState<WirelessInterfaceData[]>([])
   const [registrations, setRegistrations] = useState<WirelessRegistrationData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("interfaces")
+
+  // Filter based on search query
+  const filteredInterfaces = interfaces.filter(iface => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      iface.name?.toLowerCase().includes(query) ||
+      iface.ssid?.toLowerCase().includes(query) ||
+      iface.mac_address?.toLowerCase().includes(query) ||
+      iface.mode?.toLowerCase().includes(query) ||
+      iface.frequency?.toLowerCase().includes(query)
+    )
+  })
+
+  const filteredRegistrations = registrations.filter(reg => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      reg.interface?.toLowerCase().includes(query) ||
+      reg.mac_address?.toLowerCase().includes(query) ||
+      reg.signal_strength?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -116,7 +140,7 @@ export function WirelessSection({ deviceId }: WirelessSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Wireless ({activeTab === "interfaces" ? interfaces.length : registrations.length})
+          Wireless ({activeTab === "interfaces" ? filteredInterfaces.length : filteredRegistrations.length}{searchQuery && ` of ${activeTab === "interfaces" ? interfaces.length : registrations.length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -144,9 +168,9 @@ export function WirelessSection({ deviceId }: WirelessSectionProps) {
       </div>
 
       {activeTab === "interfaces" ? (
-        interfaces.length === 0 ? (
+        filteredInterfaces.length === 0 ? (
           <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
-            No wireless interfaces found
+            {searchQuery ? `No interfaces match "${searchQuery}"` : "No wireless interfaces found"}
           </div>
         ) : (
           <div className="bg-card rounded-lg overflow-hidden">
@@ -165,7 +189,7 @@ export function WirelessSection({ deviceId }: WirelessSectionProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {interfaces.map((iface, idx) => (
+                  {filteredInterfaces.map((iface, idx) => (
                     <tr
                       key={`${iface.name}-${idx}`}
                       className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
@@ -231,9 +255,9 @@ export function WirelessSection({ deviceId }: WirelessSectionProps) {
             </div>
           </div>
         )
-      ) : registrations.length === 0 ? (
+      ) : filteredRegistrations.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
-          No wireless clients registered
+          {searchQuery ? `No registrations match "${searchQuery}"` : "No wireless clients registered"}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
@@ -251,7 +275,7 @@ export function WirelessSection({ deviceId }: WirelessSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {registrations.map((reg, idx) => (
+                {filteredRegistrations.map((reg, idx) => (
                   <tr
                     key={`${reg.mac_address}-${idx}`}
                     className="border-b border-border last:border-0 hover:bg-secondary transition-colors"

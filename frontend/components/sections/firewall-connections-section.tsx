@@ -28,6 +28,7 @@ interface Connection {
 
 interface FirewallConnectionsSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 function formatBytes(bytes: string | undefined): string {
@@ -40,7 +41,7 @@ function formatBytes(bytes: string | undefined): string {
   return `${(num / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
-export function FirewallConnectionsSection({ deviceId }: FirewallConnectionsSectionProps) {
+export function FirewallConnectionsSection({ deviceId, searchQuery = "" }: FirewallConnectionsSectionProps) {
   const [connections, setConnections] = useState<Connection[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -73,9 +74,20 @@ export function FirewallConnectionsSection({ deviceId }: FirewallConnectionsSect
   }, [fetchData])
 
   const protocols = ["all", ...Array.from(new Set(connections.map(c => c.protocol).filter(Boolean)))]
-  const filteredConnections = selectedProtocol === "all"
-    ? connections
-    : connections.filter(conn => conn.protocol === selectedProtocol)
+  const filteredConnections = connections.filter(conn => {
+    const protocolMatch = selectedProtocol === "all" || conn.protocol === selectedProtocol
+    if (!protocolMatch) return false
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      conn.protocol?.toLowerCase().includes(query) ||
+      conn.src_address?.toLowerCase().includes(query) ||
+      conn.dst_address?.toLowerCase().includes(query) ||
+      conn.tcp_state?.toLowerCase().includes(query) ||
+      conn.connection_mark?.toLowerCase().includes(query) ||
+      conn.connection_type?.toLowerCase().includes(query)
+    )
+  })
 
   const getProtocolColor = (protocol: string | undefined) => {
     switch (protocol) {
@@ -132,7 +144,7 @@ export function FirewallConnectionsSection({ deviceId }: FirewallConnectionsSect
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          Active Connections ({filteredConnections.length})
+          Active Connections ({filteredConnections.length}{searchQuery && ` of ${connections.filter(c => selectedProtocol === "all" || c.protocol === selectedProtocol).length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -179,7 +191,7 @@ export function FirewallConnectionsSection({ deviceId }: FirewallConnectionsSect
       {filteredConnections.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Cable className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No active connections</p>
+          <p>{searchQuery ? `No connections match "${searchQuery}"` : "No active connections"}</p>
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">

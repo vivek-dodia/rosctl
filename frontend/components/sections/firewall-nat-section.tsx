@@ -27,6 +27,7 @@ interface NatRule {
 
 interface FirewallNatSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
 type TabType = "srcnat" | "dstnat"
@@ -41,7 +42,7 @@ function formatBytes(bytes: string | undefined): string {
   return `${(num / 1024 / 1024 / 1024).toFixed(1)} GB`
 }
 
-export function FirewallNatSection({ deviceId }: FirewallNatSectionProps) {
+export function FirewallNatSection({ deviceId, searchQuery = "" }: FirewallNatSectionProps) {
   const [rules, setRules] = useState<NatRule[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -73,9 +74,23 @@ export function FirewallNatSection({ deviceId }: FirewallNatSectionProps) {
     fetchData(true)
   }, [fetchData])
 
-  const filteredRules = rules.filter(rule =>
-    activeTab === "srcnat" ? rule.chain === "srcnat" : rule.chain === "dstnat"
-  )
+  // Filter by chain and search query
+  const filteredRules = rules.filter(rule => {
+    const chainMatch = activeTab === "srcnat" ? rule.chain === "srcnat" : rule.chain === "dstnat"
+    if (!chainMatch) return false
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      rule.action?.toLowerCase().includes(query) ||
+      rule.protocol?.toLowerCase().includes(query) ||
+      rule.src_address?.toLowerCase().includes(query) ||
+      rule.dst_address?.toLowerCase().includes(query) ||
+      rule.dst_port?.toLowerCase().includes(query) ||
+      rule.to_addresses?.toLowerCase().includes(query) ||
+      rule.to_ports?.toLowerCase().includes(query) ||
+      rule.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const isDisabled = (rule: NatRule) => rule.disabled === "true"
 
@@ -116,7 +131,7 @@ export function FirewallNatSection({ deviceId }: FirewallNatSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          NAT ({filteredRules.length} rules)
+          NAT ({filteredRules.length}{searchQuery && ` of ${rules.filter(r => r.chain === activeTab).length}`} rules)
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -148,7 +163,7 @@ export function FirewallNatSection({ deviceId }: FirewallNatSectionProps) {
       {filteredRules.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <ArrowRightLeft className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No {activeTab.toUpperCase()} rules configured</p>
+          <p>{searchQuery ? `No rules match "${searchQuery}"` : `No ${activeTab.toUpperCase()} rules configured`}</p>
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
