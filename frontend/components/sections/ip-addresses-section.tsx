@@ -18,12 +18,25 @@ interface IpAddressData {
 
 interface IpAddressesSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
+export function IpAddressesSection({ deviceId, searchQuery = "" }: IpAddressesSectionProps) {
   const [addresses, setAddresses] = useState<IpAddressData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter addresses based on search query
+  const filteredAddresses = addresses.filter(addr => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      addr.address?.toLowerCase().includes(query) ||
+      addr.network?.toLowerCase().includes(query) ||
+      addr.interface?.toLowerCase().includes(query) ||
+      addr.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchAddresses = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -77,13 +90,20 @@ export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">IP Addresses ({addresses.length})</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          IP Addresses ({filteredAddresses.length}{searchQuery && ` of ${addresses.length}`})
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchAddresses(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
+      {filteredAddresses.length === 0 && searchQuery ? (
+        <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
+          <p>No addresses match "{searchQuery}"</p>
+        </div>
+      ) : (
       <div className="bg-card rounded-lg overflow-hidden">
         <table className="w-full">
           <thead>
@@ -97,7 +117,7 @@ export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
             </tr>
           </thead>
           <tbody>
-            {addresses.map((addr, idx) => (
+            {filteredAddresses.map((addr, idx) => (
               <tr
                 key={`${addr.address}-${idx}`}
                 className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
@@ -150,6 +170,7 @@ export function IpAddressesSection({ deviceId }: IpAddressesSectionProps) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }

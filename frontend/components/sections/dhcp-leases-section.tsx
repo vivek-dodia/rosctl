@@ -26,9 +26,10 @@ interface DhcpLease {
 
 interface DhcpLeasesSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function DhcpLeasesSection({ deviceId }: DhcpLeasesSectionProps) {
+export function DhcpLeasesSection({ deviceId, searchQuery = "" }: DhcpLeasesSectionProps) {
   const [leases, setLeases] = useState<DhcpLease[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -60,11 +61,23 @@ export function DhcpLeasesSection({ deviceId }: DhcpLeasesSectionProps) {
     fetchData(true)
   }, [fetchData])
 
+  // Apply both status filter and search query
   const filteredLeases = leases.filter(lease => {
-    if (filter === "all") return true
-    if (filter === "bound") return lease.status === "bound"
-    if (filter === "waiting") return lease.status === "waiting"
-    return true
+    // Status filter
+    if (filter === "bound" && lease.status !== "bound") return false
+    if (filter === "waiting" && lease.status !== "waiting") return false
+
+    // Search filter
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      lease.address?.toLowerCase().includes(query) ||
+      lease.mac_address?.toLowerCase().includes(query) ||
+      lease.host_name?.toLowerCase().includes(query) ||
+      lease.server?.toLowerCase().includes(query) ||
+      lease.comment?.toLowerCase().includes(query) ||
+      lease.active_address?.toLowerCase().includes(query)
+    )
   })
 
   const getStatusIcon = (status: string | undefined) => {
@@ -112,7 +125,7 @@ export function DhcpLeasesSection({ deviceId }: DhcpLeasesSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          DHCP Leases ({filteredLeases.length})
+          DHCP Leases ({filteredLeases.length}{(searchQuery || filter !== "all") && ` of ${leases.length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -158,7 +171,7 @@ export function DhcpLeasesSection({ deviceId }: DhcpLeasesSectionProps) {
       {filteredLeases.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Users className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No DHCP leases found</p>
+          <p>{searchQuery ? `No leases match "${searchQuery}"` : "No DHCP leases found"}</p>
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
