@@ -521,6 +521,48 @@ async def get_interface_traffic(
             detail="Device not found",
         )
 
+    # Handle agent mode devices
+    if device.connection_mode == "agent":
+        # Fetch interface data via agent
+        fetch_result = await execute_agent_fetch(device, "/interface", db)
+        if not fetch_result.success:
+            return InterfaceTrafficResponse(
+                success=False,
+                error=fetch_result.error or "Failed to fetch interface data",
+            )
+
+        # Find the specific interface
+        target_interface = None
+        for iface in (fetch_result.data or []):
+            if iface.get("name") == interface_name:
+                target_interface = iface
+                break
+
+        if target_interface is None:
+            return InterfaceTrafficResponse(
+                success=False,
+                error=f"Interface '{interface_name}' not found",
+            )
+
+        # Parse the byte counters (keys are already normalized with underscores)
+        rx_bytes = int(target_interface.get("rx_byte", "0"))
+        tx_bytes = int(target_interface.get("tx_byte", "0"))
+        rx_packets = int(target_interface.get("rx_packet", "0"))
+        tx_packets = int(target_interface.get("tx_packet", "0"))
+
+        return InterfaceTrafficResponse(
+            success=True,
+            data=InterfaceTrafficData(
+                name=interface_name,
+                rx_bytes=rx_bytes,
+                tx_bytes=tx_bytes,
+                rx_packets=rx_packets,
+                tx_packets=tx_packets,
+                timestamp=datetime.now(timezone.utc),
+            ),
+        )
+
+    # Direct API connection for non-agent devices
     try:
         connection = get_api_connection(device)
         api = connection.get_api()
