@@ -298,11 +298,14 @@ async def agent_websocket(
                 await db.commit()
 
                 # Register with agent manager
+                # Remove keys that we pass explicitly to avoid duplicate keyword arguments
+                registration_info = {k: v for k, v in payload.items()
+                                    if k not in ('enrollment_key', 'device_token', 'serial')}
                 agent = await agent_manager.register_agent(
                     websocket=websocket,
                     serial=agent_serial,
                     device_token=device_token,
-                    **payload
+                    **registration_info
                 )
                 agent.device_id = device.id
                 agent.adopted = True
@@ -365,11 +368,14 @@ async def agent_websocket(
                 await db.commit()
 
                 # Register with agent manager (not adopted)
+                # Remove keys that we pass explicitly to avoid duplicate keyword arguments
+                registration_info = {k: v for k, v in payload.items()
+                                    if k not in ('enrollment_key', 'device_token', 'serial')}
                 agent = await agent_manager.register_agent(
                     websocket=websocket,
                     serial=agent_serial,
                     enrollment_key=enrollment_key,
-                    **payload
+                    **registration_info
                 )
 
                 logger.info(f"Pending agent connected: {agent_serial}")
@@ -414,9 +420,14 @@ async def agent_websocket(
             # Update device status to offline
             async with async_session_maker() as db:
                 result = await db.execute(
-                    select(Device).where(Device.serial == agent_serial)
+                    select(Device).where(
+                        and_(
+                            Device.serial == agent_serial,
+                            Device.connection_mode == ConnectionMode.AGENT.value
+                        )
+                    )
                 )
-                device = result.scalar_one_or_none()
+                device = result.scalars().first()
                 if device:
                     device.status = "offline"
                     device.last_seen = datetime.now(timezone.utc)
@@ -429,9 +440,14 @@ async def handle_agent_heartbeat(serial: str, payload: dict):
 
     async with async_session_maker() as db:
         result = await db.execute(
-            select(Device).where(Device.serial == serial)
+            select(Device).where(
+                and_(
+                    Device.serial == serial,
+                    Device.connection_mode == ConnectionMode.AGENT.value
+                )
+            )
         )
-        device = result.scalar_one_or_none()
+        device = result.scalars().first()
 
         if device:
             device.last_seen = datetime.now(timezone.utc)
