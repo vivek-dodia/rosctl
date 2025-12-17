@@ -30,6 +30,36 @@ import { UserManagerSection } from "@/components/sections/user-manager-section"
 import { QueuesSection } from "@/components/sections/queues-section"
 import { TerminalSection } from "@/components/sections/terminal-section"
 import { GraphsSection } from "@/components/sections/graphs-section"
+import { LogsSection } from "@/components/sections/logs-section"
+import { FilesSection } from "@/components/sections/files-section"
+import { PackagesSection } from "@/components/sections/packages-section"
+import { ServicesSection } from "@/components/sections/services-section"
+import { HealthSection } from "@/components/sections/health-section"
+import { CertificatesSection } from "@/components/sections/certificates-section"
+import { ContainersSection } from "@/components/sections/containers-section"
+import { IPv6Section } from "@/components/sections/ipv6-section"
+import { HotspotSection } from "@/components/sections/hotspot-section"
+import { WireGuardSection } from "@/components/sections/wireguard-section"
+import { CapsManSection } from "@/components/sections/capsman-section"
+import { PPPSection } from "@/components/sections/ppp-section"
+import { FirewallNatSection } from "@/components/sections/firewall-nat-section"
+import { FirewallMangleSection } from "@/components/sections/firewall-mangle-section"
+import { FirewallConnectionsSection } from "@/components/sections/firewall-connections-section"
+import { FirewallAddressListsSection } from "@/components/sections/firewall-address-lists-section"
+import { VlansSection } from "@/components/sections/vlans-section"
+import { BondingSection } from "@/components/sections/bonding-section"
+import { TunnelsSection } from "@/components/sections/tunnels-section"
+import { L2tpSection } from "@/components/sections/l2tp-section"
+import { SstpSection } from "@/components/sections/sstp-section"
+import { OpenVpnSection } from "@/components/sections/openvpn-section"
+import { IpsecSection } from "@/components/sections/ipsec-section"
+import { RoutingSection } from "@/components/sections/routing-section"
+import { SystemNtpSection } from "@/components/sections/system-ntp-section"
+import { SystemClockSection } from "@/components/sections/system-clock-section"
+import { SystemRouterboardSection } from "@/components/sections/system-routerboard-section"
+import { SystemLicenseSection } from "@/components/sections/system-license-section"
+import { SystemHistorySection } from "@/components/sections/system-history-section"
+import { SnmpSection } from "@/components/sections/snmp-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
@@ -177,6 +207,75 @@ export default function DevicePage() {
         return <Terminal deviceId={device.id} deviceName={device.identity || device.name || device.host} />
       case "graphs":
         return <GraphsSection />
+      case "logs":
+        return <LogsSection deviceId={device.id} />
+      case "files":
+        return <FilesSection deviceId={device.id} />
+      case "system-packages":
+        return <PackagesSection deviceId={device.id} />
+      case "ip-services":
+        return <ServicesSection deviceId={device.id} />
+      case "system-health":
+        return <HealthSection deviceId={device.id} />
+      case "system-certificates":
+        return <CertificatesSection deviceId={device.id} />
+      case "containers":
+        return <ContainersSection deviceId={device.id} />
+      case "ipv6":
+        return <IPv6Section deviceId={device.id} />
+      case "ip-hotspot":
+        return <HotspotSection deviceId={device.id} />
+      case "vpn-wireguard":
+        return <WireGuardSection deviceId={device.id} />
+      case "capsman":
+        return <CapsManSection deviceId={device.id} />
+      case "vpn-ppp":
+        return <PPPSection deviceId={device.id} />
+      // Firewall enhanced sections
+      case "firewall-nat":
+        return <FirewallNatSection deviceId={device.id} />
+      case "firewall-mangle":
+        return <FirewallMangleSection deviceId={device.id} />
+      case "firewall-connections":
+        return <FirewallConnectionsSection deviceId={device.id} />
+      case "firewall-address-lists":
+        return <FirewallAddressListsSection deviceId={device.id} />
+      // Interface type sections
+      case "vlans":
+        return <VlansSection deviceId={device.id} />
+      case "bonding":
+        return <BondingSection deviceId={device.id} />
+      case "tunnels":
+        return <TunnelsSection deviceId={device.id} />
+      // More VPN sections
+      case "vpn-l2tp":
+        return <L2tpSection deviceId={device.id} />
+      case "vpn-sstp":
+        return <SstpSection deviceId={device.id} />
+      case "vpn-openvpn":
+        return <OpenVpnSection deviceId={device.id} />
+      case "vpn-ipsec":
+        return <IpsecSection deviceId={device.id} />
+      // Routing sections
+      case "routing-bgp":
+      case "routing-ospf":
+      case "routing-tables":
+      case "routing-filters":
+        return <RoutingSection deviceId={device.id} />
+      // System enhanced sections
+      case "system-ntp":
+        return <SystemNtpSection deviceId={device.id} />
+      case "system-clock":
+        return <SystemClockSection deviceId={device.id} />
+      case "system-routerboard":
+        return <SystemRouterboardSection deviceId={device.id} />
+      case "system-license":
+        return <SystemLicenseSection deviceId={device.id} />
+      case "system-history":
+        return <SystemHistorySection deviceId={device.id} />
+      // SNMP
+      case "snmp":
+        return <SnmpSection deviceId={device.id} />
       default:
         return (
           <div className="flex items-center justify-center h-64 bg-card rounded-lg">

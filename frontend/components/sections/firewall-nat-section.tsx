@@ -1,0 +1,222 @@
+"use client"
+
+import { useEffect, useState, useCallback } from "react"
+import { Loader2, RefreshCw, ArrowRightLeft, ArrowDownToLine, ArrowUpFromLine } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+
+interface NatRule {
+  _index?: string
+  chain?: string
+  action?: string
+  protocol?: string
+  src_address?: string
+  dst_address?: string
+  src_port?: string
+  dst_port?: string
+  in_interface?: string
+  out_interface?: string
+  to_addresses?: string
+  to_ports?: string
+  comment?: string
+  disabled?: string
+  bytes?: string
+  packets?: string
+}
+
+interface FirewallNatSectionProps {
+  deviceId: number
+}
+
+type TabType = "srcnat" | "dstnat"
+
+function formatBytes(bytes: string | undefined): string {
+  if (!bytes) return "0"
+  const num = parseInt(bytes, 10)
+  if (isNaN(num)) return bytes
+  if (num < 1024) return `${num} B`
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`
+  if (num < 1024 * 1024 * 1024) return `${(num / 1024 / 1024).toFixed(1)} MB`
+  return `${(num / 1024 / 1024 / 1024).toFixed(1)} GB`
+}
+
+export function FirewallNatSection({ deviceId }: FirewallNatSectionProps) {
+  const [rules, setRules] = useState<NatRule[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<TabType>("dstnat")
+
+  const fetchData = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true)
+    setError(null)
+    try {
+      const result = await api.executeCommand(deviceId, "/ip/firewall/nat/print")
+      if (result.success && result.data) {
+        setRules(result.data as NatRule[])
+      } else {
+        setError(result.error || "Failed to fetch NAT rules")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch NAT rules")
+    } finally {
+      setLoading(false)
+    }
+  }, [deviceId])
+
+  const { isRefreshing } = useAutoRefresh({
+    interval: 10000,
+    onRefresh: () => fetchData(false),
+  })
+
+  useEffect(() => {
+    fetchData(true)
+  }, [fetchData])
+
+  const filteredRules = rules.filter(rule =>
+    activeTab === "srcnat" ? rule.chain === "srcnat" : rule.chain === "dstnat"
+  )
+
+  const isDisabled = (rule: NatRule) => rule.disabled === "true"
+
+  const getActionColor = (action: string | undefined) => {
+    switch (action) {
+      case "masquerade": return "bg-green-500/20 text-green-400"
+      case "src-nat": return "bg-blue-500/20 text-blue-400"
+      case "dst-nat": return "bg-purple-500/20 text-purple-400"
+      case "redirect": return "bg-yellow-500/20 text-yellow-400"
+      case "netmap": return "bg-cyan-500/20 text-cyan-400"
+      case "accept": return "bg-green-500/20 text-green-400"
+      case "drop": return "bg-red-500/20 text-red-400"
+      default: return "bg-secondary text-muted-foreground"
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 bg-card rounded-lg">
+        <Loader2 className="h-6 w-6 animate-spin text-foreground" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
+        <p className="text-red-500 mb-4">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => fetchData(true)}>
+          <RefreshCw className="h-4 w-4 mr-2" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          NAT ({filteredRules.length} rules)
+        </h2>
+        <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+          {isRefreshing ? "Refreshing..." : "Refresh"}
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit">
+        <button
+          onClick={() => setActiveTab("dstnat")}
+          className={`px-4 py-2 text-sm rounded-lg transition-colors flex items-center gap-2 ${
+            activeTab === "dstnat" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ArrowDownToLine className="h-4 w-4" />
+          DSTNAT (Port Forward)
+        </button>
+        <button
+          onClick={() => setActiveTab("srcnat")}
+          className={`px-4 py-2 text-sm rounded-lg transition-colors flex items-center gap-2 ${
+            activeTab === "srcnat" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <ArrowUpFromLine className="h-4 w-4" />
+          SRCNAT (Masquerade)
+        </button>
+      </div>
+
+      {filteredRules.length === 0 ? (
+        <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
+          <ArrowRightLeft className="h-12 w-12 mx-auto mb-4 opacity-50" />
+          <p>No {activeTab.toUpperCase()} rules configured</p>
+        </div>
+      ) : (
+        <div className="bg-card rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="text-muted-foreground text-sm border-b border-border">
+                  <th className="p-4 text-left font-medium w-12">#</th>
+                  <th className="p-4 text-left font-medium">Action</th>
+                  <th className="p-4 text-left font-medium">Protocol</th>
+                  <th className="p-4 text-left font-medium">Src Address</th>
+                  <th className="p-4 text-left font-medium">Dst Address</th>
+                  <th className="p-4 text-left font-medium">Dst Port</th>
+                  <th className="p-4 text-left font-medium">To Addresses</th>
+                  <th className="p-4 text-left font-medium">To Ports</th>
+                  <th className="p-4 text-left font-medium">Bytes</th>
+                  <th className="p-4 text-left font-medium">Comment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRules.map((rule, idx) => (
+                  <tr
+                    key={`${rule._index}-${idx}`}
+                    className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
+                      isDisabled(rule) ? "opacity-50" : ""
+                    }`}
+                  >
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{rule._index || idx}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${getActionColor(rule.action)}`}>
+                        {rule.action || "-"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-foreground">{rule.protocol || "all"}</span>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{rule.src_address || "any"}</code>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-muted-foreground">{rule.dst_address || "any"}</code>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-foreground">{rule.dst_port || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-green-400">{rule.to_addresses || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <code className="text-sm text-green-400">{rule.to_ports || "-"}</code>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{formatBytes(rule.bytes)}</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="text-sm text-muted-foreground truncate max-w-32 block">
+                        {rule.comment || "-"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

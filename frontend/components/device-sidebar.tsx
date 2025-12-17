@@ -7,6 +7,7 @@ import {
   Wifi,
   Layers,
   Globe,
+  Globe2,
   Route,
   Server,
   Gauge,
@@ -18,6 +19,23 @@ import {
   Users,
   Activity,
   Radio,
+  FileText,
+  FolderOpen,
+  Package,
+  Settings,
+  Thermometer,
+  Key,
+  Box,
+  Phone,
+  Link2,
+  Waypoints,
+  ArrowRightLeft,
+  Cable,
+  List,
+  Lock,
+  ShieldCheck,
+  Clock,
+  History,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -29,7 +47,17 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { icon: Network, label: "Interfaces", id: "interfaces" },
+  {
+    icon: Network,
+    label: "Interfaces",
+    id: "interfaces-menu",
+    children: [
+      { label: "All Interfaces", id: "interfaces" },
+      { label: "VLANs", id: "vlans" },
+      { label: "Bonding", id: "bonding" },
+      { label: "Tunnels", id: "tunnels" },
+    ],
+  },
   { icon: Wifi, label: "Wireless", id: "wireless" },
   { icon: Layers, label: "Bridge", id: "bridge" },
   {
@@ -42,11 +70,48 @@ const navItems: NavItem[] = [
       { label: "DHCP Server", id: "ip-dhcp-server" },
       { label: "DHCP Client", id: "ip-dhcp-client" },
       { label: "DNS", id: "ip-dns" },
-      { label: "Firewall", id: "ip-firewall" },
       { label: "Routes", id: "ip-routes" },
+      { label: "Hotspot", id: "ip-hotspot" },
+      { label: "Services", id: "ip-services" },
     ],
   },
-  { icon: Route, label: "Routing", id: "routing" },
+  { icon: Globe2, label: "IPv6", id: "ipv6" },
+  {
+    icon: Shield,
+    label: "Firewall",
+    id: "firewall-menu",
+    children: [
+      { label: "Filter Rules", id: "ip-firewall" },
+      { label: "NAT", id: "firewall-nat" },
+      { label: "Mangle", id: "firewall-mangle" },
+      { label: "Connections", id: "firewall-connections" },
+      { label: "Address Lists", id: "firewall-address-lists" },
+    ],
+  },
+  {
+    icon: Route,
+    label: "Routing",
+    id: "routing",
+    children: [
+      { label: "BGP", id: "routing-bgp" },
+      { label: "OSPF", id: "routing-ospf" },
+      { label: "Tables", id: "routing-tables" },
+      { label: "Filters", id: "routing-filters" },
+    ],
+  },
+  {
+    icon: Lock,
+    label: "VPN",
+    id: "vpn",
+    children: [
+      { label: "WireGuard", id: "vpn-wireguard" },
+      { label: "IPsec", id: "vpn-ipsec" },
+      { label: "L2TP", id: "vpn-l2tp" },
+      { label: "SSTP", id: "vpn-sstp" },
+      { label: "OpenVPN", id: "vpn-openvpn" },
+      { label: "PPP", id: "vpn-ppp" },
+    ],
+  },
   {
     icon: Server,
     label: "System",
@@ -54,15 +119,27 @@ const navItems: NavItem[] = [
     children: [
       { label: "Identity", id: "system-identity" },
       { label: "Resources", id: "system-resources" },
+      { label: "Health", id: "system-health" },
+      { label: "Routerboard", id: "system-routerboard" },
+      { label: "License", id: "system-license" },
+      { label: "Packages", id: "system-packages" },
+      { label: "Clock", id: "system-clock" },
+      { label: "NTP", id: "system-ntp" },
       { label: "Scheduler", id: "system-scheduler" },
       { label: "Scripts", id: "system-scripts" },
       { label: "Users", id: "system-users" },
+      { label: "Certificates", id: "system-certificates" },
+      { label: "History", id: "system-history" },
       { label: "Backup", id: "system-backup" },
       { label: "Reboot", id: "system-reboot" },
     ],
   },
+  { icon: Activity, label: "SNMP", id: "snmp" },
+  { icon: FileText, label: "Logs", id: "logs" },
+  { icon: FolderOpen, label: "Files", id: "files" },
+  { icon: Box, label: "Containers", id: "containers" },
+  { icon: Radio, label: "CAPsMAN", id: "capsman" },
   { icon: Gauge, label: "Queues", id: "queues" },
-  { icon: Shield, label: "Firewall", id: "firewall" },
   { icon: Users, label: "User Manager", id: "user-manager" },
   { icon: MapPin, label: "Neighbors", id: "neighbors" },
   { icon: Activity, label: "Graphs", id: "graphs" },
@@ -79,7 +156,7 @@ interface DeviceSidebarProps {
 }
 
 export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false, isAgentMode = false }: DeviceSidebarProps) {
-  const [expandedItems, setExpandedItems] = useState<string[]>(["ip", "system"])
+  const [expandedItems, setExpandedItems] = useState<string[]>(["ip", "system", "vpn", "firewall-menu", "interfaces-menu", "routing"])
 
   const toggleExpand = (id: string) => {
     if (expandedItems.includes(id)) {
@@ -94,11 +171,18 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   const agentEnabledSections = [
     // Main sections
     "interfaces",
+    "vlans",
+    "bonding",
+    "tunnels",
     "wireless",
     "bridge",
-    "routing",
+    "ipv6",
+    "snmp",
+    "logs",
+    "files",
+    "containers",
+    "capsman",
     "queues",
-    "firewall",
     "user-manager",
     "neighbors",
     "graphs",
@@ -111,12 +195,39 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "ip-dns",
     "ip-firewall",
     "ip-routes",
+    "ip-hotspot",
+    "ip-services",
+    // Firewall submenu
+    "firewall-nat",
+    "firewall-mangle",
+    "firewall-connections",
+    "firewall-address-lists",
+    // Routing submenu
+    "routing-bgp",
+    "routing-ospf",
+    "routing-tables",
+    "routing-filters",
+    // VPN submenu
+    "vpn-wireguard",
+    "vpn-ipsec",
+    "vpn-l2tp",
+    "vpn-sstp",
+    "vpn-openvpn",
+    "vpn-ppp",
     // System submenu
     "system-identity",
     "system-resources",
+    "system-health",
+    "system-routerboard",
+    "system-license",
+    "system-packages",
+    "system-clock",
+    "system-ntp",
     "system-scheduler",
     "system-scripts",
     "system-users",
+    "system-certificates",
+    "system-history",
     "system-backup",
     "system-reboot",
   ]
@@ -183,7 +294,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                 {hasEnabledChildren && (
                   <div
                     className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
-                      isExpanded ? "max-h-96 opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
+                      isExpanded ? "max-h-[500px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
                     }`}
                   >
                     {enabledChildren?.map((child) => (
@@ -214,7 +325,8 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
       <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
         {navItems.map((item) => {
           const isExpanded = expandedItems.includes(item.id)
-          const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`)
+          const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`) ||
+            (item.children?.some(child => activeSection === child.id))
           const hasChildren = item.children && item.children.length > 0
           const isTerminal = item.id === "terminal"
           const isDisabled = isTerminal && !terminalEnabled
@@ -235,7 +347,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                     onSectionChange(item.id)
                   }
                 }}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors duration-150 text-left ${
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors duration-150 text-left w-full ${
                   isActive
                     ? "bg-foreground/[0.03] text-foreground"
                     : isDisabled
@@ -257,7 +369,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
 
               <div
                 className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
-                  hasChildren && isExpanded ? "max-h-96 opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
+                  hasChildren && isExpanded ? "max-h-[500px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
                 }`}
               >
                 {filteredChildren?.map((child) => (
