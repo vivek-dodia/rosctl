@@ -33,7 +33,7 @@ import { GraphsSection } from "@/components/sections/graphs-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
-import { Loader2, Terminal as TerminalIcon, ShieldX, Radio } from "lucide-react"
+import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
 export default function DevicePage() {
   const params = useParams()
@@ -92,35 +92,8 @@ export default function DevicePage() {
   const renderSection = () => {
     if (!device || !activeSection) return null
 
-    // For agent mode devices, some sections still require direct API connection
-    // Sections with fetch support: interfaces, ip-addresses, ip-routes, ip-arp,
-    // ip-firewall, ip-dhcp-server, neighbors
-    const agentRestrictedSections = [
-      "ip-dhcp-client", "ip-dns", "system-resources",
-      "system-identity", "system-scheduler", "system-scripts", "system-users",
-      "system-backup", "wireless", "bridge", "tools",
-      "user-manager", "queues", "graphs"
-    ]
-
-    if (isAgentMode && agentRestrictedSections.includes(activeSection)) {
-      return (
-        <div className="flex flex-col items-center justify-center h-64 bg-card border border-border rounded-lg gap-4">
-          <Radio className="h-12 w-12 text-purple-400/50" />
-          <div className="text-center">
-            <p className="text-muted-foreground">This section requires direct API connection</p>
-            <p className="text-sm text-muted-foreground/70 mt-1">
-              Agent mode devices support: Interfaces, IP Addresses, Routes, ARP, Firewall, DHCP Leases, Neighbors
-            </p>
-          </div>
-          <button
-            onClick={() => setActiveSection("interfaces")}
-            className="px-4 py-2 bg-purple-500/20 text-purple-300 rounded-lg hover:bg-purple-500/30 transition-colors text-sm"
-          >
-            View Interfaces
-          </button>
-        </div>
-      )
-    }
+    // Both direct API and agent mode use RouterOS API for all sections
+    // Agent mode routes commands through WebSocket -> Agent -> Local API
 
     switch (activeSection) {
       case "interfaces":

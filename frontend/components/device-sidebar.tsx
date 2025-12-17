@@ -90,18 +90,34 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   }
 
   // Sections that work with agent mode fetch
+  // All sections use RouterOS API, so they all work with agent mode
   const agentEnabledSections = [
+    // Main sections
     "interfaces",
-    "ip-addresses",
-    "ip-routes",
-    "ip-arp",
-    "ip-firewall",
-    "ip-dhcp-server",
-    "neighbors",
+    "wireless",
+    "bridge",
+    "routing",
+    "queues",
     "firewall",
+    "user-manager",
+    "neighbors",
+    "graphs",
+    "tools",
+    // IP submenu
+    "ip-arp",
+    "ip-addresses",
+    "ip-dhcp-server",
+    "ip-dhcp-client",
+    "ip-dns",
+    "ip-firewall",
+    "ip-routes",
+    // System submenu
     "system-identity",
     "system-resources",
+    "system-scheduler",
+    "system-scripts",
     "system-users",
+    "system-backup",
     "system-reboot",
   ]
 
