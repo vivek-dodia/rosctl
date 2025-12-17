@@ -60,6 +60,26 @@ import { SystemRouterboardSection } from "@/components/sections/system-routerboa
 import { SystemLicenseSection } from "@/components/sections/system-license-section"
 import { SystemHistorySection } from "@/components/sections/system-history-section"
 import { SnmpSection } from "@/components/sections/snmp-section"
+import { DhcpLeasesSection } from "@/components/sections/dhcp-leases-section"
+import { NetwatchSection } from "@/components/sections/netwatch-section"
+import { InterfaceListsSection } from "@/components/sections/interface-lists-section"
+import { RadiusSection } from "@/components/sections/radius-section"
+import { SwitchSection } from "@/components/sections/switch-section"
+import { PppoeServerSection } from "@/components/sections/pppoe-server-section"
+import { VrrpSection } from "@/components/sections/vrrp-section"
+import { Layer7Section } from "@/components/sections/layer7-section"
+import { TrafficFlowSection } from "@/components/sections/traffic-flow-section"
+import { EmailSection } from "@/components/sections/email-section"
+import { MplsSection } from "@/components/sections/mpls-section"
+import { GpsSection } from "@/components/sections/gps-section"
+import { SmsSection } from "@/components/sections/sms-section"
+import { PoeSection } from "@/components/sections/poe-section"
+import { LedsSection } from "@/components/sections/leds-section"
+import { LcdSection } from "@/components/sections/lcd-section"
+import { UpsSection } from "@/components/sections/ups-section"
+import { KidControlSection } from "@/components/sections/kid-control-section"
+import { ZerotierSection } from "@/components/sections/zerotier-section"
+import { IotSection } from "@/components/sections/iot-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
@@ -276,6 +296,57 @@ export default function DevicePage() {
       // SNMP
       case "snmp":
         return <SnmpSection deviceId={device.id} />
+      // New sections - Network Management
+      case "dhcp-leases":
+        return <DhcpLeasesSection deviceId={device.id} />
+      case "netwatch":
+        return <NetwatchSection deviceId={device.id} />
+      case "interface-lists":
+        return <InterfaceListsSection deviceId={device.id} />
+      case "radius":
+        return <RadiusSection deviceId={device.id} />
+      // Switch sections
+      case "switch-chip":
+      case "switch-port":
+      case "switch-vlan":
+        return <SwitchSection deviceId={device.id} />
+      // PPPoE Server
+      case "pppoe-server":
+        return <PppoeServerSection deviceId={device.id} />
+      // VRRP
+      case "vrrp":
+        return <VrrpSection deviceId={device.id} />
+      // Layer7
+      case "layer7":
+        return <Layer7Section deviceId={device.id} />
+      // Tools
+      case "traffic-flow":
+        return <TrafficFlowSection deviceId={device.id} />
+      case "email":
+        return <EmailSection deviceId={device.id} />
+      case "sms":
+        return <SmsSection deviceId={device.id} />
+      // MPLS
+      case "mpls":
+        return <MplsSection deviceId={device.id} />
+      // Hardware specific
+      case "gps":
+        return <GpsSection deviceId={device.id} />
+      case "poe":
+        return <PoeSection deviceId={device.id} />
+      case "leds":
+        return <LedsSection deviceId={device.id} />
+      case "lcd":
+        return <LcdSection deviceId={device.id} />
+      case "ups":
+        return <UpsSection deviceId={device.id} />
+      // Special features
+      case "kid-control":
+        return <KidControlSection deviceId={device.id} />
+      case "zerotier":
+        return <ZerotierSection deviceId={device.id} />
+      case "iot":
+        return <IotSection deviceId={device.id} />
       default:
         return (
           <div className="flex items-center justify-center h-64 bg-card rounded-lg">

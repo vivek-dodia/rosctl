@@ -36,6 +36,15 @@ import {
   ShieldCheck,
   Clock,
   History,
+  Cpu,
+  Zap,
+  Eye,
+  Mail,
+  Lightbulb,
+  Monitor,
+  Battery,
+  MessageSquare,
+  Bluetooth,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -56,10 +65,23 @@ const navItems: NavItem[] = [
       { label: "VLANs", id: "vlans" },
       { label: "Bonding", id: "bonding" },
       { label: "Tunnels", id: "tunnels" },
+      { label: "Interface Lists", id: "interface-lists" },
+      { label: "VRRP", id: "vrrp" },
+      { label: "PoE", id: "poe" },
     ],
   },
   { icon: Wifi, label: "Wireless", id: "wireless" },
   { icon: Layers, label: "Bridge", id: "bridge" },
+  {
+    icon: Cpu,
+    label: "Switch",
+    id: "switch-menu",
+    children: [
+      { label: "Switch Chip", id: "switch-chip" },
+      { label: "Ports", id: "switch-port" },
+      { label: "VLANs", id: "switch-vlan" },
+    ],
+  },
   {
     icon: Globe,
     label: "IP",
@@ -69,10 +91,12 @@ const navItems: NavItem[] = [
       { label: "Addresses", id: "ip-addresses" },
       { label: "DHCP Server", id: "ip-dhcp-server" },
       { label: "DHCP Client", id: "ip-dhcp-client" },
+      { label: "DHCP Leases", id: "dhcp-leases" },
       { label: "DNS", id: "ip-dns" },
       { label: "Routes", id: "ip-routes" },
       { label: "Hotspot", id: "ip-hotspot" },
       { label: "Services", id: "ip-services" },
+      { label: "Kid Control", id: "kid-control" },
     ],
   },
   { icon: Globe2, label: "IPv6", id: "ipv6" },
@@ -86,6 +110,7 @@ const navItems: NavItem[] = [
       { label: "Mangle", id: "firewall-mangle" },
       { label: "Connections", id: "firewall-connections" },
       { label: "Address Lists", id: "firewall-address-lists" },
+      { label: "Layer7", id: "layer7" },
     ],
   },
   {
@@ -97,6 +122,7 @@ const navItems: NavItem[] = [
       { label: "OSPF", id: "routing-ospf" },
       { label: "Tables", id: "routing-tables" },
       { label: "Filters", id: "routing-filters" },
+      { label: "MPLS", id: "mpls" },
     ],
   },
   {
@@ -110,6 +136,8 @@ const navItems: NavItem[] = [
       { label: "SSTP", id: "vpn-sstp" },
       { label: "OpenVPN", id: "vpn-openvpn" },
       { label: "PPP", id: "vpn-ppp" },
+      { label: "PPPoE Server", id: "pppoe-server" },
+      { label: "ZeroTier", id: "zerotier" },
     ],
   },
   {
@@ -130,11 +158,29 @@ const navItems: NavItem[] = [
       { label: "Users", id: "system-users" },
       { label: "Certificates", id: "system-certificates" },
       { label: "History", id: "system-history" },
+      { label: "LEDs", id: "leds" },
+      { label: "LCD", id: "lcd" },
+      { label: "UPS", id: "ups" },
+      { label: "GPS", id: "gps" },
       { label: "Backup", id: "system-backup" },
       { label: "Reboot", id: "system-reboot" },
     ],
   },
+  {
+    icon: Wrench,
+    label: "Tools",
+    id: "tools-menu",
+    children: [
+      { label: "Ping/Trace", id: "tools" },
+      { label: "Netwatch", id: "netwatch" },
+      { label: "Traffic Flow", id: "traffic-flow" },
+      { label: "E-mail", id: "email" },
+      { label: "SMS", id: "sms" },
+    ],
+  },
   { icon: Activity, label: "SNMP", id: "snmp" },
+  { icon: Key, label: "RADIUS", id: "radius" },
+  { icon: Bluetooth, label: "IoT", id: "iot" },
   { icon: FileText, label: "Logs", id: "logs" },
   { icon: FolderOpen, label: "Files", id: "files" },
   { icon: Box, label: "Containers", id: "containers" },
@@ -143,7 +189,6 @@ const navItems: NavItem[] = [
   { icon: Users, label: "User Manager", id: "user-manager" },
   { icon: MapPin, label: "Neighbors", id: "neighbors" },
   { icon: Activity, label: "Graphs", id: "graphs" },
-  { icon: Wrench, label: "Tools", id: "tools" },
   { icon: Terminal, label: "Terminal", id: "terminal" },
 ]
 
@@ -156,7 +201,7 @@ interface DeviceSidebarProps {
 }
 
 export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false, isAgentMode = false }: DeviceSidebarProps) {
-  const [expandedItems, setExpandedItems] = useState<string[]>(["ip", "system", "vpn", "firewall-menu", "interfaces-menu", "routing"])
+  const [expandedItems, setExpandedItems] = useState<string[]>([])
 
   const toggleExpand = (id: string) => {
     if (expandedItems.includes(id)) {
@@ -174,10 +219,15 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "vlans",
     "bonding",
     "tunnels",
+    "interface-lists",
+    "vrrp",
+    "poe",
     "wireless",
     "bridge",
     "ipv6",
     "snmp",
+    "radius",
+    "iot",
     "logs",
     "files",
     "containers",
@@ -187,26 +237,34 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "neighbors",
     "graphs",
     "tools",
+    // Switch submenu
+    "switch-chip",
+    "switch-port",
+    "switch-vlan",
     // IP submenu
     "ip-arp",
     "ip-addresses",
     "ip-dhcp-server",
     "ip-dhcp-client",
+    "dhcp-leases",
     "ip-dns",
     "ip-firewall",
     "ip-routes",
     "ip-hotspot",
     "ip-services",
+    "kid-control",
     // Firewall submenu
     "firewall-nat",
     "firewall-mangle",
     "firewall-connections",
     "firewall-address-lists",
+    "layer7",
     // Routing submenu
     "routing-bgp",
     "routing-ospf",
     "routing-tables",
     "routing-filters",
+    "mpls",
     // VPN submenu
     "vpn-wireguard",
     "vpn-ipsec",
@@ -214,6 +272,8 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "vpn-sstp",
     "vpn-openvpn",
     "vpn-ppp",
+    "pppoe-server",
+    "zerotier",
     // System submenu
     "system-identity",
     "system-resources",
@@ -228,8 +288,17 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "system-users",
     "system-certificates",
     "system-history",
+    "leds",
+    "lcd",
+    "ups",
+    "gps",
     "system-backup",
     "system-reboot",
+    // Tools submenu
+    "netwatch",
+    "traffic-flow",
+    "email",
+    "sms",
   ]
 
   // For agent mode, show nav with supported sections enabled
