@@ -128,8 +128,8 @@ export function RoutingSection({ deviceId }: RoutingSectionProps) {
       case "established": return "bg-green-500/20 text-green-400"
       case "openconfirm": return "bg-yellow-500/20 text-yellow-400"
       case "opensent": return "bg-yellow-500/20 text-yellow-400"
-      case "connect": return "bg-blue-500/20 text-blue-400"
-      case "active": return "bg-orange-500/20 text-orange-400"
+      case "connect": return "bg-secondary text-foreground"
+      case "active": return "bg-secondary text-foreground"
       case "idle": return "bg-secondary text-muted-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
@@ -139,10 +139,10 @@ export function RoutingSection({ deviceId }: RoutingSectionProps) {
     switch (state) {
       case "Full": return "bg-green-500/20 text-green-400"
       case "2-Way": return "bg-yellow-500/20 text-yellow-400"
-      case "ExStart": return "bg-blue-500/20 text-blue-400"
-      case "Exchange": return "bg-blue-500/20 text-blue-400"
-      case "Loading": return "bg-cyan-500/20 text-cyan-400"
-      case "Init": return "bg-orange-500/20 text-orange-400"
+      case "ExStart": return "bg-secondary text-foreground"
+      case "Exchange": return "bg-secondary text-foreground"
+      case "Loading": return "bg-secondary text-foreground"
+      case "Init": return "bg-secondary text-foreground"
       case "Down": return "bg-red-500/20 text-red-400"
       default: return "bg-secondary text-muted-foreground"
     }
@@ -375,7 +375,7 @@ export function RoutingSection({ deviceId }: RoutingSectionProps) {
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           table.dynamic === "true"
-                            ? "bg-blue-500/20 text-blue-400"
+                            ? "bg-secondary text-foreground"
                             : "bg-green-500/20 text-green-400"
                         }`}>
                           {table.dynamic === "true" ? "Dynamic" : "Static"}

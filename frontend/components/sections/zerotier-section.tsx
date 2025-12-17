@@ -178,7 +178,7 @@ export function ZerotierSection({ deviceId }: ZerotierSectionProps) {
                 className={`bg-card rounded-lg p-4 ${network.disabled === "true" ? "opacity-50" : ""}`}
               >
                 <div className="flex items-center gap-3 mb-3">
-                  <Network className="h-5 w-5 text-orange-400" />
+                  <Network className="h-5 w-5 text-foreground" />
                   <div>
                     <div className="font-medium text-foreground">{network.name || "Unnamed Network"}</div>
                     <code className="text-xs text-muted-foreground">{network.network || "-"}</code>
@@ -192,7 +192,7 @@ export function ZerotierSection({ deviceId }: ZerotierSectionProps) {
                       {network.status || "Unknown"}
                     </span>
                     <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                      network.type === "PRIVATE" ? "bg-purple-500/20 text-purple-400" : "bg-blue-500/20 text-blue-400"
+                      network.type === "PRIVATE" ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
                     }`}>
                       {network.type || "PRIVATE"}
                     </span>

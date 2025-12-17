@@ -189,7 +189,7 @@ export function SwitchSection({ deviceId }: SwitchSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Cpu className="h-4 w-4 text-blue-400" />
+                          <Cpu className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{chip.name || "-"}</span>
                         </div>
                       </td>
@@ -303,7 +303,7 @@ export function SwitchSection({ deviceId }: SwitchSectionProps) {
                         <span className="text-sm text-muted-foreground">{vlan._index || idx}</span>
                       </td>
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-400">
+                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                           {vlan.vlan_id || "-"}
                         </span>
                       </td>

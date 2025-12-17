@@ -180,7 +180,7 @@ export function WireGuardSection({ deviceId }: WireGuardSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Shield className="h-4 w-4 text-purple-400" />
+                          <Shield className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{iface.name || "-"}</span>
                         </div>
                       </td>
@@ -264,7 +264,7 @@ export function WireGuardSection({ deviceId }: WireGuardSectionProps) {
                         <div className="flex items-center gap-1 text-sm text-muted-foreground">
                           <ArrowUpDown className="h-3 w-3" />
                           <span className="text-green-400">↓{formatBytes(peer.rx)}</span>
-                          <span className="text-blue-400">↑{formatBytes(peer.tx)}</span>
+                          <span className="text-foreground">↑{formatBytes(peer.tx)}</span>
                         </div>
                       </td>
                       <td className="p-4">

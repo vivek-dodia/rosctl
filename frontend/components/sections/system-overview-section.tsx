@@ -204,8 +204,8 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
       {/* Identity Card */}
       <div className="bg-card rounded-xl p-6">
         <div className="flex items-start gap-4">
-          <div className="p-4 rounded-xl bg-gradient-to-br from-blue-500/20 to-purple-500/20">
-            <Server className="h-8 w-8 text-blue-400" />
+          <div className="p-4 rounded-xl bg-secondary">
+            <Server className="h-8 w-8 text-foreground" />
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-2xl font-bold text-foreground truncate">
@@ -215,14 +215,14 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
               {routerboard?.model || resources?.board_name || "RouterOS Device"}
             </p>
             <div className="flex flex-wrap items-center gap-3 mt-3">
-              <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-green-500/20 text-green-400">
+              <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground">
                 {resources?.version || "Unknown"}
               </span>
               <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-muted-foreground">
                 {resources?.architecture_name || "Unknown arch"}
               </span>
               {license && (
-                <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-500/20 text-purple-400">
+                <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground">
                   Level {license.level || license.nlevel || "?"}
                 </span>
               )}
@@ -241,8 +241,8 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
         <div className="bg-card rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-lg ${cpuLoad > 80 ? "bg-red-500/20" : "bg-blue-500/20"}`}>
-                <Cpu className={`h-5 w-5 ${cpuLoad > 80 ? "text-red-400" : "text-blue-400"}`} />
+              <div className={`p-2.5 rounded-lg ${cpuLoad > 80 ? "bg-destructive/20" : "bg-secondary"}`}>
+                <Cpu className={`h-5 w-5 ${cpuLoad > 80 ? "text-destructive" : "text-foreground"}`} />
               </div>
               <div>
                 <div className="text-sm font-medium text-foreground">CPU</div>
@@ -251,14 +251,14 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
                 </div>
               </div>
             </div>
-            <div className={`text-2xl font-bold ${cpuLoad > 80 ? "text-red-400" : "text-foreground"}`}>
+            <div className={`text-2xl font-bold ${cpuLoad > 80 ? "text-destructive" : "text-foreground"}`}>
               {cpuLoad}%
             </div>
           </div>
           <div className="w-full bg-secondary rounded-full h-2.5">
             <div
               className={`h-2.5 rounded-full transition-all duration-500 ${
-                cpuLoad > 80 ? "bg-red-500" : "bg-blue-500"
+                cpuLoad > 80 ? "bg-destructive" : "bg-primary"
               }`}
               style={{ width: `${cpuLoad}%` }}
             />
@@ -275,8 +275,8 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
         <div className="bg-card rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-lg ${memoryPercent > 80 ? "bg-red-500/20" : "bg-emerald-500/20"}`}>
-                <MemoryStick className={`h-5 w-5 ${memoryPercent > 80 ? "text-red-400" : "text-emerald-400"}`} />
+              <div className={`p-2.5 rounded-lg ${memoryPercent > 80 ? "bg-destructive/20" : "bg-secondary"}`}>
+                <MemoryStick className={`h-5 w-5 ${memoryPercent > 80 ? "text-destructive" : "text-foreground"}`} />
               </div>
               <div>
                 <div className="text-sm font-medium text-foreground">Memory</div>
@@ -285,14 +285,14 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
                 </div>
               </div>
             </div>
-            <div className={`text-2xl font-bold ${memoryPercent > 80 ? "text-red-400" : "text-foreground"}`}>
+            <div className={`text-2xl font-bold ${memoryPercent > 80 ? "text-destructive" : "text-foreground"}`}>
               {memoryPercent}%
             </div>
           </div>
           <div className="w-full bg-secondary rounded-full h-2.5">
             <div
               className={`h-2.5 rounded-full transition-all duration-500 ${
-                memoryPercent > 80 ? "bg-red-500" : "bg-emerald-500"
+                memoryPercent > 80 ? "bg-destructive" : "bg-primary"
               }`}
               style={{ width: `${memoryPercent}%` }}
             />
@@ -306,8 +306,8 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
         <div className="bg-card rounded-xl p-5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-lg ${storagePercent > 80 ? "bg-red-500/20" : "bg-orange-500/20"}`}>
-                <HardDrive className={`h-5 w-5 ${storagePercent > 80 ? "text-red-400" : "text-orange-400"}`} />
+              <div className={`p-2.5 rounded-lg ${storagePercent > 80 ? "bg-destructive/20" : "bg-secondary"}`}>
+                <HardDrive className={`h-5 w-5 ${storagePercent > 80 ? "text-destructive" : "text-foreground"}`} />
               </div>
               <div>
                 <div className="text-sm font-medium text-foreground">Storage</div>
@@ -316,14 +316,14 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
                 </div>
               </div>
             </div>
-            <div className={`text-2xl font-bold ${storagePercent > 80 ? "text-red-400" : "text-foreground"}`}>
+            <div className={`text-2xl font-bold ${storagePercent > 80 ? "text-destructive" : "text-foreground"}`}>
               {storagePercent}%
             </div>
           </div>
           <div className="w-full bg-secondary rounded-full h-2.5">
             <div
               className={`h-2.5 rounded-full transition-all duration-500 ${
-                storagePercent > 80 ? "bg-red-500" : "bg-orange-500"
+                storagePercent > 80 ? "bg-destructive" : "bg-primary"
               }`}
               style={{ width: `${storagePercent}%` }}
             />
@@ -387,7 +387,7 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
           <div className="space-y-3">
             <div className="flex justify-between items-center py-2 border-b border-border/50">
               <span className="text-sm text-muted-foreground">License Level</span>
-              <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-500/20 text-purple-400">
+              <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground">
                 Level {license?.level || license?.nlevel || "Free"}
               </span>
             </div>
@@ -429,7 +429,7 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {cpuTemp && (
               <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
-                <Thermometer className="h-5 w-5 text-orange-400" />
+                <Thermometer className="h-5 w-5 text-muted-foreground" />
                 <div>
                   <div className="text-xs text-muted-foreground">CPU Temp</div>
                   <div className="text-sm font-medium text-foreground">{cpuTemp}</div>
@@ -438,7 +438,7 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
             )}
             {boardTemp && (
               <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
-                <Thermometer className="h-5 w-5 text-blue-400" />
+                <Thermometer className="h-5 w-5 text-muted-foreground" />
                 <div>
                   <div className="text-xs text-muted-foreground">Board Temp</div>
                   <div className="text-sm font-medium text-foreground">{boardTemp}</div>
@@ -447,7 +447,7 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
             )}
             {voltage && (
               <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
-                <Zap className="h-5 w-5 text-yellow-400" />
+                <Zap className="h-5 w-5 text-muted-foreground" />
                 <div>
                   <div className="text-xs text-muted-foreground">Voltage</div>
                   <div className="text-sm font-medium text-foreground">{voltage}</div>

@@ -101,16 +101,16 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                       <span className="font-medium text-foreground">{getDisplayName(device)}</span>
                       {device.connection_mode === "agent" ? (
                         device.agent_metrics?.connection_type === "websocket" ? (
-                          <span className="text-[10px] px-1.5 py-0.5 bg-cyan-500/20 text-cyan-400 rounded-full" title="Connected via Container Agent">
+                          <span className="text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full" title="Connected via Container Agent">
                             Container
                           </span>
                         ) : (
-                          <span className="text-[10px] px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded-full" title="Connected via MQTT Agent">
+                          <span className="text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full" title="Connected via MQTT Agent">
                             MQTT
                           </span>
                         )
                       ) : (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded-full" title="Connected via Direct API">
+                        <span className="text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full" title="Connected via Direct API">
                           API
                         </span>
                       )}

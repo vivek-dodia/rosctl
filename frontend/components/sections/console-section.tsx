@@ -113,7 +113,7 @@ export function ConsoleSection({ deviceId }: ConsoleSectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Plug className="h-4 w-4 text-blue-400" />
+                        <Plug className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{port.port || "-"}</span>
                       </div>
                     </td>

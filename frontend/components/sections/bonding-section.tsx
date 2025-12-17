@@ -77,13 +77,13 @@ export function BondingSection({ deviceId, searchQuery = "" }: BondingSectionPro
 
   const getModeColor = (mode: string | undefined) => {
     switch (mode) {
-      case "802.3ad": return "bg-blue-500/20 text-blue-400"
+      case "802.3ad": return "bg-secondary text-foreground"
       case "balance-rr": return "bg-green-500/20 text-green-400"
       case "active-backup": return "bg-yellow-500/20 text-yellow-400"
-      case "balance-xor": return "bg-purple-500/20 text-purple-400"
-      case "broadcast": return "bg-orange-500/20 text-orange-400"
-      case "balance-tlb": return "bg-cyan-500/20 text-cyan-400"
-      case "balance-alb": return "bg-indigo-500/20 text-indigo-400"
+      case "balance-xor": return "bg-secondary text-foreground"
+      case "broadcast": return "bg-secondary text-foreground"
+      case "balance-tlb": return "bg-secondary text-foreground"
+      case "balance-alb": return "bg-secondary text-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -155,7 +155,7 @@ export function BondingSection({ deviceId, searchQuery = "" }: BondingSectionPro
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Link2 className="h-4 w-4 text-orange-400" />
+                        <Link2 className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{bond.name || "-"}</span>
                       </div>
                     </td>

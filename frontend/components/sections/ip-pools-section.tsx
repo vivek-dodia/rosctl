@@ -151,7 +151,7 @@ export function IpPoolsSection({ deviceId }: IpPoolsSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Database className="h-4 w-4 text-blue-400" />
+                          <Database className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{pool.name || "-"}</span>
                         </div>
                       </td>
@@ -200,7 +200,7 @@ export function IpPoolsSection({ deviceId }: IpPoolsSectionProps) {
                         <code className="text-sm text-foreground">{entry.address || "-"}</code>
                       </td>
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded text-xs bg-blue-500/20 text-blue-400">
+                        <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                           {entry.pool || "-"}
                         </span>
                       </td>

@@ -97,25 +97,25 @@ export function FirewallMangleSection({ deviceId, searchQuery = "" }: FirewallMa
 
   const getActionColor = (action: string | undefined) => {
     switch (action) {
-      case "mark-packet": return "bg-purple-500/20 text-purple-400"
-      case "mark-connection": return "bg-blue-500/20 text-blue-400"
-      case "mark-routing": return "bg-cyan-500/20 text-cyan-400"
+      case "mark-packet": return "bg-secondary text-foreground"
+      case "mark-connection": return "bg-secondary text-foreground"
+      case "mark-routing": return "bg-secondary text-foreground"
       case "change-mss": return "bg-yellow-500/20 text-yellow-400"
-      case "change-ttl": return "bg-orange-500/20 text-orange-400"
+      case "change-ttl": return "bg-secondary text-foreground"
       case "passthrough": return "bg-green-500/20 text-green-400"
       case "accept": return "bg-green-500/20 text-green-400"
-      case "jump": return "bg-indigo-500/20 text-indigo-400"
+      case "jump": return "bg-secondary text-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
 
   const getChainColor = (chain: string | undefined) => {
     switch (chain) {
-      case "prerouting": return "bg-blue-500/20 text-blue-400"
+      case "prerouting": return "bg-secondary text-foreground"
       case "input": return "bg-green-500/20 text-green-400"
       case "forward": return "bg-yellow-500/20 text-yellow-400"
-      case "output": return "bg-orange-500/20 text-orange-400"
-      case "postrouting": return "bg-purple-500/20 text-purple-400"
+      case "output": return "bg-secondary text-foreground"
+      case "postrouting": return "bg-secondary text-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -229,13 +229,13 @@ export function FirewallMangleSection({ deviceId, searchQuery = "" }: FirewallMa
                     <td className="p-4">
                       <div className="text-sm space-y-0.5">
                         {rule.new_packet_mark && (
-                          <div className="text-purple-400">pkt: {rule.new_packet_mark}</div>
+                          <div className="text-foreground">pkt: {rule.new_packet_mark}</div>
                         )}
                         {rule.new_connection_mark && (
-                          <div className="text-blue-400">conn: {rule.new_connection_mark}</div>
+                          <div className="text-foreground">conn: {rule.new_connection_mark}</div>
                         )}
                         {rule.new_routing_mark && (
-                          <div className="text-cyan-400">route: {rule.new_routing_mark}</div>
+                          <div className="text-foreground">route: {rule.new_routing_mark}</div>
                         )}
                         {!rule.new_packet_mark && !rule.new_connection_mark && !rule.new_routing_mark && (
                           <span className="text-muted-foreground">-</span>

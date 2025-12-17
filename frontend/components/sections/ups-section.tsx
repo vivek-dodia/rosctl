@@ -159,8 +159,8 @@ export function UpsSection({ deviceId }: UpsSectionProps) {
 
         {status.replace_battery === "true" && (
           <div className="mb-4 p-3 bg-orange-500/10 border border-orange-500/20 rounded-lg flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-orange-400" />
-            <span className="text-sm text-orange-400">Battery replacement recommended</span>
+            <AlertTriangle className="h-4 w-4 text-yellow-400" />
+            <span className="text-sm text-yellow-400">Battery replacement recommended</span>
           </div>
         )}
 

@@ -97,10 +97,10 @@ export function FirewallNatSection({ deviceId, searchQuery = "" }: FirewallNatSe
   const getActionColor = (action: string | undefined) => {
     switch (action) {
       case "masquerade": return "bg-green-500/20 text-green-400"
-      case "src-nat": return "bg-blue-500/20 text-blue-400"
-      case "dst-nat": return "bg-purple-500/20 text-purple-400"
+      case "src-nat": return "bg-secondary text-foreground"
+      case "dst-nat": return "bg-secondary text-foreground"
       case "redirect": return "bg-yellow-500/20 text-yellow-400"
-      case "netmap": return "bg-cyan-500/20 text-cyan-400"
+      case "netmap": return "bg-secondary text-foreground"
       case "accept": return "bg-green-500/20 text-green-400"
       case "drop": return "bg-red-500/20 text-red-400"
       default: return "bg-secondary text-muted-foreground"

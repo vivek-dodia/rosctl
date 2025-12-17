@@ -183,7 +183,7 @@ export function GpsSection({ deviceId }: GpsSectionProps) {
                     </div>
                   </div>
                   <div className="p-3 bg-secondary rounded-lg flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-blue-400" />
+                    <Clock className="h-4 w-4 text-foreground" />
                     <div>
                       <div className="text-sm text-muted-foreground">GPS Time</div>
                       <div className="text-foreground font-medium text-xs">{coordinates.date_and_time || "-"}</div>

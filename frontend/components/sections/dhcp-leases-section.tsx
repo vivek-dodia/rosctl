@@ -148,7 +148,7 @@ export function DhcpLeasesSection({ deviceId, searchQuery = "" }: DhcpLeasesSect
           <div className="text-sm text-muted-foreground">Waiting</div>
         </div>
         <div className="bg-card rounded-lg p-3">
-          <div className="text-2xl font-bold text-blue-400">{staticCount}</div>
+          <div className="text-2xl font-bold text-foreground">{staticCount}</div>
           <div className="text-sm text-muted-foreground">Static</div>
         </div>
       </div>
@@ -222,8 +222,8 @@ export function DhcpLeasesSection({ deviceId, searchQuery = "" }: DhcpLeasesSect
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         lease.dynamic === "true"
-                          ? "bg-blue-500/20 text-blue-400"
-                          : "bg-purple-500/20 text-purple-400"
+                          ? "bg-secondary text-muted-foreground"
+                          : "bg-secondary text-foreground"
                       }`}>
                         {lease.dynamic === "true" ? "Dynamic" : "Static"}
                       </span>

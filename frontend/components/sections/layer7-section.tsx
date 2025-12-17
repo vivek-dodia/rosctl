@@ -109,7 +109,7 @@ export function Layer7Section({ deviceId }: Layer7SectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <FileCode className="h-4 w-4 text-purple-400" />
+                        <FileCode className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{protocol.name || "-"}</span>
                       </div>
                     </td>

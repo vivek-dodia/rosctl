@@ -242,7 +242,7 @@ export function TunnelsSection({ deviceId, searchQuery = "" }: TunnelsSectionPro
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Waypoints className="h-4 w-4 text-indigo-400" />
+                        <Waypoints className="h-4 w-4 text-muted-foreground" />
                         <span className="text-sm font-medium text-foreground">{tunnel.name || "-"}</span>
                       </div>
                     </td>
@@ -254,7 +254,7 @@ export function TunnelsSection({ deviceId, searchQuery = "" }: TunnelsSectionPro
                     </td>
                     {activeTab === "eoip" && (
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-indigo-500/20 text-indigo-400">
+                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                           {(tunnel as EoipTunnel).tunnel_id || "-"}
                         </span>
                       </td>

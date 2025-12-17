@@ -59,7 +59,7 @@ export function LogsSection({ deviceId }: LogsSectionProps) {
     if (topics.includes("debug")) {
       return <Bug className="h-4 w-4 text-muted-foreground" />
     }
-    return <Info className="h-4 w-4 text-blue-400" />
+    return <Info className="h-4 w-4 text-muted-foreground" />
   }
 
   const getLogColor = (topics: string = "") => {

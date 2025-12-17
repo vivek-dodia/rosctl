@@ -141,7 +141,7 @@ export function PackagesSection({ deviceId }: PackagesSectionProps) {
                           </span>
                         )}
                         {isScheduled(pkg) && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-500/20 text-blue-400">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                             <Download className="h-3 w-3" />
                             Scheduled
                           </span>

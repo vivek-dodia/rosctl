@@ -95,8 +95,8 @@ export function EmailSection({ deviceId }: EmailSectionProps) {
       ) : (
         <div className="bg-card rounded-lg p-6">
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 rounded-lg bg-blue-500/20">
-              <Mail className="h-5 w-5 text-blue-400" />
+            <div className="p-2 rounded-lg bg-secondary">
+              <Mail className="h-5 w-5 text-foreground" />
             </div>
             <div>
               <div className="font-medium text-foreground">SMTP Configuration</div>

@@ -180,7 +180,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Network className="h-4 w-4 text-blue-400" />
+                          <Network className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{iface.interface || "all"}</span>
                         </div>
                       </td>
@@ -303,7 +303,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <BarChart3 className="h-4 w-4 text-purple-400" />
+                          <BarChart3 className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{queue.simple_queue || "all"}</span>
                         </div>
                       </td>

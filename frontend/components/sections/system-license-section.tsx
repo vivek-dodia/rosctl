@@ -74,8 +74,8 @@ export function SystemLicenseSection({ deviceId }: SystemLicenseSectionProps) {
 
   const getLevelColor = (level: string | undefined) => {
     const lvl = parseInt(level || "0")
-    if (lvl >= 6) return "bg-purple-500/20 text-purple-400" // P1 (unlimited)
-    if (lvl >= 5) return "bg-blue-500/20 text-blue-400" // L5
+    if (lvl >= 6) return "bg-secondary text-foreground" // P1 (unlimited)
+    if (lvl >= 5) return "bg-secondary text-foreground" // L5
     if (lvl >= 4) return "bg-green-500/20 text-green-400" // L4
     if (lvl >= 3) return "bg-yellow-500/20 text-yellow-400" // L3
     return "bg-secondary text-muted-foreground" // Free or demo
@@ -103,8 +103,8 @@ export function SystemLicenseSection({ deviceId }: SystemLicenseSectionProps) {
 
       <div className="bg-card rounded-lg p-6">
         <div className="flex items-center gap-4 mb-6">
-          <div className="p-3 rounded-lg bg-purple-500/20">
-            <Award className="h-6 w-6 text-purple-400" />
+          <div className="p-3 rounded-lg bg-secondary">
+            <Award className="h-6 w-6 text-foreground" />
           </div>
           <div>
             <div className="text-xl font-medium text-foreground">

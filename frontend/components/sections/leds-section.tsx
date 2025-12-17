@@ -156,11 +156,11 @@ export function LedsSection({ deviceId }: LedsSectionProps) {
                     </td>
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                        led.type === "interface-activity" ? "bg-blue-500/20 text-blue-400" :
+                        led.type === "interface-activity" ? "bg-secondary text-foreground" :
                         led.type === "interface-status" ? "bg-green-500/20 text-green-400" :
-                        led.type === "interface-speed" ? "bg-purple-500/20 text-purple-400" :
-                        led.type === "modem-signal" ? "bg-cyan-500/20 text-cyan-400" :
-                        led.type === "wireless-signal-strength" ? "bg-orange-500/20 text-orange-400" :
+                        led.type === "interface-speed" ? "bg-secondary text-foreground" :
+                        led.type === "modem-signal" ? "bg-secondary text-foreground" :
+                        led.type === "wireless-signal-strength" ? "bg-secondary text-foreground" :
                         "bg-secondary text-foreground"
                       }`}>
                         {led.type || "-"}
