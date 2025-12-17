@@ -80,6 +80,30 @@ import { UpsSection } from "@/components/sections/ups-section"
 import { KidControlSection } from "@/components/sections/kid-control-section"
 import { ZerotierSection } from "@/components/sections/zerotier-section"
 import { IotSection } from "@/components/sections/iot-section"
+import { IpPoolsSection } from "@/components/sections/ip-pools-section"
+import { PppSecretsSection } from "@/components/sections/ppp-secrets-section"
+import { PppProfilesSection } from "@/components/sections/ppp-profiles-section"
+import { DhcpNetworksSection } from "@/components/sections/dhcp-networks-section"
+import { FirewallRawSection } from "@/components/sections/firewall-raw-section"
+import { CloudSection } from "@/components/sections/cloud-section"
+import { LoggingSection } from "@/components/sections/logging-section"
+import { WatchdogSection } from "@/components/sections/watchdog-section"
+import { DiskSection } from "@/components/sections/disk-section"
+import { PartitionsSection } from "@/components/sections/partitions-section"
+import { ConsoleSection } from "@/components/sections/console-section"
+import { NoteSection } from "@/components/sections/note-section"
+import { BfdSection } from "@/components/sections/bfd-section"
+import { IgmpProxySection } from "@/components/sections/igmp-proxy-section"
+import { PimSection } from "@/components/sections/pim-section"
+import { HotspotWalledGardenSection } from "@/components/sections/hotspot-walled-garden-section"
+import { HotspotUsersSection } from "@/components/sections/hotspot-users-section"
+import { HotspotActiveSection } from "@/components/sections/hotspot-active-section"
+import { WebProxySection } from "@/components/sections/web-proxy-section"
+import { UpnpSection } from "@/components/sections/upnp-section"
+import { SocksSection } from "@/components/sections/socks-section"
+import { GraphingSection } from "@/components/sections/graphing-section"
+import { SnifferSection } from "@/components/sections/sniffer-section"
+import { ProfileSection } from "@/components/sections/profile-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
@@ -347,6 +371,61 @@ export default function DevicePage() {
         return <ZerotierSection deviceId={device.id} />
       case "iot":
         return <IotSection deviceId={device.id} />
+      // IP/Network - New sections
+      case "ip-pools":
+        return <IpPoolsSection deviceId={device.id} />
+      case "dhcp-networks":
+        return <DhcpNetworksSection deviceId={device.id} />
+      case "cloud":
+        return <CloudSection deviceId={device.id} />
+      case "firewall-raw":
+        return <FirewallRawSection deviceId={device.id} />
+      // PPP/VPN - New sections
+      case "ppp-secrets":
+        return <PppSecretsSection deviceId={device.id} />
+      case "ppp-profiles":
+        return <PppProfilesSection deviceId={device.id} />
+      // Routing - New sections
+      case "bfd":
+        return <BfdSection deviceId={device.id} />
+      case "igmp-proxy":
+        return <IgmpProxySection deviceId={device.id} />
+      case "pim":
+        return <PimSection deviceId={device.id} />
+      // Hotspot - New sections
+      case "hotspot-users":
+        return <HotspotUsersSection deviceId={device.id} />
+      case "hotspot-active":
+        return <HotspotActiveSection deviceId={device.id} />
+      case "hotspot-walled-garden":
+        return <HotspotWalledGardenSection deviceId={device.id} />
+      // System - New sections
+      case "logging":
+        return <LoggingSection deviceId={device.id} />
+      case "watchdog":
+        return <WatchdogSection deviceId={device.id} />
+      case "disk":
+        return <DiskSection deviceId={device.id} />
+      case "partitions":
+        return <PartitionsSection deviceId={device.id} />
+      case "console":
+        return <ConsoleSection deviceId={device.id} />
+      case "note":
+        return <NoteSection deviceId={device.id} />
+      // Proxy/Services - New sections
+      case "web-proxy":
+        return <WebProxySection deviceId={device.id} />
+      case "upnp":
+        return <UpnpSection deviceId={device.id} />
+      case "socks":
+        return <SocksSection deviceId={device.id} />
+      // Tools - New sections
+      case "graphing":
+        return <GraphingSection deviceId={device.id} />
+      case "sniffer":
+        return <SnifferSection deviceId={device.id} />
+      case "profile":
+        return <ProfileSection deviceId={device.id} />
       default:
         return (
           <div className="flex items-center justify-center h-64 bg-card rounded-lg">
