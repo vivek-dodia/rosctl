@@ -333,52 +333,103 @@ async def agent_websocket(
                     await websocket.close(code=4008, reason="Enrollment key usage limit reached")
                     return
 
-                # Create or update pending device
+                # Check if device with this serial is already adopted
                 result = await db.execute(
-                    select(PendingDevice).where(PendingDevice.serial == agent_serial)
+                    select(Device).where(
+                        and_(
+                            Device.serial == agent_serial,
+                            Device.connection_mode == ConnectionMode.AGENT.value
+                        )
+                    )
                 )
-                pending = result.scalar_one_or_none()
+                existing_device = result.scalar_one_or_none()
 
-                # Add connection type to payload for WebSocket agents
-                payload["connection_type"] = "websocket"
+                if existing_device:
+                    # Device already adopted - reconnect it instead of creating pending
+                    logger.info(f"Reconnecting existing device {agent_serial} (id={existing_device.id})")
 
-                if pending:
-                    # Update existing pending device
-                    pending.last_seen = datetime.now(timezone.utc)
-                    pending.board = payload.get("board")
-                    pending.version = payload.get("version")
-                    pending.identity = payload.get("identity")
-                    pending.architecture = payload.get("architecture")
-                    pending.payload = payload
+                    # Generate new token if needed
+                    if not existing_device.device_token:
+                        existing_device.device_token = secrets.token_hex(32)
+
+                    existing_device.last_seen = datetime.now(timezone.utc)
+                    existing_device.status = "online"
+                    existing_device.agent_metrics = {
+                        "connection_type": "websocket",
+                        "agent_version": payload.get("agent_version"),
+                        "reconnected_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                    await db.commit()
+
+                    # Register with agent manager as adopted
+                    registration_info = {k: v for k, v in payload.items()
+                                        if k not in ('enrollment_key', 'device_token', 'serial')}
+                    agent = await agent_manager.register_agent(
+                        websocket=websocket,
+                        serial=agent_serial,
+                        device_token=existing_device.device_token,
+                        **registration_info
+                    )
+                    agent.device_id = existing_device.id
+                    agent.adopted = True
+
+                    # Send adoption message so agent saves the token
+                    await agent_manager.send_to_agent(agent_serial, {
+                        "type": "adopted",
+                        "payload": {
+                            "device_id": existing_device.id,
+                            "device_token": existing_device.device_token,
+                        }
+                    })
+
+                    logger.info(f"Existing device reconnected: {agent_serial} (device_id={existing_device.id})")
+
                 else:
-                    # Create new pending device
-                    key.uses += 1  # Increment usage
-                    pending = PendingDevice(
+                    # Truly new device - create pending device
+                    result = await db.execute(
+                        select(PendingDevice).where(PendingDevice.serial == agent_serial)
+                    )
+                    pending = result.scalar_one_or_none()
+
+                    # Add connection type to payload for WebSocket agents
+                    payload["connection_type"] = "websocket"
+
+                    if pending:
+                        # Update existing pending device
+                        pending.last_seen = datetime.now(timezone.utc)
+                        pending.board = payload.get("board")
+                        pending.version = payload.get("version")
+                        pending.identity = payload.get("identity")
+                        pending.architecture = payload.get("architecture")
+                        pending.payload = payload
+                    else:
+                        # Create new pending device
+                        key.uses += 1  # Increment usage
+                        pending = PendingDevice(
+                            serial=agent_serial,
+                            enrollment_key=enrollment_key,
+                            org_id=key.org_id,
+                            board=payload.get("board"),
+                            version=payload.get("version"),
+                            identity=payload.get("identity"),
+                            architecture=payload.get("architecture"),
+                            payload=payload,
+                        )
+                        db.add(pending)
+
+                    await db.commit()
+
+                    # Register with agent manager (not adopted)
+                    registration_info = {k: v for k, v in payload.items()
+                                        if k not in ('enrollment_key', 'device_token', 'serial')}
+                    agent = await agent_manager.register_agent(
+                        websocket=websocket,
                         serial=agent_serial,
                         enrollment_key=enrollment_key,
-                        org_id=key.org_id,
-                        board=payload.get("board"),
-                        version=payload.get("version"),
-                        identity=payload.get("identity"),
-                        architecture=payload.get("architecture"),
-                        payload=payload,
+                        **registration_info
                     )
-                    db.add(pending)
 
-                await db.commit()
-
-                # Register with agent manager (not adopted)
-                # Remove keys that we pass explicitly to avoid duplicate keyword arguments
-                registration_info = {k: v for k, v in payload.items()
-                                    if k not in ('enrollment_key', 'device_token', 'serial')}
-                agent = await agent_manager.register_agent(
-                    websocket=websocket,
-                    serial=agent_serial,
-                    enrollment_key=enrollment_key,
-                    **registration_info
-                )
-
-                logger.info(f"Pending agent connected: {agent_serial}")
+                    logger.info(f"Pending agent connected: {agent_serial}")
 
         # Main message loop
         while True:

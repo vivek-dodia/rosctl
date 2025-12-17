@@ -117,7 +117,9 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                     </div>
                   </td>
                   <td className="px-3 py-2">
-                    <span className="text-sm text-muted-foreground">{device.board || "-"}</span>
+                    <span className="text-sm text-muted-foreground truncate block" title={device.board || undefined}>
+                      {device.board || "-"}
+                    </span>
                   </td>
                   <td className="px-3 py-2">
                     {device.connection_mode === "agent" ? (
