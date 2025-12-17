@@ -663,10 +663,11 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
     """
     Fetch structured data from an agent-mode device.
 
-    Queues a "fetch" command that the agent handles specially to return JSON data.
-    The agent executes the appropriate RouterOS commands and formats the output as JSON.
+    For WebSocket-connected agents, sends command directly via WebSocket.
+    For MQTT agents, queues command for HTTP polling.
     """
     import json
+    from app.core.agent_manager import agent_manager
 
     if not device.serial:
         return RouterOSResponse(
@@ -674,6 +675,59 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
             error="Device has no serial number configured.",
         )
 
+    # Check if agent is connected via WebSocket
+    if agent_manager.is_connected(device.serial):
+        # Send command directly via WebSocket
+        command_id = str(uuid.uuid4())
+        result = await agent_manager.send_command(
+            serial=device.serial,
+            command_id=command_id,
+            command_type="fetch",
+            command=resource_path,
+            timeout=30
+        )
+
+        if result is None:
+            return RouterOSResponse(
+                success=False,
+                error="Agent disconnected",
+            )
+
+        if not result.get("success", False):
+            return RouterOSResponse(
+                success=False,
+                error=result.get("error", "Fetch failed"),
+            )
+
+        # Update device last seen
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+        await db.commit()
+
+        # Parse and normalize data
+        data = result.get("data") or result.get("output") or []
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except json.JSONDecodeError:
+                data = [{"output": data}]
+
+        if isinstance(data, list):
+            normalized_data = []
+            for item in data:
+                if isinstance(item, dict):
+                    normalized = {}
+                    for key, value in item.items():
+                        normalized_key = key.replace("-", "_")
+                        normalized[normalized_key] = value
+                    normalized_data.append(normalized)
+                else:
+                    normalized_data.append(item)
+            return RouterOSResponse(success=True, data=normalized_data)
+        else:
+            return RouterOSResponse(success=True, data=[data] if data else [])
+
+    # Fall back to database polling for MQTT agents
     try:
         # Create command record with type "fetch" and resource path as the command
         command_id = str(uuid.uuid4())
