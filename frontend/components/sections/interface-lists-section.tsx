@@ -179,7 +179,7 @@ export function InterfaceListsSection({ deviceId, searchQuery = "" }: InterfaceL
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <List className="h-4 w-4 text-blue-400" />
+                          <List className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{list.name || "-"}</span>
                         </div>
                       </td>
@@ -192,7 +192,7 @@ export function InterfaceListsSection({ deviceId, searchQuery = "" }: InterfaceL
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           list.dynamic === "true"
-                            ? "bg-blue-500/20 text-blue-400"
+                            ? "bg-secondary text-muted-foreground"
                             : "bg-green-500/20 text-green-400"
                         }`}>
                           {list.dynamic === "true" ? "Dynamic" : "Static"}
@@ -252,7 +252,7 @@ export function InterfaceListsSection({ deviceId, searchQuery = "" }: InterfaceL
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           member.dynamic === "true"
-                            ? "bg-blue-500/20 text-blue-400"
+                            ? "bg-secondary text-muted-foreground"
                             : "bg-green-500/20 text-green-400"
                         }`}>
                           {member.dynamic === "true" ? "Dynamic" : "Static"}

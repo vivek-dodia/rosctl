@@ -138,7 +138,7 @@ export function WebProxySection({ deviceId }: WebProxySectionProps) {
           {/* Cache Settings */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-2 mb-4">
-              <HardDrive className="h-4 w-4 text-blue-400" />
+              <HardDrive className="h-4 w-4 text-foreground" />
               <span className="font-medium text-foreground">Cache Settings</span>
             </div>
 
@@ -164,7 +164,7 @@ export function WebProxySection({ deviceId }: WebProxySectionProps) {
           {settings.parent_proxy && (
             <div className="bg-card rounded-lg p-4">
               <div className="flex items-center gap-2 mb-3">
-                <Server className="h-4 w-4 text-purple-400" />
+                <Server className="h-4 w-4 text-foreground" />
                 <span className="font-medium text-foreground">Parent Proxy</span>
               </div>
               <code className="text-sm text-foreground">
@@ -182,7 +182,7 @@ export function WebProxySection({ deviceId }: WebProxySectionProps) {
               </span>
             )}
             {settings.serialize_connections === "true" && (
-              <span className="px-2 py-1 rounded text-xs bg-blue-500/20 text-blue-400">
+              <span className="px-2 py-1 rounded text-xs bg-secondary text-foreground">
                 Serialized Connections
               </span>
             )}

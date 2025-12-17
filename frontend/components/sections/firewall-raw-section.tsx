@@ -149,7 +149,7 @@ export function FirewallRawSection({ deviceId }: FirewallRawSectionProps) {
                       <span className="text-sm text-muted-foreground">{rule._index || idx}</span>
                     </td>
                     <td className="p-4">
-                      <span className="px-2 py-0.5 rounded text-xs bg-purple-500/20 text-purple-400">
+                      <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                         {rule.chain || "-"}
                       </span>
                     </td>

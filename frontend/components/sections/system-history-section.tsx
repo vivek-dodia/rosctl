@@ -120,7 +120,7 @@ export function SystemHistorySection({ deviceId }: SystemHistorySectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <FileEdit className="h-4 w-4 text-blue-400" />
+                        <FileEdit className="h-4 w-4 text-foreground" />
                         <code className="text-sm text-foreground">{entry.action || "-"}</code>
                       </div>
                     </td>
@@ -136,7 +136,7 @@ export function SystemHistorySection({ deviceId }: SystemHistorySectionProps) {
                     <td className="p-4">
                       <div className="flex gap-2 text-sm">
                         {entry.undo && (
-                          <span className="px-2 py-0.5 rounded text-xs bg-blue-500/20 text-blue-400">
+                          <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                             Undo
                           </span>
                         )}

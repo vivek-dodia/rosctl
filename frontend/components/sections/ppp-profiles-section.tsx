@@ -106,12 +106,12 @@ export function PppProfilesSection({ deviceId }: PppProfilesSectionProps) {
           {profiles.map((profile, idx) => (
             <div key={`${profile.name}-${idx}`} className="bg-card rounded-lg p-4">
               <div className="flex items-center gap-3 mb-3">
-                <Settings className="h-5 w-5 text-purple-400" />
+                <Settings className="h-5 w-5 text-foreground" />
                 <div>
                   <div className="font-medium text-foreground flex items-center gap-2">
                     {profile.name || "unnamed"}
                     {profile.default === "true" && (
-                      <span className="px-2 py-0.5 rounded text-xs bg-blue-500/20 text-blue-400">Default</span>
+                      <span className="px-2 py-0.5 rounded text-xs bg-secondary text-muted-foreground">Default</span>
                     )}
                   </div>
                   {profile.comment && (
@@ -160,7 +160,7 @@ export function PppProfilesSection({ deviceId }: PppProfilesSectionProps) {
                   </span>
                 )}
                 {profile.bridge && (
-                  <span className="px-2 py-0.5 rounded text-xs bg-cyan-500/20 text-cyan-400">
+                  <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                     Bridge: {profile.bridge}
                   </span>
                 )}

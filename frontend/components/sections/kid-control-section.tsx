@@ -172,7 +172,7 @@ export function KidControlSection({ deviceId }: KidControlSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-blue-400" />
+                          <User className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{user.name || "-"}</span>
                         </div>
                       </td>
@@ -234,12 +234,12 @@ export function KidControlSection({ deviceId }: KidControlSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Wifi className="h-4 w-4 text-cyan-400" />
+                          <Wifi className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{device.name || "-"}</span>
                         </div>
                       </td>
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded text-xs bg-blue-500/20 text-blue-400">
+                        <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                           {device.user || "-"}
                         </span>
                       </td>

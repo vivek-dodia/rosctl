@@ -359,7 +359,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
       <aside className="sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden w-44">
         <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
           {/* Agent Mode Badge */}
-          <div className="flex items-center gap-2 px-3 py-2 text-purple-400 text-sm mb-2">
+          <div className="flex items-center gap-2 px-3 py-2 text-muted-foreground text-sm mb-2">
             <Radio className="h-4 w-4" />
             <span>Agent Mode</span>
           </div>

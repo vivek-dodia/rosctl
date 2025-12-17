@@ -91,10 +91,10 @@ export function FirewallConnectionsSection({ deviceId, searchQuery = "" }: Firew
 
   const getProtocolColor = (protocol: string | undefined) => {
     switch (protocol) {
-      case "tcp": return "bg-blue-500/20 text-blue-400"
+      case "tcp": return "bg-secondary text-foreground"
       case "udp": return "bg-green-500/20 text-green-400"
       case "icmp": return "bg-yellow-500/20 text-yellow-400"
-      case "gre": return "bg-purple-500/20 text-purple-400"
+      case "gre": return "bg-secondary text-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -103,11 +103,11 @@ export function FirewallConnectionsSection({ deviceId, searchQuery = "" }: Firew
     switch (state) {
       case "established": return "text-green-400"
       case "time-wait": return "text-yellow-400"
-      case "close-wait": return "text-orange-400"
-      case "syn-sent": return "text-blue-400"
-      case "syn-received": return "text-cyan-400"
+      case "close-wait": return "text-muted-foreground"
+      case "syn-sent": return "text-muted-foreground"
+      case "syn-received": return "text-muted-foreground"
       case "fin-wait-1":
-      case "fin-wait-2": return "text-orange-400"
+      case "fin-wait-2": return "text-muted-foreground"
       case "close": return "text-red-400"
       default: return "text-muted-foreground"
     }
@@ -159,7 +159,7 @@ export function FirewallConnectionsSection({ deviceId, searchQuery = "" }: Firew
           <div className="text-sm text-muted-foreground">Total</div>
         </div>
         <div className="bg-card rounded-lg p-3">
-          <div className="text-2xl font-bold text-blue-400">{protocolCounts["tcp"] || 0}</div>
+          <div className="text-2xl font-bold text-foreground">{protocolCounts["tcp"] || 0}</div>
           <div className="text-sm text-muted-foreground">TCP</div>
         </div>
         <div className="bg-card rounded-lg p-3">
@@ -241,7 +241,7 @@ export function FirewallConnectionsSection({ deviceId, searchQuery = "" }: Firew
                       <div className="text-sm">
                         <span className="text-green-400">↓{formatBytes(conn.repl_bytes)}</span>
                         <span className="text-muted-foreground mx-1">/</span>
-                        <span className="text-blue-400">↑{formatBytes(conn.orig_bytes)}</span>
+                        <span className="text-foreground">↑{formatBytes(conn.orig_bytes)}</span>
                       </div>
                     </td>
                     <td className="p-4">

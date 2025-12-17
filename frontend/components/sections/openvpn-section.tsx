@@ -123,7 +123,7 @@ export function OpenVpnSection({ deviceId }: OpenVpnSectionProps) {
       <div className="bg-card rounded-lg p-4">
         <div className="flex items-center gap-3">
           <div className={`p-2 rounded-lg ${isEnabled ? "bg-orange-500/20" : "bg-secondary"}`}>
-            <Shield className={`h-5 w-5 ${isEnabled ? "text-orange-400" : "text-muted-foreground"}`} />
+            <Shield className={`h-5 w-5 ${isEnabled ? "text-foreground" : "text-muted-foreground"}`} />
           </div>
           <div>
             <div className="font-medium text-foreground">OpenVPN Server</div>

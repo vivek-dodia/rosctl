@@ -116,7 +116,7 @@ export function DiskSection({ deviceId }: DiskSectionProps) {
             return (
               <div key={`${disk.name}-${idx}`} className="bg-card rounded-lg p-4">
                 <div className="flex items-center gap-3 mb-3">
-                  <HardDrive className="h-5 w-5 text-blue-400" />
+                  <HardDrive className="h-5 w-5 text-foreground" />
                   <div>
                     <div className="font-medium text-foreground">{disk.name || disk.label || "Unknown"}</div>
                     <div className="text-sm text-muted-foreground">

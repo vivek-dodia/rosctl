@@ -93,8 +93,8 @@ export function CloudSection({ deviceId }: CloudSectionProps) {
       ) : (
         <div className="bg-card rounded-lg p-6">
           <div className="flex items-center gap-3 mb-6">
-            <div className={`p-3 rounded-lg ${isEnabled ? "bg-blue-500/20" : "bg-secondary"}`}>
-              <Cloud className={`h-6 w-6 ${isEnabled ? "text-blue-400" : "text-muted-foreground"}`} />
+            <div className={`p-3 rounded-lg ${isEnabled ? "bg-secondary" : "bg-secondary"}`}>
+              <Cloud className={`h-6 w-6 ${isEnabled ? "text-foreground" : "text-muted-foreground"}`} />
             </div>
             <div className="flex-1">
               <div className="font-medium text-foreground">MikroTik Cloud DDNS</div>
@@ -115,7 +115,7 @@ export function CloudSection({ deviceId }: CloudSectionProps) {
               {cloud.dns_name && (
                 <div className="p-4 bg-secondary rounded-lg mb-4">
                   <div className="flex items-center gap-2 mb-2">
-                    <Globe className="h-4 w-4 text-blue-400" />
+                    <Globe className="h-4 w-4 text-foreground" />
                     <span className="text-sm text-muted-foreground">DNS Name</span>
                     {hasStatus && <CheckCircle className="h-4 w-4 text-green-400 ml-auto" />}
                   </div>

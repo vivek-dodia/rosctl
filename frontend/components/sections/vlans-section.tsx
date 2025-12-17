@@ -139,12 +139,12 @@ export function VlansSection({ deviceId, searchQuery = "" }: VlansSectionProps) 
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Layers className="h-4 w-4 text-cyan-400" />
+                        <Layers className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{vlan.name || "-"}</span>
                       </div>
                     </td>
                     <td className="p-4">
-                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-400">
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                         {vlan.vlan_id || "-"}
                       </span>
                     </td>

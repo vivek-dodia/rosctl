@@ -151,7 +151,7 @@ export function VrrpSection({ deviceId }: VrrpSectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Shield className="h-4 w-4 text-blue-400" />
+                        <Shield className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{iface.name || "-"}</span>
                       </div>
                     </td>
@@ -162,7 +162,7 @@ export function VrrpSection({ deviceId }: VrrpSectionProps) {
                       </div>
                     </td>
                     <td className="p-4">
-                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-500/20 text-purple-400">
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                         {iface.vrid || "1"}
                       </span>
                     </td>

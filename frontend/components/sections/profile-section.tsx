@@ -106,7 +106,7 @@ export function ProfileSection({ deviceId }: ProfileSectionProps) {
               <div className="text-sm text-muted-foreground">Processes</div>
             </div>
             <div className="bg-card rounded-lg p-3">
-              <div className="text-2xl font-bold text-blue-400">{totalUsage.toFixed(1)}%</div>
+              <div className="text-2xl font-bold text-foreground">{totalUsage.toFixed(1)}%</div>
               <div className="text-sm text-muted-foreground">Total CPU</div>
             </div>
           </div>
@@ -179,7 +179,7 @@ export function ProfileSection({ deviceId }: ProfileSectionProps) {
                         <td className="p-4">
                           <div className="flex items-center gap-2">
                             <Cpu className={`h-4 w-4 ${
-                              usage > 50 ? "text-red-400" : usage > 20 ? "text-yellow-400" : "text-blue-400"
+                              usage > 50 ? "text-red-400" : usage > 20 ? "text-yellow-400" : "text-foreground"
                             }`} />
                             <span className="text-sm font-medium text-foreground">{entry.name || "unknown"}</span>
                           </div>

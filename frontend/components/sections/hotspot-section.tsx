@@ -195,7 +195,7 @@ export function HotspotSection({ deviceId }: HotspotSectionProps) {
                         <div className="text-sm text-muted-foreground">
                           <span className="text-green-400">↓{formatBytes(session.bytes_in)}</span>
                           {" / "}
-                          <span className="text-blue-400">↑{formatBytes(session.bytes_out)}</span>
+                          <span className="text-foreground">↑{formatBytes(session.bytes_out)}</span>
                         </div>
                       </td>
                     </tr>

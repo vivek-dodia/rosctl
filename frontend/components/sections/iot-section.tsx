@@ -169,7 +169,7 @@ export function IotSection({ deviceId }: IotSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Bluetooth className="h-4 w-4 text-blue-400" />
+                          <Bluetooth className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{device.name || "Unknown"}</span>
                         </div>
                       </td>
@@ -231,7 +231,7 @@ export function IotSection({ deviceId }: IotSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Radio className="h-4 w-4 text-purple-400" />
+                          <Radio className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{iface.name || "-"}</span>
                         </div>
                       </td>

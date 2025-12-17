@@ -78,7 +78,7 @@ export function ContainersSection({ deviceId }: ContainersSectionProps) {
         return "bg-yellow-500/20 text-yellow-400"
       case "extracting":
       case "downloading":
-        return "bg-blue-500/20 text-blue-400"
+        return "bg-secondary text-muted-foreground"
       default:
         return "bg-secondary text-muted-foreground"
     }

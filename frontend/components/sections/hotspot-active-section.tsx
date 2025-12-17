@@ -112,11 +112,11 @@ export function HotspotActiveSection({ deviceId }: HotspotActiveSectionProps) {
             <div className="text-sm text-muted-foreground">Connected</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-blue-400">{formatBytes(totalBytesIn.toString())}</div>
+            <div className="text-2xl font-bold text-foreground">{formatBytes(totalBytesIn.toString())}</div>
             <div className="text-sm text-muted-foreground">Total Download</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-purple-400">{formatBytes(totalBytesOut.toString())}</div>
+            <div className="text-2xl font-bold text-foreground">{formatBytes(totalBytesOut.toString())}</div>
             <div className="text-sm text-muted-foreground">Total Upload</div>
           </div>
         </div>
@@ -176,7 +176,7 @@ export function HotspotActiveSection({ deviceId }: HotspotActiveSectionProps) {
                       <div className="text-sm">
                         <span className="text-green-400">↓{formatBytes(session.bytes_in)}</span>
                         <span className="text-muted-foreground mx-1">/</span>
-                        <span className="text-blue-400">↑{formatBytes(session.bytes_out)}</span>
+                        <span className="text-foreground">↑{formatBytes(session.bytes_out)}</span>
                       </div>
                     </td>
                   </tr>

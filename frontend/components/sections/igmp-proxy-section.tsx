@@ -158,15 +158,15 @@ export function IgmpProxySection({ deviceId }: IgmpProxySectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Network className="h-4 w-4 text-blue-400" />
+                          <Network className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{iface.interface || "-"}</span>
                         </div>
                       </td>
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           iface.upstream === "true"
-                            ? "bg-purple-500/20 text-purple-400"
-                            : "bg-cyan-500/20 text-cyan-400"
+                            ? "bg-secondary text-foreground"
+                            : "bg-secondary text-muted-foreground"
                         }`}>
                           {iface.upstream === "true" ? "Upstream" : "Downstream"}
                         </span>

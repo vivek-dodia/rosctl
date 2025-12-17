@@ -101,7 +101,7 @@ export function DhcpNetworksSection({ deviceId }: DhcpNetworksSectionProps) {
           {networks.map((network, idx) => (
             <div key={`${network.address}-${idx}`} className="bg-card rounded-lg p-4">
               <div className="flex items-center gap-3 mb-3">
-                <Network className="h-5 w-5 text-blue-400" />
+                <Network className="h-5 w-5 text-foreground" />
                 <div>
                   <div className="font-medium text-foreground font-mono">{network.address || "-"}</div>
                   {network.comment && (
@@ -154,12 +154,12 @@ export function DhcpNetworksSection({ deviceId }: DhcpNetworksSectionProps) {
               {(network.dhcp_option || network.dhcp_option_set || network.boot_file_name) && (
                 <div className="flex flex-wrap gap-2 mt-3">
                   {network.dhcp_option && (
-                    <span className="px-2 py-0.5 rounded text-xs bg-purple-500/20 text-purple-400">
+                    <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                       Options: {network.dhcp_option}
                     </span>
                   )}
                   {network.dhcp_option_set && (
-                    <span className="px-2 py-0.5 rounded text-xs bg-cyan-500/20 text-cyan-400">
+                    <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                       Option Set: {network.dhcp_option_set}
                     </span>
                   )}

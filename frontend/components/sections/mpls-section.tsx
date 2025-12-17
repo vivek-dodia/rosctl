@@ -192,7 +192,7 @@ export function MplsSection({ deviceId }: MplsSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Network className="h-4 w-4 text-blue-400" />
+                          <Network className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{iface.interface || "-"}</span>
                         </div>
                       </td>
@@ -250,7 +250,7 @@ export function MplsSection({ deviceId }: MplsSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Tag className="h-4 w-4 text-purple-400" />
+                          <Tag className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{iface.interface || "-"}</span>
                         </div>
                       </td>
@@ -308,7 +308,7 @@ export function MplsSection({ deviceId }: MplsSectionProps) {
                   {forwardingTable.map((entry, idx) => (
                     <tr key={`${entry.label}-${idx}`} className="border-b border-border last:border-0 hover:bg-secondary transition-colors">
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-500/20 text-orange-400">
+                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                           {entry.label || "-"}
                         </span>
                       </td>

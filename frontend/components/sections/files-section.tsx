@@ -31,9 +31,9 @@ function formatSize(bytes: string | undefined): string {
 
 function getFileIcon(name: string = "", type: string = "") {
   if (type === "directory") return <FolderArchive className="h-4 w-4 text-yellow-500" />
-  if (name.endsWith(".rsc") || name.endsWith(".script")) return <FileCode className="h-4 w-4 text-blue-400" />
-  if (name.endsWith(".backup") || name.endsWith(".tar")) return <FolderArchive className="h-4 w-4 text-purple-400" />
-  if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".gif")) return <Image className="h-4 w-4 text-green-400" />
+  if (name.endsWith(".rsc") || name.endsWith(".script")) return <FileCode className="h-4 w-4 text-foreground" />
+  if (name.endsWith(".backup") || name.endsWith(".tar")) return <FolderArchive className="h-4 w-4 text-muted-foreground" />
+  if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".gif")) return <Image className="h-4 w-4 text-foreground" />
   if (name.endsWith(".txt") || name.endsWith(".log")) return <FileText className="h-4 w-4 text-muted-foreground" />
   return <File className="h-4 w-4 text-muted-foreground" />
 }

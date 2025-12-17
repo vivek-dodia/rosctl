@@ -104,9 +104,9 @@ export function LoggingSection({ deviceId }: LoggingSectionProps) {
 
   const getTargetColor = (target: string) => {
     switch (target?.toLowerCase()) {
-      case "memory": return "bg-blue-500/20 text-blue-400"
+      case "memory": return "bg-secondary text-foreground"
       case "disk": return "bg-green-500/20 text-green-400"
-      case "remote": return "bg-purple-500/20 text-purple-400"
+      case "remote": return "bg-secondary text-foreground"
       case "echo": return "bg-yellow-500/20 text-yellow-400"
       default: return "bg-secondary text-foreground"
     }
@@ -179,7 +179,7 @@ export function LoggingSection({ deviceId }: LoggingSectionProps) {
                         <code className="text-sm text-foreground">{rule.topics || "-"}</code>
                       </td>
                       <td className="p-4">
-                        <span className="px-2 py-0.5 rounded text-xs bg-blue-500/20 text-blue-400">
+                        <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                           {rule.action || "memory"}
                         </span>
                       </td>
@@ -213,11 +213,11 @@ export function LoggingSection({ deviceId }: LoggingSectionProps) {
             {actions.map((action, idx) => (
               <div key={`${action.name}-${idx}`} className="bg-card rounded-lg p-4">
                 <div className="flex items-center gap-3 mb-3">
-                  <Settings className="h-5 w-5 text-blue-400" />
+                  <Settings className="h-5 w-5 text-foreground" />
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-foreground">{action.name || "unnamed"}</span>
                     {action.default === "true" && (
-                      <span className="px-2 py-0.5 rounded text-xs bg-purple-500/20 text-purple-400">Default</span>
+                      <span className="px-2 py-0.5 rounded text-xs bg-secondary text-muted-foreground">Default</span>
                     )}
                   </div>
                   <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${getTargetColor(action.target || "")}`}>

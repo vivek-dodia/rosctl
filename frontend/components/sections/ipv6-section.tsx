@@ -183,7 +183,7 @@ export function IPv6Section({ deviceId }: IPv6SectionProps) {
                             </span>
                           )}
                           {addr.link_local === "true" && (
-                            <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-500/20 text-blue-400">
+                            <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                               Link-Local
                             </span>
                           )}

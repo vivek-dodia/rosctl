@@ -142,7 +142,7 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
           {/* Streaming Settings */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-2 mb-4">
-              <Network className="h-4 w-4 text-blue-400" />
+              <Network className="h-4 w-4 text-foreground" />
               <span className="font-medium text-foreground">Streaming</span>
               <span className={`ml-2 px-2 py-0.5 rounded text-xs ${
                 isStreaming ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
@@ -168,7 +168,7 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
           {/* Filter Settings */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-2 mb-4">
-              <Filter className="h-4 w-4 text-purple-400" />
+              <Filter className="h-4 w-4 text-foreground" />
               <span className="font-medium text-foreground">Capture Filters</span>
             </div>
 
@@ -204,7 +204,7 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
           {settings.file_name && (
             <div className="bg-card rounded-lg p-4">
               <div className="flex items-center gap-2 mb-3">
-                <HardDrive className="h-4 w-4 text-cyan-400" />
+                <HardDrive className="h-4 w-4 text-foreground" />
                 <span className="font-medium text-foreground">File Storage</span>
               </div>
               <code className="text-sm text-foreground">{settings.file_name}</code>
