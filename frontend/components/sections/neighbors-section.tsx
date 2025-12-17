@@ -25,12 +25,29 @@ interface NeighborData {
 
 interface NeighborsSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function NeighborsSection({ deviceId }: NeighborsSectionProps) {
+export function NeighborsSection({ deviceId, searchQuery = "" }: NeighborsSectionProps) {
   const [neighbors, setNeighbors] = useState<NeighborData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter neighbors based on search query
+  const filteredNeighbors = neighbors.filter(neighbor => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      neighbor.identity?.toLowerCase().includes(query) ||
+      neighbor.address?.toLowerCase().includes(query) ||
+      neighbor.address4?.toLowerCase().includes(query) ||
+      neighbor.mac_address?.toLowerCase().includes(query) ||
+      neighbor.interface?.toLowerCase().includes(query) ||
+      neighbor.platform?.toLowerCase().includes(query) ||
+      neighbor.board?.toLowerCase().includes(query) ||
+      neighbor.version?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchNeighbors = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -81,20 +98,22 @@ export function NeighborsSection({ deviceId }: NeighborsSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">Neighbors ({neighbors.length})</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          Neighbors ({filteredNeighbors.length}{searchQuery && ` of ${neighbors.length}`})
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchNeighbors(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
         </Button>
       </div>
 
-      {neighbors.length === 0 ? (
+      {filteredNeighbors.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
-          No neighbors discovered
+          {searchQuery ? `No neighbors match "${searchQuery}"` : "No neighbors discovered"}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {neighbors.map((neighbor, idx) => (
+          {filteredNeighbors.map((neighbor, idx) => (
             <div key={`${neighbor.mac_address}-${idx}`} className="bg-card rounded-lg p-4">
               <div className="flex items-start gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-foreground/10">

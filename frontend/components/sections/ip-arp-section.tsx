@@ -22,12 +22,25 @@ interface ArpData {
 
 interface IpArpSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function IpArpSection({ deviceId }: IpArpSectionProps) {
+export function IpArpSection({ deviceId, searchQuery = "" }: IpArpSectionProps) {
   const [entries, setEntries] = useState<ArpData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter entries based on search query
+  const filteredEntries = entries.filter(entry => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      entry.address?.toLowerCase().includes(query) ||
+      entry.mac_address?.toLowerCase().includes(query) ||
+      entry.interface?.toLowerCase().includes(query) ||
+      entry.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchArp = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -82,7 +95,9 @@ export function IpArpSection({ deviceId }: IpArpSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">ARP Table ({entries.length})</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          ARP Table ({filteredEntries.length}{searchQuery && ` of ${entries.length}`})
+        </h2>
         <Button variant="outline" size="sm" onClick={() => fetchArp(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
           {isRefreshing ? "Refreshing..." : "Refresh"}
@@ -103,14 +118,14 @@ export function IpArpSection({ deviceId }: IpArpSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {entries.length === 0 ? (
+              {filteredEntries.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-muted-foreground">
-                    No ARP entries found
+                    {searchQuery ? `No entries match "${searchQuery}"` : "No ARP entries found"}
                   </td>
                 </tr>
               ) : (
-                entries.map((entry, idx) => (
+                filteredEntries.map((entry, idx) => (
                   <tr
                     key={`${entry.address}-${idx}`}
                     className="border-b border-border last:border-0 hover:bg-secondary transition-colors"

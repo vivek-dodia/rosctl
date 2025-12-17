@@ -22,12 +22,26 @@ interface VlanInterface {
 
 interface VlansSectionProps {
   deviceId: number
+  searchQuery?: string
 }
 
-export function VlansSection({ deviceId }: VlansSectionProps) {
+export function VlansSection({ deviceId, searchQuery = "" }: VlansSectionProps) {
   const [vlans, setVlans] = useState<VlanInterface[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter vlans based on search query
+  const filteredVlans = vlans.filter(vlan => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      vlan.name?.toLowerCase().includes(query) ||
+      vlan.vlan_id?.toLowerCase().includes(query) ||
+      vlan.interface?.toLowerCase().includes(query) ||
+      vlan.mac_address?.toLowerCase().includes(query) ||
+      vlan.comment?.toLowerCase().includes(query)
+    )
+  })
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -82,7 +96,7 @@ export function VlansSection({ deviceId }: VlansSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">
-          VLANs ({vlans.length})
+          VLANs ({filteredVlans.length}{searchQuery && ` of ${vlans.length}`})
         </h2>
         <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
           <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -90,11 +104,11 @@ export function VlansSection({ deviceId }: VlansSectionProps) {
         </Button>
       </div>
 
-      {vlans.length === 0 ? (
+      {filteredVlans.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Layers className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No VLAN interfaces configured</p>
-          <p className="text-sm mt-2">VLANs allow network segmentation on a single physical interface</p>
+          <p>{searchQuery ? `No VLANs match "${searchQuery}"` : "No VLAN interfaces configured"}</p>
+          {!searchQuery && <p className="text-sm mt-2">VLANs allow network segmentation on a single physical interface</p>}
         </div>
       ) : (
         <div className="bg-card rounded-lg overflow-hidden">
@@ -113,7 +127,7 @@ export function VlansSection({ deviceId }: VlansSectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {vlans.map((vlan, idx) => (
+                {filteredVlans.map((vlan, idx) => (
                   <tr
                     key={`${vlan.name}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
