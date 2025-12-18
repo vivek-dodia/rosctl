@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Activity, CheckCircle, XCircle, Clock } from "lucide-react"
+import { Loader2, RefreshCw, Activity, CheckCircle, XCircle, Clock, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -22,13 +22,14 @@ interface NetwatchHost {
 
 interface NetwatchSectionProps {
   deviceId: number
-  searchQuery?: string
+  refreshKey?: number
 }
 
-export function NetwatchSection({ deviceId, searchQuery = "" }: NetwatchSectionProps) {
+export function NetwatchSection({ deviceId, refreshKey }: NetwatchSectionProps) {
   const [hosts, setHosts] = useState<NetwatchHost[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState("")
 
   // Filter based on search query
   const filteredHosts = hosts.filter(host => {
@@ -67,6 +68,13 @@ export function NetwatchSection({ deviceId, searchQuery = "" }: NetwatchSectionP
   useEffect(() => {
     fetchData(true)
   }, [fetchData])
+
+  // Respond to manual refresh from header
+  useEffect(() => {
+    if (refreshKey && refreshKey > 0) {
+      fetchData(false)
+    }
+  }, [refreshKey, fetchData])
 
   const getStatusIcon = (status: string | undefined) => {
     switch (status) {
@@ -109,14 +117,28 @@ export function NetwatchSection({ deviceId, searchQuery = "" }: NetwatchSectionP
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">
+      <div className="flex items-center gap-4">
+        <h2 className="text-lg font-semibold text-foreground whitespace-nowrap">
           Netwatch ({filteredHosts.length}{searchQuery && ` of ${hosts.length}`} hosts)
         </h2>
-        <Button variant="outline" size="sm" onClick={() => fetchData(false)} disabled={isRefreshing}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
-          {isRefreshing ? "Refreshing..." : "Refresh"}
-        </Button>
+        <div className="relative max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search..."
+            className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Stats */}

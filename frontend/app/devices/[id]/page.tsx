@@ -5,7 +5,6 @@ import { useParams, useRouter } from "next/navigation"
 import { Header } from "@/components/header"
 import { DeviceSidebar } from "@/components/device-sidebar"
 import { DeviceHeader } from "@/components/device-header"
-import { DeviceStats } from "@/components/device-stats"
 import { EditDeviceDialog } from "@/components/edit-device-dialog"
 import { InterfacesSection } from "@/components/sections/interfaces-section"
 import { IpAddressesSection } from "@/components/sections/ip-addresses-section"
@@ -108,8 +107,7 @@ import { SystemOverviewSection } from "@/components/sections/system-overview-sec
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
-import { Loader2, Terminal as TerminalIcon, ShieldX, Search } from "lucide-react"
-import { SectionSearch } from "@/components/section-search"
+import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
 export default function DevicePage() {
   const params = useParams()
@@ -122,12 +120,14 @@ export default function DevicePage() {
   const [error, setError] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<string | null>(null)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState("")
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
-  // Clear search when section changes
-  const handleSectionChange = (section: string) => {
-    setActiveSection(section)
-    setSearchQuery("")
+  const handleRefresh = () => {
+    setIsRefreshing(true)
+    setRefreshKey(k => k + 1)
+    // Reset refreshing state after a short delay
+    setTimeout(() => setIsRefreshing(false), 1000)
   }
 
   // Terminal is only accessible if device has it enabled AND user has permission
@@ -180,51 +180,51 @@ export default function DevicePage() {
 
     switch (activeSection) {
       case "interfaces":
-        return <InterfacesSection deviceId={device.id} searchQuery={searchQuery} />
+        return <InterfacesSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-addresses":
-        return <IpAddressesSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpAddressesSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-firewall":
-        return <IpFirewallSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpFirewallSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-routes":
-        return <IpRoutesSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpRoutesSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-arp":
-        return <IpArpSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpArpSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-dhcp-server":
-        return <IpDhcpServerSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpDhcpServerSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-dhcp-client":
-        return <IpDhcpClientSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpDhcpClientSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-dns":
-        return <IpDnsSection deviceId={device.id} searchQuery={searchQuery} />
+        return <IpDnsSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-overview":
-        return <SystemOverviewSection deviceId={device.id} />
+        return <SystemOverviewSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-resources":
-        return <SystemResourcesSection deviceId={device.id} />
+        return <SystemResourcesSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-identity":
-        return <SystemIdentitySection deviceId={device.id} />
+        return <SystemIdentitySection deviceId={device.id} refreshKey={refreshKey} />
       case "system-scheduler":
-        return <SystemSchedulerSection deviceId={device.id} />
+        return <SystemSchedulerSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-scripts":
-        return <SystemScriptsSection deviceId={device.id} />
+        return <SystemScriptsSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-users":
-        return <SystemUsersSection deviceId={device.id} />
+        return <SystemUsersSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-backup":
-        return <SystemBackupSection deviceId={device.id} />
+        return <SystemBackupSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-reboot":
-        return <SystemRebootSection deviceId={device.id} />
+        return <SystemRebootSection deviceId={device.id} refreshKey={refreshKey} />
       case "neighbors":
-        return <NeighborsSection deviceId={device.id} searchQuery={searchQuery} />
+        return <NeighborsSection deviceId={device.id} refreshKey={refreshKey} />
       case "wireless":
-        return <WirelessSection deviceId={device.id} searchQuery={searchQuery} />
+        return <WirelessSection deviceId={device.id} refreshKey={refreshKey} />
       case "bridge":
-        return <BridgeSection deviceId={device.id} searchQuery={searchQuery} />
+        return <BridgeSection deviceId={device.id} refreshKey={refreshKey} />
       case "tools":
-        return <ToolsSection deviceId={device.id} />
+        return <ToolsSection deviceId={device.id} refreshKey={refreshKey} />
       case "user-manager":
-        return <UserManagerSection deviceId={device.id} />
+        return <UserManagerSection deviceId={device.id} refreshKey={refreshKey} />
       case "queues":
-        return <QueuesSection deviceId={device.id} />
+        return <QueuesSection deviceId={device.id} refreshKey={refreshKey} />
       case "firewall":
-        return <IpFirewallSection deviceId={device.id} />
+        return <IpFirewallSection deviceId={device.id} refreshKey={refreshKey} />
       case "terminal":
         // Check user permission first
         if (!canAccessTerminal) {
@@ -263,180 +263,180 @@ export default function DevicePage() {
       case "graphs":
         return <GraphsSection />
       case "logs":
-        return <LogsSection deviceId={device.id} />
+        return <LogsSection deviceId={device.id} refreshKey={refreshKey} />
       case "files":
-        return <FilesSection deviceId={device.id} />
+        return <FilesSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-packages":
-        return <PackagesSection deviceId={device.id} />
+        return <PackagesSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-services":
-        return <ServicesSection deviceId={device.id} />
+        return <ServicesSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-health":
-        return <HealthSection deviceId={device.id} />
+        return <HealthSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-certificates":
-        return <CertificatesSection deviceId={device.id} />
+        return <CertificatesSection deviceId={device.id} refreshKey={refreshKey} />
       case "containers":
-        return <ContainersSection deviceId={device.id} />
+        return <ContainersSection deviceId={device.id} refreshKey={refreshKey} />
       case "ipv6":
-        return <IPv6Section deviceId={device.id} />
+        return <IPv6Section deviceId={device.id} refreshKey={refreshKey} />
       case "ip-hotspot":
-        return <HotspotSection deviceId={device.id} />
+        return <HotspotSection deviceId={device.id} refreshKey={refreshKey} />
       case "vpn-wireguard":
-        return <WireGuardSection deviceId={device.id} />
+        return <WireGuardSection deviceId={device.id} refreshKey={refreshKey} />
       case "capsman":
-        return <CapsManSection deviceId={device.id} />
+        return <CapsManSection deviceId={device.id} refreshKey={refreshKey} />
       case "vpn-ppp":
-        return <PPPSection deviceId={device.id} />
+        return <PPPSection deviceId={device.id} refreshKey={refreshKey} />
       // Firewall enhanced sections
       case "firewall-nat":
-        return <FirewallNatSection deviceId={device.id} searchQuery={searchQuery} />
+        return <FirewallNatSection deviceId={device.id} refreshKey={refreshKey} />
       case "firewall-mangle":
-        return <FirewallMangleSection deviceId={device.id} searchQuery={searchQuery} />
+        return <FirewallMangleSection deviceId={device.id} refreshKey={refreshKey} />
       case "firewall-connections":
-        return <FirewallConnectionsSection deviceId={device.id} searchQuery={searchQuery} />
+        return <FirewallConnectionsSection deviceId={device.id} refreshKey={refreshKey} />
       case "firewall-address-lists":
-        return <FirewallAddressListsSection deviceId={device.id} searchQuery={searchQuery} />
+        return <FirewallAddressListsSection deviceId={device.id} refreshKey={refreshKey} />
       // Interface type sections
       case "vlans":
-        return <VlansSection deviceId={device.id} searchQuery={searchQuery} />
+        return <VlansSection deviceId={device.id} refreshKey={refreshKey} />
       case "bonding":
-        return <BondingSection deviceId={device.id} searchQuery={searchQuery} />
+        return <BondingSection deviceId={device.id} refreshKey={refreshKey} />
       case "tunnels":
-        return <TunnelsSection deviceId={device.id} searchQuery={searchQuery} />
+        return <TunnelsSection deviceId={device.id} refreshKey={refreshKey} />
       // More VPN sections
       case "vpn-l2tp":
-        return <L2tpSection deviceId={device.id} />
+        return <L2tpSection deviceId={device.id} refreshKey={refreshKey} />
       case "vpn-sstp":
-        return <SstpSection deviceId={device.id} />
+        return <SstpSection deviceId={device.id} refreshKey={refreshKey} />
       case "vpn-openvpn":
-        return <OpenVpnSection deviceId={device.id} />
+        return <OpenVpnSection deviceId={device.id} refreshKey={refreshKey} />
       case "vpn-ipsec":
-        return <IpsecSection deviceId={device.id} />
+        return <IpsecSection deviceId={device.id} refreshKey={refreshKey} />
       // Routing sections
       case "routing-bgp":
       case "routing-ospf":
       case "routing-tables":
       case "routing-filters":
-        return <RoutingSection deviceId={device.id} />
+        return <RoutingSection deviceId={device.id} refreshKey={refreshKey} />
       // System enhanced sections
       case "system-ntp":
-        return <SystemNtpSection deviceId={device.id} />
+        return <SystemNtpSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-clock":
-        return <SystemClockSection deviceId={device.id} />
+        return <SystemClockSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-routerboard":
-        return <SystemRouterboardSection deviceId={device.id} />
+        return <SystemRouterboardSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-license":
-        return <SystemLicenseSection deviceId={device.id} />
+        return <SystemLicenseSection deviceId={device.id} refreshKey={refreshKey} />
       case "system-history":
-        return <SystemHistorySection deviceId={device.id} />
+        return <SystemHistorySection deviceId={device.id} refreshKey={refreshKey} />
       // SNMP
       case "snmp":
-        return <SnmpSection deviceId={device.id} />
+        return <SnmpSection deviceId={device.id} refreshKey={refreshKey} />
       // New sections - Network Management
       case "dhcp-leases":
-        return <DhcpLeasesSection deviceId={device.id} searchQuery={searchQuery} />
+        return <DhcpLeasesSection deviceId={device.id} refreshKey={refreshKey} />
       case "netwatch":
-        return <NetwatchSection deviceId={device.id} searchQuery={searchQuery} />
+        return <NetwatchSection deviceId={device.id} refreshKey={refreshKey} />
       case "interface-lists":
-        return <InterfaceListsSection deviceId={device.id} searchQuery={searchQuery} />
+        return <InterfaceListsSection deviceId={device.id} refreshKey={refreshKey} />
       case "radius":
-        return <RadiusSection deviceId={device.id} searchQuery={searchQuery} />
+        return <RadiusSection deviceId={device.id} refreshKey={refreshKey} />
       // Switch sections
       case "switch-chip":
       case "switch-port":
       case "switch-vlan":
-        return <SwitchSection deviceId={device.id} />
+        return <SwitchSection deviceId={device.id} refreshKey={refreshKey} />
       // PPPoE Server
       case "pppoe-server":
-        return <PppoeServerSection deviceId={device.id} />
+        return <PppoeServerSection deviceId={device.id} refreshKey={refreshKey} />
       // VRRP
       case "vrrp":
-        return <VrrpSection deviceId={device.id} />
+        return <VrrpSection deviceId={device.id} refreshKey={refreshKey} />
       // Layer7
       case "layer7":
-        return <Layer7Section deviceId={device.id} />
+        return <Layer7Section deviceId={device.id} refreshKey={refreshKey} />
       // Tools
       case "traffic-flow":
-        return <TrafficFlowSection deviceId={device.id} />
+        return <TrafficFlowSection deviceId={device.id} refreshKey={refreshKey} />
       case "email":
-        return <EmailSection deviceId={device.id} />
+        return <EmailSection deviceId={device.id} refreshKey={refreshKey} />
       case "sms":
-        return <SmsSection deviceId={device.id} />
+        return <SmsSection deviceId={device.id} refreshKey={refreshKey} />
       // MPLS
       case "mpls":
-        return <MplsSection deviceId={device.id} />
+        return <MplsSection deviceId={device.id} refreshKey={refreshKey} />
       // Hardware specific
       case "gps":
-        return <GpsSection deviceId={device.id} />
+        return <GpsSection deviceId={device.id} refreshKey={refreshKey} />
       case "poe":
-        return <PoeSection deviceId={device.id} />
+        return <PoeSection deviceId={device.id} refreshKey={refreshKey} />
       case "leds":
-        return <LedsSection deviceId={device.id} />
+        return <LedsSection deviceId={device.id} refreshKey={refreshKey} />
       case "lcd":
-        return <LcdSection deviceId={device.id} />
+        return <LcdSection deviceId={device.id} refreshKey={refreshKey} />
       case "ups":
-        return <UpsSection deviceId={device.id} />
+        return <UpsSection deviceId={device.id} refreshKey={refreshKey} />
       // Special features
       case "kid-control":
-        return <KidControlSection deviceId={device.id} />
+        return <KidControlSection deviceId={device.id} refreshKey={refreshKey} />
       case "zerotier":
-        return <ZerotierSection deviceId={device.id} />
+        return <ZerotierSection deviceId={device.id} refreshKey={refreshKey} />
       case "iot":
-        return <IotSection deviceId={device.id} />
+        return <IotSection deviceId={device.id} refreshKey={refreshKey} />
       // IP/Network - New sections
       case "ip-pools":
-        return <IpPoolsSection deviceId={device.id} />
+        return <IpPoolsSection deviceId={device.id} refreshKey={refreshKey} />
       case "dhcp-networks":
-        return <DhcpNetworksSection deviceId={device.id} />
+        return <DhcpNetworksSection deviceId={device.id} refreshKey={refreshKey} />
       case "cloud":
-        return <CloudSection deviceId={device.id} />
+        return <CloudSection deviceId={device.id} refreshKey={refreshKey} />
       case "firewall-raw":
-        return <FirewallRawSection deviceId={device.id} />
+        return <FirewallRawSection deviceId={device.id} refreshKey={refreshKey} />
       // PPP/VPN - New sections
       case "ppp-secrets":
-        return <PppSecretsSection deviceId={device.id} />
+        return <PppSecretsSection deviceId={device.id} refreshKey={refreshKey} />
       case "ppp-profiles":
-        return <PppProfilesSection deviceId={device.id} />
+        return <PppProfilesSection deviceId={device.id} refreshKey={refreshKey} />
       // Routing - New sections
       case "bfd":
-        return <BfdSection deviceId={device.id} />
+        return <BfdSection deviceId={device.id} refreshKey={refreshKey} />
       case "igmp-proxy":
-        return <IgmpProxySection deviceId={device.id} />
+        return <IgmpProxySection deviceId={device.id} refreshKey={refreshKey} />
       case "pim":
-        return <PimSection deviceId={device.id} />
+        return <PimSection deviceId={device.id} refreshKey={refreshKey} />
       // Hotspot - New sections
       case "hotspot-users":
-        return <HotspotUsersSection deviceId={device.id} />
+        return <HotspotUsersSection deviceId={device.id} refreshKey={refreshKey} />
       case "hotspot-active":
-        return <HotspotActiveSection deviceId={device.id} />
+        return <HotspotActiveSection deviceId={device.id} refreshKey={refreshKey} />
       case "hotspot-walled-garden":
-        return <HotspotWalledGardenSection deviceId={device.id} />
+        return <HotspotWalledGardenSection deviceId={device.id} refreshKey={refreshKey} />
       // System - New sections
       case "logging":
-        return <LoggingSection deviceId={device.id} />
+        return <LoggingSection deviceId={device.id} refreshKey={refreshKey} />
       case "watchdog":
-        return <WatchdogSection deviceId={device.id} />
+        return <WatchdogSection deviceId={device.id} refreshKey={refreshKey} />
       case "disk":
-        return <DiskSection deviceId={device.id} />
+        return <DiskSection deviceId={device.id} refreshKey={refreshKey} />
       case "partitions":
-        return <PartitionsSection deviceId={device.id} />
+        return <PartitionsSection deviceId={device.id} refreshKey={refreshKey} />
       case "console":
-        return <ConsoleSection deviceId={device.id} />
+        return <ConsoleSection deviceId={device.id} refreshKey={refreshKey} />
       case "note":
-        return <NoteSection deviceId={device.id} />
+        return <NoteSection deviceId={device.id} refreshKey={refreshKey} />
       // Proxy/Services - New sections
       case "web-proxy":
-        return <WebProxySection deviceId={device.id} />
+        return <WebProxySection deviceId={device.id} refreshKey={refreshKey} />
       case "upnp":
-        return <UpnpSection deviceId={device.id} />
+        return <UpnpSection deviceId={device.id} refreshKey={refreshKey} />
       case "socks":
-        return <SocksSection deviceId={device.id} />
+        return <SocksSection deviceId={device.id} refreshKey={refreshKey} />
       // Tools - New sections
       case "graphing":
-        return <GraphingSection deviceId={device.id} />
+        return <GraphingSection deviceId={device.id} refreshKey={refreshKey} />
       case "sniffer":
-        return <SnifferSection deviceId={device.id} />
+        return <SnifferSection deviceId={device.id} refreshKey={refreshKey} />
       case "profile":
-        return <ProfileSection deviceId={device.id} />
+        return <ProfileSection deviceId={device.id} refreshKey={refreshKey} />
       default:
         return (
           <div className="flex items-center justify-center h-64 bg-card rounded-lg">
@@ -480,7 +480,7 @@ export default function DevicePage() {
         <main className="flex gap-4 p-4 pt-14 min-h-full">
           <DeviceSidebar
             activeSection={activeSection || "interfaces"}
-            onSectionChange={handleSectionChange}
+            onSectionChange={setActiveSection}
             terminalEnabled={device.terminal_enabled && canAccessTerminal}
             canManageDevices={canManageDevices}
             isAgentMode={isAgentMode}
@@ -491,19 +491,9 @@ export default function DevicePage() {
               device={device}
               onEdit={() => setEditDialogOpen(true)}
               onDelete={handleDelete}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshing}
             />
-            <DeviceStats device={device} />
-
-            {/* Search bar for filterable sections */}
-            {activeSection && !["terminal", "graphs", "tools", "system-backup", "system-reboot"].includes(activeSection) && (
-              <div className="max-w-md">
-                <SectionSearch
-                  value={searchQuery}
-                  onChange={setSearchQuery}
-                  placeholder={`Search in ${activeSection?.replace(/-/g, ' ')}...`}
-                />
-              </div>
-            )}
 
             {renderSection()}
           </div>

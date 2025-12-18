@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Wifi, WifiOff } from "lucide-react"
+import { Loader2, RefreshCw, Wifi, WifiOff, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -43,17 +43,18 @@ interface WirelessRegistrationData {
 
 interface WirelessSectionProps {
   deviceId: number
-  searchQuery?: string
+  refreshKey?: number
 }
 
 type TabType = "interfaces" | "registrations"
 
-export function WirelessSection({ deviceId, searchQuery = "" }: WirelessSectionProps) {
+export function WirelessSection({ deviceId, refreshKey }: WirelessSectionProps) {
   const [interfaces, setInterfaces] = useState<WirelessInterfaceData[]>([])
   const [registrations, setRegistrations] = useState<WirelessRegistrationData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("interfaces")
+  const [searchQuery, setSearchQuery] = useState("")
 
   // Filter based on search query
   const filteredInterfaces = interfaces.filter(iface => {
@@ -113,6 +114,13 @@ export function WirelessSection({ deviceId, searchQuery = "" }: WirelessSectionP
     fetchData(activeTab, true)
   }, [fetchData, activeTab])
 
+  // Respond to manual refresh from header
+  useEffect(() => {
+    if (refreshKey && refreshKey > 0) {
+      fetchData(activeTab, false)
+    }
+  }, [refreshKey, fetchData, activeTab])
+
   const isRunning = (iface: WirelessInterfaceData) => iface.running === "true"
   const isDisabled = (iface: WirelessInterfaceData) => iface.disabled === "true"
 
@@ -138,14 +146,28 @@ export function WirelessSection({ deviceId, searchQuery = "" }: WirelessSectionP
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">
+      <div className="flex items-center gap-4">
+        <h2 className="text-lg font-semibold text-foreground whitespace-nowrap">
           Wireless ({activeTab === "interfaces" ? filteredInterfaces.length : filteredRegistrations.length}{searchQuery && ` of ${activeTab === "interfaces" ? interfaces.length : registrations.length}`})
         </h2>
-        <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, false)} disabled={isRefreshing}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
-          {isRefreshing ? "Refreshing..." : "Refresh"}
-        </Button>
+        <div className="relative max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search..."
+            className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit">

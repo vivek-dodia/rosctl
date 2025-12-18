@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, MoreVertical, Settings } from "lucide-react"
+import { ChevronLeft, MoreVertical, Settings, RefreshCw } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -12,9 +12,11 @@ interface DeviceHeaderProps {
   device: Device
   onEdit?: () => void
   onDelete?: () => void
+  onRefresh?: () => void
+  isRefreshing?: boolean
 }
 
-export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
+export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing }: DeviceHeaderProps) {
   const { canManageDevices } = useAuth()
   const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
@@ -41,7 +43,7 @@ export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
               pulse={statusType === "online"}
             />
           </div>
-          <div className="flex items-center gap-3 mt-1">
+          <div className="flex items-center gap-3 mt-1 flex-wrap">
             <span className="text-sm text-muted-foreground">{device.board || "Unknown model"}</span>
             <span className="text-sm text-muted-foreground">|</span>
             <code className="text-sm text-foreground">{device.host}</code>
@@ -51,37 +53,48 @@ export function DeviceHeader({ device, onEdit, onDelete }: DeviceHeaderProps) {
                 <span className="text-sm text-muted-foreground">ROS {device.version}</span>
               </>
             )}
+            <span className="text-sm text-muted-foreground">|</span>
+            <span className="text-sm text-muted-foreground">
+              {device.last_seen
+                ? `Last seen ${new Date(device.last_seen).toLocaleString()}`
+                : "Never seen"}
+            </span>
           </div>
         </div>
       </div>
 
-      {canManageDevices && (
-        <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2">
+        {onRefresh && (
+          <Button variant="outline" size="sm" className="px-2 bg-transparent" onClick={onRefresh} disabled={isRefreshing}>
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+          </Button>
+        )}
+        {canManageDevices && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="px-2 bg-transparent">
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-[#0D0D0D] border-[#333]">
+            <DropdownMenuContent align="end">
               <DropdownMenuItem
-                className="text-white focus:bg-[#1A1A1A] focus:text-white cursor-pointer"
+                className="cursor-pointer"
                 onClick={onEdit}
               >
                 <Settings className="h-4 w-4 mr-2" />
                 Edit Device
               </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-[#333]" />
+              <DropdownMenuSeparator />
               <DropdownMenuItem
-                className="text-[#EF4444] focus:bg-[#1A1A1A] focus:text-[#EF4444] cursor-pointer"
+                className="text-destructive focus:text-destructive cursor-pointer"
                 onClick={onDelete}
               >
                 Remove Device
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
