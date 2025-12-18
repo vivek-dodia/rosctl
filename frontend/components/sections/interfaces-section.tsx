@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback, Fragment } from "react"
-import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown } from "lucide-react"
+import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown, Search, X } from "lucide-react"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -25,14 +25,15 @@ interface InterfaceData {
 
 interface InterfacesSectionProps {
   deviceId: number
-  searchQuery?: string
+  refreshKey?: number
 }
 
-export function InterfacesSection({ deviceId, searchQuery = "" }: InterfacesSectionProps) {
+export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionProps) {
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
+  const [searchQuery, setSearchQuery] = useState("")
 
   // Filter interfaces based on search query
   const filteredInterfaces = interfaces.filter(iface => {
@@ -72,6 +73,13 @@ export function InterfacesSection({ deviceId, searchQuery = "" }: InterfacesSect
   useEffect(() => {
     fetchInterfaces(true)
   }, [fetchInterfaces])
+
+  // Respond to manual refresh from header
+  useEffect(() => {
+    if (refreshKey && refreshKey > 0) {
+      fetchInterfaces(false)
+    }
+  }, [refreshKey, fetchInterfaces])
 
   const getInterfaceIcon = (type?: string) => {
     if (type === "wlan" || type === "wireless") {
@@ -117,14 +125,28 @@ export function InterfacesSection({ deviceId, searchQuery = "" }: InterfacesSect
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">
+      <div className="flex items-center gap-4">
+        <h2 className="text-lg font-semibold text-foreground whitespace-nowrap">
           Interfaces ({filteredInterfaces.length}{searchQuery && ` of ${interfaces.length}`})
         </h2>
-        <Button variant="outline" size="sm" onClick={() => fetchInterfaces(false)} disabled={isRefreshing}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
-          {isRefreshing ? "Refreshing..." : "Refresh"}
-        </Button>
+        <div className="relative max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search..."
+            className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {filteredInterfaces.length === 0 && searchQuery ? (
