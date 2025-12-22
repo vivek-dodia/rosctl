@@ -673,11 +673,25 @@ This prevents RouterOS API errors (which include the full login command) from ex
 ```
 /                       # Dashboard - fleet overview
 /devices                # Device list with status
-/devices/[id]           # Device detail with sections:
+/devices/[id]           # Device detail with sidebar menu sections:
+                        #
+                        #   Overview Sections (summary dashboards):
+                        #   - Interfaces Overview: stats for all interface types
+                        #   - IP Overview: addresses, DHCP, routes, ARP, DNS, pools
+                        #   - Firewall Overview: filter, NAT, mangle, connections
+                        #   - Routing Overview: BGP, OSPF, BFD, tables, MPLS
+                        #   - VPN Overview: WireGuard, IPsec, PPP, L2TP
+                        #   - Tools Overview: Netwatch, Traffic Flow, Email, Graphing
+                        #   - Switch Overview: chips, ports, VLANs (hardware)
+                        #   - Hotspot Overview: servers, users, active, walled garden
+                        #
+                        #   Detailed Sections:
                         #   - Interfaces (with traffic charts)
                         #   - IP Addresses, Routes, ARP, DNS
-                        #   - DHCP Server/Client
-                        #   - Firewall rules
+                        #   - DHCP Server/Client/Leases
+                        #   - Firewall rules, NAT, Mangle, Connections
+                        #   - VPN: WireGuard, IPsec, L2TP, SSTP, OpenVPN, PPP
+                        #   - Routing: BGP, OSPF, Tables, Filters
                         #   - System Resources, Identity, Users
                         #   - Neighbors (topology view with React Flow)
                         #   - Logs (full-height scrollable view)
@@ -732,9 +746,11 @@ rosctl/
 │   │   └── login/               # Login page
 │   ├── components/
 │   │   ├── terminal.tsx         # xterm.js component
+│   │   ├── device-sidebar.tsx   # Device menu sidebar with sections
 │   │   ├── add-device-dialog.tsx    # Device add dialog (3 tabs)
 │   │   ├── edit-device-dialog.tsx
 │   │   ├── sections/            # Device detail sections
+│   │   │   ├── *-overview-section.tsx     # Overview dashboards (8 total)
 │   │   │   ├── neighbors-section.tsx      # Neighbors list/topology toggle
 │   │   │   ├── neighbors-topology.tsx     # React Flow topology graph
 │   │   │   └── ...              # Other section components

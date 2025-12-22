@@ -125,25 +125,25 @@ export function RoutingSection({ deviceId }: RoutingSectionProps) {
 
   const getBgpStateColor = (state: string | undefined) => {
     switch (state) {
-      case "established": return "bg-green-500/20 text-green-400"
-      case "openconfirm": return "bg-yellow-500/20 text-yellow-400"
-      case "opensent": return "bg-yellow-500/20 text-yellow-400"
-      case "connect": return "bg-secondary text-foreground"
-      case "active": return "bg-secondary text-foreground"
-      case "idle": return "bg-secondary text-muted-foreground"
+      case "established": return "bg-secondary text-foreground"
+      case "openconfirm": return "bg-secondary text-muted-foreground"
+      case "opensent": return "bg-secondary text-muted-foreground"
+      case "connect": return "bg-secondary text-muted-foreground"
+      case "active": return "bg-secondary text-muted-foreground"
+      case "idle": return "bg-destructive/10 text-destructive"
       default: return "bg-secondary text-muted-foreground"
     }
   }
 
   const getOspfStateColor = (state: string | undefined) => {
     switch (state) {
-      case "Full": return "bg-green-500/20 text-green-400"
-      case "2-Way": return "bg-yellow-500/20 text-yellow-400"
-      case "ExStart": return "bg-secondary text-foreground"
-      case "Exchange": return "bg-secondary text-foreground"
-      case "Loading": return "bg-secondary text-foreground"
-      case "Init": return "bg-secondary text-foreground"
-      case "Down": return "bg-red-500/20 text-red-400"
+      case "Full": return "bg-secondary text-foreground"
+      case "2-Way": return "bg-secondary text-muted-foreground"
+      case "ExStart": return "bg-secondary text-muted-foreground"
+      case "Exchange": return "bg-secondary text-muted-foreground"
+      case "Loading": return "bg-secondary text-muted-foreground"
+      case "Init": return "bg-secondary text-muted-foreground"
+      case "Down": return "bg-destructive/10 text-destructive"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -376,7 +376,7 @@ export function RoutingSection({ deviceId }: RoutingSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           table.dynamic === "true"
                             ? "bg-secondary text-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {table.dynamic === "true" ? "Dynamic" : "Static"}
                         </span>
@@ -432,7 +432,7 @@ export function RoutingSection({ deviceId }: RoutingSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           filter.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {filter.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>

@@ -7,7 +7,9 @@ import { DeviceSidebar } from "@/components/device-sidebar"
 import { DeviceHeader } from "@/components/device-header"
 import { EditDeviceDialog } from "@/components/edit-device-dialog"
 import { InterfacesSection } from "@/components/sections/interfaces-section"
+import { InterfacesOverviewSection } from "@/components/sections/interfaces-overview-section"
 import { IpAddressesSection } from "@/components/sections/ip-addresses-section"
+import { IpOverviewSection } from "@/components/sections/ip-overview-section"
 import { IpFirewallSection } from "@/components/sections/ip-firewall-section"
 import { IpRoutesSection } from "@/components/sections/ip-routes-section"
 import { IpArpSection } from "@/components/sections/ip-arp-section"
@@ -42,6 +44,7 @@ import { WireGuardSection } from "@/components/sections/wireguard-section"
 import { CapsManSection } from "@/components/sections/capsman-section"
 import { PPPSection } from "@/components/sections/ppp-section"
 import { FirewallNatSection } from "@/components/sections/firewall-nat-section"
+import { FirewallOverviewSection } from "@/components/sections/firewall-overview-section"
 import { FirewallMangleSection } from "@/components/sections/firewall-mangle-section"
 import { FirewallConnectionsSection } from "@/components/sections/firewall-connections-section"
 import { FirewallAddressListsSection } from "@/components/sections/firewall-address-lists-section"
@@ -53,6 +56,11 @@ import { SstpSection } from "@/components/sections/sstp-section"
 import { OpenVpnSection } from "@/components/sections/openvpn-section"
 import { IpsecSection } from "@/components/sections/ipsec-section"
 import { RoutingSection } from "@/components/sections/routing-section"
+import { RoutingOverviewSection } from "@/components/sections/routing-overview-section"
+import { VpnOverviewSection } from "@/components/sections/vpn-overview-section"
+import { ToolsOverviewSection } from "@/components/sections/tools-overview-section"
+import { SwitchOverviewSection } from "@/components/sections/switch-overview-section"
+import { HotspotOverviewSection } from "@/components/sections/hotspot-overview-section"
 import { SystemNtpSection } from "@/components/sections/system-ntp-section"
 import { SystemClockSection } from "@/components/sections/system-clock-section"
 import { SystemRouterboardSection } from "@/components/sections/system-routerboard-section"
@@ -179,8 +187,12 @@ export default function DevicePage() {
     // Agent mode routes commands through WebSocket -> Agent -> Local API
 
     switch (activeSection) {
+      case "interfaces-overview":
+        return <InterfacesOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "interfaces":
         return <InterfacesSection deviceId={device.id} refreshKey={refreshKey} />
+      case "ip-overview":
+        return <IpOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "ip-addresses":
         return <IpAddressesSection deviceId={device.id} refreshKey={refreshKey} />
       case "ip-firewall":
@@ -287,6 +299,8 @@ export default function DevicePage() {
       case "vpn-ppp":
         return <PPPSection deviceId={device.id} refreshKey={refreshKey} />
       // Firewall enhanced sections
+      case "firewall-overview":
+        return <FirewallOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "firewall-nat":
         return <FirewallNatSection deviceId={device.id} refreshKey={refreshKey} />
       case "firewall-mangle":
@@ -302,6 +316,9 @@ export default function DevicePage() {
         return <BondingSection deviceId={device.id} refreshKey={refreshKey} />
       case "tunnels":
         return <TunnelsSection deviceId={device.id} refreshKey={refreshKey} />
+      // VPN overview
+      case "vpn-overview":
+        return <VpnOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       // More VPN sections
       case "vpn-l2tp":
         return <L2tpSection deviceId={device.id} refreshKey={refreshKey} />
@@ -312,6 +329,8 @@ export default function DevicePage() {
       case "vpn-ipsec":
         return <IpsecSection deviceId={device.id} refreshKey={refreshKey} />
       // Routing sections
+      case "routing-overview":
+        return <RoutingOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "routing-bgp":
       case "routing-ospf":
       case "routing-tables":
@@ -341,6 +360,8 @@ export default function DevicePage() {
       case "radius":
         return <RadiusSection deviceId={device.id} refreshKey={refreshKey} />
       // Switch sections
+      case "switch-overview":
+        return <SwitchOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "switch-chip":
       case "switch-port":
       case "switch-vlan":
@@ -403,7 +424,9 @@ export default function DevicePage() {
         return <IgmpProxySection deviceId={device.id} refreshKey={refreshKey} />
       case "pim":
         return <PimSection deviceId={device.id} refreshKey={refreshKey} />
-      // Hotspot - New sections
+      // Hotspot - Overview and sections
+      case "hotspot-overview":
+        return <HotspotOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "hotspot-users":
         return <HotspotUsersSection deviceId={device.id} refreshKey={refreshKey} />
       case "hotspot-active":
@@ -430,7 +453,9 @@ export default function DevicePage() {
         return <UpnpSection deviceId={device.id} refreshKey={refreshKey} />
       case "socks":
         return <SocksSection deviceId={device.id} refreshKey={refreshKey} />
-      // Tools - New sections
+      // Tools - Overview and sections
+      case "tools-overview":
+        return <ToolsOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "graphing":
         return <GraphingSection deviceId={device.id} refreshKey={refreshKey} />
       case "sniffer":
