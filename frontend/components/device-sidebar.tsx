@@ -61,6 +61,7 @@ const navItems: NavItem[] = [
     label: "Interfaces",
     id: "interfaces-menu",
     children: [
+      { label: "Overview", id: "interfaces-overview" },
       { label: "All Interfaces", id: "interfaces" },
       { label: "VLANs", id: "vlans" },
       { label: "Bonding", id: "bonding" },
@@ -77,6 +78,7 @@ const navItems: NavItem[] = [
     label: "Switch",
     id: "switch-menu",
     children: [
+      { label: "Overview", id: "switch-overview" },
       { label: "Switch Chip", id: "switch-chip" },
       { label: "Ports", id: "switch-port" },
       { label: "VLANs", id: "switch-vlan" },
@@ -87,6 +89,7 @@ const navItems: NavItem[] = [
     label: "IP",
     id: "ip",
     children: [
+      { label: "Overview", id: "ip-overview" },
       { label: "ARP", id: "ip-arp" },
       { label: "Addresses", id: "ip-addresses" },
       { label: "Pools", id: "ip-pools" },
@@ -107,6 +110,7 @@ const navItems: NavItem[] = [
     label: "Firewall",
     id: "firewall-menu",
     children: [
+      { label: "Overview", id: "firewall-overview" },
       { label: "Filter Rules", id: "ip-firewall" },
       { label: "NAT", id: "firewall-nat" },
       { label: "Mangle", id: "firewall-mangle" },
@@ -121,6 +125,7 @@ const navItems: NavItem[] = [
     label: "Routing",
     id: "routing",
     children: [
+      { label: "Overview", id: "routing-overview" },
       { label: "BGP", id: "routing-bgp" },
       { label: "OSPF", id: "routing-ospf" },
       { label: "Tables", id: "routing-tables" },
@@ -136,6 +141,7 @@ const navItems: NavItem[] = [
     label: "VPN",
     id: "vpn",
     children: [
+      { label: "Overview", id: "vpn-overview" },
       { label: "WireGuard", id: "vpn-wireguard" },
       { label: "IPsec", id: "vpn-ipsec" },
       { label: "L2TP", id: "vpn-l2tp" },
@@ -153,6 +159,7 @@ const navItems: NavItem[] = [
     label: "Hotspot",
     id: "hotspot-menu",
     children: [
+      { label: "Overview", id: "hotspot-overview" },
       { label: "Servers", id: "ip-hotspot" },
       { label: "Users", id: "hotspot-users" },
       { label: "Active", id: "hotspot-active" },
@@ -199,6 +206,7 @@ const navItems: NavItem[] = [
     label: "Tools",
     id: "tools-menu",
     children: [
+      { label: "Overview", id: "tools-overview" },
       { label: "Ping/Trace", id: "tools" },
       { label: "Netwatch", id: "netwatch" },
       { label: "Traffic Flow", id: "traffic-flow" },
@@ -247,6 +255,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   // All sections use RouterOS API, so they all work with agent mode
   const agentEnabledSections = [
     // Main sections
+    "interfaces-overview",
     "interfaces",
     "vlans",
     "bonding",
@@ -271,10 +280,12 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "graphs",
     "tools",
     // Switch submenu
+    "switch-overview",
     "switch-chip",
     "switch-port",
     "switch-vlan",
     // IP submenu
+    "ip-overview",
     "ip-arp",
     "ip-addresses",
     "ip-pools",
@@ -290,6 +301,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "cloud",
     "kid-control",
     // Firewall submenu
+    "firewall-overview",
     "firewall-nat",
     "firewall-mangle",
     "firewall-raw",
@@ -297,6 +309,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "firewall-address-lists",
     "layer7",
     // Routing submenu
+    "routing-overview",
     "routing-bgp",
     "routing-ospf",
     "routing-tables",
@@ -306,6 +319,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "pim",
     "mpls",
     // VPN submenu
+    "vpn-overview",
     "vpn-wireguard",
     "vpn-ipsec",
     "vpn-l2tp",
@@ -317,6 +331,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "pppoe-server",
     "zerotier",
     // Hotspot submenu
+    "hotspot-overview",
     "hotspot-users",
     "hotspot-active",
     "hotspot-walled-garden",
@@ -344,6 +359,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "web-proxy",
     "socks",
     // Tools submenu
+    "tools-overview",
     "netwatch",
     "traffic-flow",
     "graphing",
@@ -389,6 +405,10 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                   onClick={() => {
                     if (hasChildren && hasEnabledChildren) {
                       toggleExpand(item.id)
+                      // Also navigate to the first enabled child
+                      if (enabledChildren && enabledChildren.length > 0) {
+                        onSectionChange(enabledChildren[0].id)
+                      }
                     } else if (isEnabled || (isTerminal && terminalEnabled)) {
                       onSectionChange(item.id)
                     }
@@ -464,6 +484,10 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                 onClick={() => {
                   if (hasChildren) {
                     toggleExpand(item.id)
+                    // Also navigate to the first child
+                    if (filteredChildren && filteredChildren.length > 0) {
+                      onSectionChange(filteredChildren[0].id)
+                    }
                   } else {
                     onSectionChange(item.id)
                   }

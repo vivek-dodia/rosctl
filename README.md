@@ -15,6 +15,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
 - **RouterOS API Integration** - Execute commands and view device info
 - **Neighbors Topology** - Interactive network topology view showing discovered LLDP/CDP neighbors with React Flow
 - **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
+- **Section Overviews** - Quick summary dashboards for Interfaces, IP, Firewall, Routing, VPN, Tools, Switch, and Hotspot menus
 - **System Operations** - Reboot and shutdown devices directly from the UI
 - **Device Enrollment** - Self-registration flow for agent mode devices
 - **Session Management** - Automatic logout on token expiry with toast notifications
@@ -171,6 +172,15 @@ This requires physical confirmation (power cycle or reset button press) on the d
 ### View Device Details
 
 Click any device to see:
+- **Section Overviews** - Summary dashboards with stats cards and quick navigation:
+  - Interfaces Overview: Total interfaces, Ethernet, VLANs, Bonding, Bridges, Wireless
+  - IP Overview: Addresses, DHCP Leases, Routes, ARP entries, DNS, IP Pools
+  - Firewall Overview: Filter rules, NAT rules, Mangle, Connections, Address Lists
+  - Routing Overview: BGP peers, OSPF neighbors, BFD sessions, Tables, MPLS
+  - VPN Overview: WireGuard peers, IPsec tunnels, PPP sessions, L2TP server
+  - Tools Overview: Netwatch hosts, Traffic Flow, E-mail config, Graphing
+  - Switch Overview: Switch chips, ports, VLANs (hardware switching)
+  - Hotspot Overview: Servers, users, active sessions, walled garden rules
 - System resources (CPU, memory, uptime)
 - Interfaces and IP addresses
 - Firewall rules, routes, ARP table
