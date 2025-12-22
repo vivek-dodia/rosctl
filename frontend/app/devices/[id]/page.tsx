@@ -212,7 +212,7 @@ export default function DevicePage() {
       case "system-reboot":
         return <SystemRebootSection deviceId={device.id} refreshKey={refreshKey} />
       case "neighbors":
-        return <NeighborsSection deviceId={device.id} refreshKey={refreshKey} />
+        return <NeighborsSection deviceId={device.id} refreshKey={refreshKey} deviceInfo={{ identity: device.identity, board: device.board, version: device.version }} />
       case "wireless":
         return <WirelessSection deviceId={device.id} refreshKey={refreshKey} />
       case "bridge":

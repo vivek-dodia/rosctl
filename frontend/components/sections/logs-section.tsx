@@ -15,9 +15,10 @@ interface LogEntry {
 
 interface LogsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
-export function LogsSection({ deviceId }: LogsSectionProps) {
+export function LogsSection({ deviceId, refreshKey }: LogsSectionProps) {
   const [entries, setEntries] = useState<LogEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -48,6 +49,13 @@ export function LogsSection({ deviceId }: LogsSectionProps) {
   useEffect(() => {
     fetchLogs(true)
   }, [fetchLogs])
+
+  // Respond to manual refresh from header
+  useEffect(() => {
+    if (refreshKey && refreshKey > 0) {
+      fetchLogs(false)
+    }
+  }, [refreshKey, fetchLogs])
 
   const getLogIcon = (topics: string = "") => {
     if (topics.includes("error") || topics.includes("critical")) {
@@ -93,7 +101,7 @@ export function LogsSection({ deviceId }: LogsSectionProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 h-full">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">System Logs ({entries.length})</h2>
         <Button variant="outline" size="sm" onClick={() => fetchLogs(false)} disabled={isRefreshing}>
@@ -102,8 +110,8 @@ export function LogsSection({ deviceId }: LogsSectionProps) {
         </Button>
       </div>
 
-      <div className="bg-card rounded-lg overflow-hidden">
-        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+      <div className="bg-card rounded-lg overflow-hidden flex-1 min-h-[calc(100vh-280px)]">
+        <div className="overflow-x-auto h-full overflow-y-auto">
           <table className="w-full">
             <thead className="sticky top-0 bg-card">
               <tr className="text-muted-foreground text-sm border-b border-border">
