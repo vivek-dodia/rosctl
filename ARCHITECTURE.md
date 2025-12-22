@@ -117,6 +117,7 @@ For full-featured agent support with persistent WebSocket connection:
 | React | React 19 |
 | UI | shadcn/ui + Tailwind CSS |
 | Terminal | xterm.js + xterm-addon-fit |
+| Topology | React Flow (@xyflow/react) |
 | Icons | Lucide React |
 
 ### Infrastructure
@@ -649,6 +650,24 @@ When `AUTH_DISABLED=true`:
 - No authentication required
 - Suitable for local/single-user deployments
 
+### Error Message Sanitization
+
+API error messages are sanitized to prevent credential leakage:
+
+```python
+def sanitize_error_message(error: str) -> str:
+    # Remove passwords from error messages
+    sanitized = re.sub(r'=password=[^\s\'"]+', '=password=***', error)
+
+    # Simplify auth errors
+    if "invalid user name or password" in sanitized.lower():
+        return "Authentication failed: invalid user name or password"
+
+    return sanitized
+```
+
+This prevents RouterOS API errors (which include the full login command) from exposing credentials in responses.
+
 ## Frontend Pages
 
 ```
@@ -660,8 +679,10 @@ When `AUTH_DISABLED=true`:
                         #   - DHCP Server/Client
                         #   - Firewall rules
                         #   - System Resources, Identity, Users
+                        #   - Neighbors (topology view with React Flow)
+                        #   - Logs (full-height scrollable view)
                         #   - Backup, Reboot (admin+)
-                        #   - Terminal (SSH) - direct mode only
+                        #   - Terminal (SSH, full-height xterm.js)
 /enrollment             # Device enrollment (agent mode)
                         #   - Enrollment keys management
                         #   - Pending devices list
@@ -714,6 +735,9 @@ rosctl/
 │   │   ├── add-device-dialog.tsx    # Device add dialog (3 tabs)
 │   │   ├── edit-device-dialog.tsx
 │   │   ├── sections/            # Device detail sections
+│   │   │   ├── neighbors-section.tsx      # Neighbors list/topology toggle
+│   │   │   ├── neighbors-topology.tsx     # React Flow topology graph
+│   │   │   └── ...              # Other section components
 │   │   └── ui/                  # shadcn/ui components
 │   ├── lib/
 │   │   └── api.ts               # API client
@@ -767,6 +791,60 @@ MQTT_BASE_TOPIC=rosctl
 ```bash
 NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 ```
+
+## Docker Development
+
+### Container Setup
+
+The `docker-compose.yml` configures all services for development:
+
+```yaml
+services:
+  frontend:
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      CI: "true"  # Suppress pnpm interactive prompts
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules  # Anonymous volume for node_modules
+      - /app/.next         # Anonymous volume for build cache
+    command: sh -c "pnpm install && pnpm dev"
+```
+
+### Why `pnpm install` on Startup
+
+The frontend container runs `pnpm install` before `pnpm dev` to handle:
+
+1. **Branch switching** - Different branches may have different dependencies
+2. **Lockfile changes** - Pulling changes may update `pnpm-lock.yaml`
+3. **Anonymous volumes** - The `node_modules` volume may be empty or stale
+4. **Team collaboration** - Other developers may have added packages
+
+Without this, you'd see `Module not found` errors when dependencies change.
+
+### Volume Mount Strategy
+
+```yaml
+volumes:
+  - ./frontend:/app           # Mount source code for live reload
+  - /app/node_modules         # Isolate node_modules from host
+  - /app/.next                # Isolate Next.js build cache
+```
+
+The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
+- Platform-specific native modules from conflicting (Windows vs Linux)
+- Slow file system performance on Docker Desktop
+- Build cache corruption between host and container
+
+### Ports
+
+| Service | Container Port | Host Port |
+|---------|---------------|-----------|
+| Frontend | 3000 | 3200 |
+| Backend | 8000 | 8000 |
+| PostgreSQL | 5432 | 5432 |
+| MQTT | 1883 | 1883 |
+| MQTT WebSocket | 8083 | 8083 |
 
 ## Future Considerations
 

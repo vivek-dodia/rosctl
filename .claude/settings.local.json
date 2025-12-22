@@ -10,7 +10,8 @@
       "WebFetch(domain:www.shadcn.io)",
       "Bash(cat:*)",
       "WebFetch(domain:ui.shadcn.com)",
-      "Bash(brew install:*)"
+      "Bash(brew install:*)",
+      "Bash(pnpm add:*)"
     ],
     "deny": [],
     "ask": []

@@ -65,13 +65,14 @@ services:
       - "3200:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      CI: "true"
     depends_on:
       - backend
     volumes:
       - ./frontend:/app
       - /app/node_modules
       - /app/.next
-    command: pnpm dev
+    command: sh -c "pnpm install && pnpm dev"
 
 volumes:
   postgres_data:

@@ -370,7 +370,7 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
   return (
     <div
       className={cn(
-        "flex flex-col rounded-lg overflow-hidden border shadow-2xl",
+        "flex flex-col rounded-lg overflow-hidden border shadow-2xl h-[calc(100vh-220px)]",
         bgMain,
         borderColor,
         isFullscreen && "fixed inset-4 z-50",
@@ -452,7 +452,7 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
       )}
 
       {/* Terminal container */}
-      <div className={cn("relative flex-1", isFullscreen ? "min-h-0" : "min-h-[500px]", isDark ? "terminal-container-dark" : "terminal-container-light")}>
+      <div className={cn("relative flex-1 min-h-0", isDark ? "terminal-container-dark" : "terminal-container-light")}>
         {status === "connecting" && (
           <div className={cn("absolute inset-0 flex items-center justify-center z-10", bgMain)}>
             <div className="flex flex-col items-center gap-4">
@@ -471,30 +471,10 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
         )}
         <div
           ref={terminalRef}
-          className={cn(
-            "w-full h-full p-3",
-            isFullscreen ? "min-h-0" : "min-h-[500px]"
-          )}
-          style={{ minHeight: isFullscreen ? undefined : "500px" }}
+          className="w-full h-full p-2 overflow-hidden"
         />
       </div>
 
-      {/* Status bar */}
-      <div className={cn("flex items-center justify-between px-4 py-1.5 border-t", bgTitleBar, borderColor)}>
-        <div className="flex items-center gap-4">
-          <span className={cn("text-[10px] font-mono uppercase tracking-wider", textSubtle)}>
-            SSH Terminal
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          <span className={cn("text-[10px] font-mono", textSubtle)}>
-            UTF-8
-          </span>
-          <span className={cn("text-[10px] font-mono", textSubtle)}>
-            xterm-256color
-          </span>
-        </div>
-      </div>
     </div>
   )
 }

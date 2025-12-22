@@ -17,6 +17,38 @@ from app.schemas import (
     DeviceTestResult,
 )
 from pydantic import BaseModel
+import re
+
+
+def sanitize_error_message(error: str) -> str:
+    """
+    Remove sensitive information (passwords, credentials) from error messages.
+    RouterOS API errors often include the full command with credentials.
+    """
+    # Remove password from login command errors
+    # Pattern: =password=<anything> until space or quote or end
+    sanitized = re.sub(r'=password=[^\s\'"]+', '=password=***', error)
+
+    # Also handle password in other formats
+    sanitized = re.sub(r'password=[^\s\'"]+', 'password=***', sanitized)
+    sanitized = re.sub(r"password='[^']*'", "password='***'", sanitized)
+    sanitized = re.sub(r'password="[^"]*"', 'password="***"', sanitized)
+
+    # Extract just the error message if it's a RouterOS error format
+    # e.g., "invalid user name or password (6)" from full error
+    auth_error_match = re.search(r'(invalid user name or password.*?)\)?(?:\s|$|\'|")', sanitized, re.IGNORECASE)
+    if auth_error_match:
+        return "Authentication failed: invalid user name or password"
+
+    # Check for common connection errors and simplify
+    if "connection refused" in sanitized.lower():
+        return "Connection refused - check host and port"
+    if "timed out" in sanitized.lower() or "timeout" in sanitized.lower():
+        return "Connection timed out - device may be unreachable"
+    if "no route to host" in sanitized.lower():
+        return "No route to host - check network connectivity"
+
+    return sanitized
 
 
 class RouterOSCommand(BaseModel):
@@ -394,7 +426,7 @@ async def test_device_connection(device_id: int, db: DB, current_user: CurrentUs
 
         return DeviceTestResult(
             success=False,
-            message=f"API connection failed: {str(e)}",
+            message=f"API connection failed: {sanitize_error_message(str(e))}",
         )
     except Exception as e:
         device.status = "unknown"
@@ -402,7 +434,7 @@ async def test_device_connection(device_id: int, db: DB, current_user: CurrentUs
 
         return DeviceTestResult(
             success=False,
-            message=f"Connection error: {str(e)}",
+            message=f"Connection error: {sanitize_error_message(str(e))}",
         )
 
 
@@ -653,9 +685,9 @@ async def execute_command(
         return RouterOSResponse(success=True, data=result_data)
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
-        return RouterOSResponse(success=False, error=f"API connection error: {str(e)}")
+        return RouterOSResponse(success=False, error=f"API connection error: {sanitize_error_message(str(e))}")
     except Exception as e:
-        return RouterOSResponse(success=False, error=f"Error: {str(e)}")
+        return RouterOSResponse(success=False, error=f"Error: {sanitize_error_message(str(e))}")
 
 
 class TerminalCommand(BaseModel):
@@ -790,12 +822,12 @@ async def get_interface_traffic(
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
         return InterfaceTrafficResponse(
             success=False,
-            error=f"API connection error: {str(e)}",
+            error=f"API connection error: {sanitize_error_message(str(e))}",
         )
     except Exception as e:
         return InterfaceTrafficResponse(
             success=False,
-            error=f"Error: {str(e)}",
+            error=f"Error: {sanitize_error_message(str(e))}",
         )
 
 
@@ -880,7 +912,7 @@ async def execute_agent_command(device: Device, command: str, db) -> TerminalRes
     except Exception as e:
         return TerminalResponse(
             success=False,
-            error=f"Failed to execute command via agent: {str(e)}",
+            error=f"Failed to execute command via agent: {sanitize_error_message(str(e))}",
         )
 
 
@@ -1033,7 +1065,7 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
     except Exception as e:
         return RouterOSResponse(
             success=False,
-            error=f"Failed to fetch data via agent: {str(e)}",
+            error=f"Failed to fetch data via agent: {sanitize_error_message(str(e))}",
         )
 
 
@@ -1221,9 +1253,9 @@ async def terminal_execute(
         )
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
-        return TerminalResponse(success=False, error=f"Connection error: {str(e)}")
+        return TerminalResponse(success=False, error=f"Connection error: {sanitize_error_message(str(e))}")
     except Exception as e:
-        error_msg = str(e)
+        error_msg = sanitize_error_message(str(e))
         # Clean up common API error messages
         if "no such command prefix" in error_msg:
             return TerminalResponse(success=False, error=f"Command not found: {command}\nThis menu/feature may not exist on this device.")
@@ -1339,7 +1371,7 @@ async def system_reboot(
         )
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
-        return SystemOperationResponse(success=False, message=f"Connection error: {str(e)}")
+        return SystemOperationResponse(success=False, message=f"Connection error: {sanitize_error_message(str(e))}")
     except Exception as e:
         # If the error is a connection drop, it likely means the reboot started
         if "connection" in str(e).lower() or "socket" in str(e).lower():
@@ -1347,7 +1379,7 @@ async def system_reboot(
                 success=True,
                 message="Reboot command sent. Device is restarting.",
             )
-        return SystemOperationResponse(success=False, message=str(e))
+        return SystemOperationResponse(success=False, message=sanitize_error_message(str(e)))
 
 
 @router.post("/{device_id}/system/shutdown", response_model=SystemOperationResponse)
@@ -1449,7 +1481,7 @@ async def system_shutdown(
         )
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
-        return SystemOperationResponse(success=False, message=f"Connection error: {str(e)}")
+        return SystemOperationResponse(success=False, message=f"Connection error: {sanitize_error_message(str(e))}")
     except Exception as e:
         # If the error is a connection drop, it likely means the shutdown started
         if "connection" in str(e).lower() or "socket" in str(e).lower():
@@ -1457,4 +1489,4 @@ async def system_shutdown(
                 success=True,
                 message="Shutdown command sent. Device is powering off.",
             )
-        return SystemOperationResponse(success=False, message=str(e))
+        return SystemOperationResponse(success=False, message=sanitize_error_message(str(e)))

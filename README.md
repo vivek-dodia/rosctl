@@ -13,10 +13,19 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
 - **Fleet Overview** - Dashboard showing device status at a glance
 - **Real-time Status** - See which devices are online/offline
 - **RouterOS API Integration** - Execute commands and view device info
+- **Neighbors Topology** - Interactive network topology view showing discovered LLDP/CDP neighbors with React Flow
 - **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
 - **System Operations** - Reboot and shutdown devices directly from the UI
 - **Device Enrollment** - Self-registration flow for agent mode devices
 - **Session Management** - Automatic logout on token expiry with toast notifications
+- **Full-Height UI** - Terminal, logs, and topology views use full available screen space
+
+## Security
+
+- **Encrypted Credentials** - Device passwords are encrypted at rest using Fernet symmetric encryption
+- **Sanitized Error Messages** - API errors are sanitized to prevent credential leakage in error responses
+- **Role-Based Access** - Viewers cannot access terminal or modify devices
+- **JWT Authentication** - Secure token-based auth with configurable expiry
 
 ## Architecture
 
@@ -89,8 +98,10 @@ cp frontend/.env.example frontend/.env.local
 docker compose up -d
 
 # Backend API: http://localhost:8000
-# Frontend: http://localhost:3000
+# Frontend: http://localhost:3200
 ```
+
+**Note:** The frontend container automatically runs `pnpm install` before starting the dev server. This ensures dependencies are always up-to-date, even when switching branches or pulling changes.
 
 ### Configuration
 
@@ -164,6 +175,7 @@ Click any device to see:
 - Interfaces and IP addresses
 - Firewall rules, routes, ARP table
 - DHCP leases and more
+- Neighbors topology (interactive graph of LLDP/CDP discovered devices)
 
 ### Open SSH Terminal
 
@@ -312,15 +324,30 @@ pnpm install
 pnpm dev
 ```
 
+### Docker Development Notes
+
+The frontend container uses volume mounts for live reloading but runs `pnpm install` on startup to handle dependency changes:
+
+```yaml
+# docker-compose.yml frontend command
+command: sh -c "pnpm install && pnpm dev"
+```
+
+This means:
+- Code changes are reflected immediately (hot reload)
+- New packages are installed automatically when `package.json` changes
+- No need to rebuild the container for dependency updates
+
 ### Rebuild After Changes
 
 ```bash
-# Rebuild specific service
+# Rebuild specific service (only needed for Dockerfile changes)
 docker compose up -d --build backend
 docker compose up -d --build frontend
 
 # View logs
 docker compose logs -f backend
+docker compose logs -f frontend
 ```
 
 ## Tech Stack
