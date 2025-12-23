@@ -1,0 +1,86 @@
+export default function DeviceManagementPage() {
+  return (
+    <div className="space-y-8">
+      <div className="space-y-4">
+        <h1 className="text-4xl font-bold tracking-tight">Device Management</h1>
+        <p className="text-xl text-muted-foreground">
+          Add, organize, and manage your RouterBoard fleet.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Dashboard Overview</h2>
+        <p className="text-muted-foreground leading-7">
+          The main dashboard displays all your devices in a sortable, filterable table.
+          Each device shows its connection status, IP address, RouterOS version, and last seen time.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Adding Devices</h2>
+        <p className="text-muted-foreground">
+          Click <strong>Add Device</strong> to register a new RouterBoard:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>Name</strong> - Descriptive name for identification</li>
+          <li><strong>Host</strong> - IP address or hostname</li>
+          <li><strong>Port</strong> - API port (default 8728)</li>
+          <li><strong>Username/Password</strong> - RouterOS credentials</li>
+          <li><strong>Connection Mode</strong> - Direct, MQTT, or Container</li>
+          <li><strong>Use SSL</strong> - Enable encrypted connections</li>
+        </ul>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Device Details</h2>
+        <p className="text-muted-foreground">
+          Click on any device to access its detail page with:
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">System Overview</div>
+            <p className="text-sm text-muted-foreground">CPU, memory, disk, uptime stats</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Interfaces</div>
+            <p className="text-sm text-muted-foreground">Network ports, VLANs, bridges</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Wireless</div>
+            <p className="text-sm text-muted-foreground">WiFi config, connected clients</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">DHCP</div>
+            <p className="text-sm text-muted-foreground">Leases, servers, reservations</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Firewall</div>
+            <p className="text-sm text-muted-foreground">Filter rules, NAT, mangle</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Routing</div>
+            <p className="text-sm text-muted-foreground">Routes, BGP, OSPF</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Status Indicators</h2>
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <span className="w-3 h-3 bg-green-500 rounded-full"></span>
+            <span className="text-muted-foreground">Online - Device is connected and responding</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="w-3 h-3 bg-yellow-500 rounded-full"></span>
+            <span className="text-muted-foreground">Reconnecting - Attempting to establish connection</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="w-3 h-3 bg-red-500 rounded-full"></span>
+            <span className="text-muted-foreground">Offline - Unable to reach device</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

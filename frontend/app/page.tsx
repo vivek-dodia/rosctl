@@ -21,14 +21,11 @@ export default function LandingPage() {
           0%, 100% { opacity: 0.08; }
           50% { opacity: 0.06; }
         }
-        @keyframes textGrain {
-          0%, 100% { filter: url(#textGrain) brightness(1); }
-          25% { filter: url(#textGrain) brightness(1.02); }
-          50% { filter: url(#textGrain) brightness(0.98); }
-          75% { filter: url(#textGrain) brightness(1.01); }
-        }
-        .grainy-text {
-          animation: textGrain 0.75s steps(4) infinite;
+        .gradient-text {
+          background: linear-gradient(180deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0.7) 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
         }
       `}</style>
       <div
@@ -46,7 +43,7 @@ export default function LandingPage() {
         <main className="flex-1 flex flex-col items-center justify-center px-8 py-12">
           {/* Logo/Brand with grain effect */}
           <div className="mb-8 relative">
-            <h1 className="text-6xl md:text-8xl font-bold tracking-tighter text-white">
+            <h1 className="gradient-text text-6xl md:text-8xl font-bold tracking-tighter">
               rosctl
             </h1>
           </div>
@@ -71,7 +68,7 @@ export default function LandingPage() {
 
           {/* Tagline */}
           <div className="text-center mt-4 mb-12">
-            <p className="text-2xl md:text-4xl font-bold tracking-tighter text-white">
+            <p className="gradient-text text-2xl md:text-4xl font-bold tracking-tighter">
               One dashboard. Every RouterBoard.
             </p>
           </div>

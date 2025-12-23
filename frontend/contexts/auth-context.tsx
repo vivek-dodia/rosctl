@@ -95,10 +95,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Redirect logic
-    // Allow landing page (/) and login page without auth
+    // Allow landing page (/), login page, and docs without auth
     const publicPaths = ["/", "/login"]
+    const publicPrefixes = ["/docs"]
     if (!isLoading) {
-      if (!isAuthenticated && !publicPaths.includes(pathname)) {
+      const isPublicPath = publicPaths.includes(pathname) || publicPrefixes.some(prefix => pathname.startsWith(prefix))
+      if (!isAuthenticated && !isPublicPath) {
         router.push("/login")
       } else if (isAuthenticated && pathname === "/login") {
         router.push("/dashboard")
