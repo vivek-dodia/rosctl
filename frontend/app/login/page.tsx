@@ -74,7 +74,7 @@ export default function LoginPage() {
       <div className="relative z-10 flex flex-col items-center justify-center min-h-screen px-4">
         {/* Logo */}
         <Link href="/" className="mb-12">
-          <h1 className="grainy-text text-5xl md:text-6xl font-bold tracking-tighter text-white hover:opacity-80 transition-opacity">
+          <h1 className="text-5xl md:text-6xl font-bold tracking-tighter text-white hover:opacity-80 transition-opacity">
             rosctl
           </h1>
         </Link>
