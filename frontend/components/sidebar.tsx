@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation"
 import { useSidebar } from "@/components/sidebar-provider"
 
 const navItems = [
-  { icon: Server, label: "Devices", href: "/" },
+  { icon: Server, label: "Devices", href: "/dashboard" },
   { icon: KeyRound, label: "Enrollment", href: "/enrollment" },
 ]
 
@@ -28,7 +28,7 @@ export function Sidebar() {
           <PanelLeft className={`h-5 w-5 flex-shrink-0 transition-transform duration-200 ease-out ${collapsed ? "rotate-0" : "rotate-180"}`} />
         </button>
         {navItems.map((item) => {
-          const isActive = pathname === item.href
+          const isActive = pathname === item.href || (item.href === "/dashboard" && pathname === "/")
           return (
             <Link
               key={item.href}

@@ -95,11 +95,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Redirect logic
+    // Allow landing page (/) and login page without auth
+    const publicPaths = ["/", "/login"]
     if (!isLoading) {
-      if (!isAuthenticated && pathname !== "/login") {
+      if (!isAuthenticated && !publicPaths.includes(pathname)) {
         router.push("/login")
       } else if (isAuthenticated && pathname === "/login") {
-        router.push("/")
+        router.push("/dashboard")
       }
     }
   }, [isAuthenticated, isLoading, pathname, router])
@@ -109,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(response.user)
     saveUserToStorage(response.user)
     setIsAuthenticated(true)
-    router.push("/")
+    router.push("/dashboard")
   }
 
   const logout = () => {
