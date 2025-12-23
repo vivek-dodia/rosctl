@@ -82,15 +82,25 @@ export default function LandingPage() {
             <span>CONTAINER</span>
           </div>
 
-          {/* CTA Button */}
-          <Link
-            href="/login"
-            className="group relative px-8 py-4 border border-neutral-700 hover:border-neutral-500 transition-colors duration-300"
-          >
-            <span className="font-mono text-sm tracking-widest text-neutral-300 group-hover:text-white transition-colors">
-              ENTER SYSTEM
-            </span>
-          </Link>
+          {/* CTA Buttons */}
+          <div className="flex items-center gap-4">
+            <Link
+              href="/login"
+              className="group relative px-8 py-4 border border-neutral-700 hover:border-neutral-500 transition-colors duration-300"
+            >
+              <span className="font-mono text-sm tracking-widest text-neutral-300 group-hover:text-white transition-colors">
+                LOGIN
+              </span>
+            </Link>
+            <Link
+              href="/docs"
+              className="group relative px-8 py-4 border border-neutral-700 hover:border-neutral-500 transition-colors duration-300"
+            >
+              <span className="font-mono text-sm tracking-widest text-neutral-300 group-hover:text-white transition-colors">
+                DOCS
+              </span>
+            </Link>
+          </div>
         </main>
 
       </div>
