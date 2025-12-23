@@ -1,0 +1,97 @@
+export default function ApiOverviewPage() {
+  return (
+    <div className="space-y-8">
+      <div className="space-y-4">
+        <h1 className="text-4xl font-bold tracking-tight">API Reference</h1>
+        <p className="text-xl text-muted-foreground">
+          Integrate with rosctl using the REST API.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Base URL</h2>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">http://localhost:8000/api</code>
+        </pre>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Authentication</h2>
+        <p className="text-muted-foreground">
+          All API requests require a Bearer token. Obtain a token by calling the login endpoint:
+        </p>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">{`POST /api/auth/login
+Content-Type: application/json
+
+{
+  "username": "your-username",
+  "password": "your-password"
+}`}</code>
+        </pre>
+        <p className="text-muted-foreground mt-3">
+          Include the token in subsequent requests:
+        </p>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">{`Authorization: Bearer <your-token>`}</code>
+        </pre>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Endpoints</h2>
+        <div className="space-y-3">
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/devices</code>
+            </div>
+            <p className="text-sm text-muted-foreground">List all devices</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/devices</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Add a new device</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Get device details</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/devices/{`{id}`}/command</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Execute a command on the device</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Response Format</h2>
+        <p className="text-muted-foreground">
+          All responses are JSON formatted:
+        </p>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">{`{
+  "success": true,
+  "data": { ... },
+  "message": "Operation completed"
+}`}</code>
+        </pre>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Rate Limiting</h2>
+        <p className="text-muted-foreground">
+          API requests are rate limited to 100 requests per minute per user.
+          Exceeding this limit returns a 429 status code.
+        </p>
+      </div>
+    </div>
+  )
+}
