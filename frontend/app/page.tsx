@@ -46,44 +46,43 @@ export default function LandingPage() {
         <main className="flex-1 flex flex-col items-center justify-center px-8 py-12">
           {/* Logo/Brand with grain effect */}
           <div className="mb-8 relative">
-            <h1 className="grainy-text text-6xl md:text-8xl font-bold tracking-tighter text-white">
+            <h1 className="text-6xl md:text-8xl font-bold tracking-tighter text-white">
               rosctl
             </h1>
           </div>
 
           {/* 3D RouterBoard Image */}
-          <div className="relative w-full max-w-2xl mb-8">
-            <Image
-              src="/images/routerboard-3d.jpeg"
-              alt="RouterBoard 3D Model"
-              width={800}
-              height={500}
-              className="w-full h-auto"
-              priority
-            />
+          <div className="relative w-full max-w-4xl mb-8">
+            <div className="relative">
+              <Image
+                src="/images/routerboard-3d.jpeg"
+                alt="RouterBoard 3D Model"
+                width={800}
+                height={500}
+                className="w-full h-auto"
+                priority
+              />
+              {/* Edge blend gradients */}
+              <div className="absolute inset-0 pointer-events-none" style={{
+                boxShadow: 'inset 0 0 60px 40px black'
+              }} />
+            </div>
           </div>
 
           {/* Tagline */}
           <div className="text-center mt-4 mb-12">
-            <p className="grainy-text text-2xl md:text-4xl font-bold tracking-tighter text-white">
+            <p className="text-2xl md:text-4xl font-bold tracking-tighter text-white">
               One dashboard. Every RouterBoard.
             </p>
           </div>
 
-          {/* Technical specs */}
-          <div className="flex flex-col items-center gap-2 mb-12 font-mono text-sm text-neutral-500">
-            <div className="flex items-center gap-4">
-              <span>SYSTEM TYPE: FLEET CONTROLLER</span>
-              <span className="text-neutral-700">|</span>
-              <span>STATUS: OPERATIONAL</span>
-            </div>
-            <div className="flex items-center gap-4">
-              <span>MODES: DIRECT</span>
-              <span className="text-neutral-700">/</span>
-              <span>MQTT</span>
-              <span className="text-neutral-700">/</span>
-              <span>CONTAINER</span>
-            </div>
+          {/* Modes */}
+          <div className="flex items-center gap-4 mb-12 font-mono text-sm text-neutral-500">
+            <span>MODES: DIRECT</span>
+            <span className="text-neutral-700">/</span>
+            <span>MQTT</span>
+            <span className="text-neutral-700">/</span>
+            <span>CONTAINER</span>
           </div>
 
           {/* CTA Button */}
