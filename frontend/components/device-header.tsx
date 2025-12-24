@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, MoreVertical, Settings, RefreshCw } from "lucide-react"
+import { ChevronLeft, MoreVertical, Settings, RefreshCw, Search } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -14,9 +14,10 @@ interface DeviceHeaderProps {
   onDelete?: () => void
   onRefresh?: () => void
   isRefreshing?: boolean
+  onOpenCommandPalette?: () => void
 }
 
-export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing }: DeviceHeaderProps) {
+export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing, onOpenCommandPalette }: DeviceHeaderProps) {
   const { canManageDevices } = useAuth()
   const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
@@ -64,6 +65,20 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
       </div>
 
       <div className="flex items-center gap-2">
+        {onOpenCommandPalette && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 px-3 bg-transparent text-muted-foreground hover:text-foreground"
+            onClick={onOpenCommandPalette}
+          >
+            <Search className="h-4 w-4" />
+            <span className="hidden sm:inline text-sm">Search</span>
+            <kbd className="hidden sm:inline-flex pointer-events-none h-5 select-none items-center gap-1 rounded bg-muted/60 px-1.5 font-mono text-[10px] font-medium text-muted-foreground/70 border border-border/30">
+              ⌘K
+            </kbd>
+          </Button>
+        )}
         {onRefresh && (
           <Button variant="outline" size="sm" className="px-2 bg-transparent" onClick={onRefresh} disabled={isRefreshing}>
             <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
