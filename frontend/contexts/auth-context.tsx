@@ -22,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [user, setUser] = useState<User | null>(null)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
 
@@ -94,11 +95,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [router])
 
   useEffect(() => {
+    // Reset logging out flag when we reach the landing page
+    if (isLoggingOut && pathname === "/") {
+      setIsLoggingOut(false)
+    }
+  }, [isLoggingOut, pathname])
+
+  useEffect(() => {
     // Redirect logic
     // Allow landing page (/), login page, and docs without auth
     const publicPaths = ["/", "/login"]
     const publicPrefixes = ["/docs"]
-    if (!isLoading) {
+    if (!isLoading && !isLoggingOut) {
       const isPublicPath = publicPaths.includes(pathname) || publicPrefixes.some(prefix => pathname.startsWith(prefix))
       if (!isAuthenticated && !isPublicPath) {
         router.push("/login")
@@ -106,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         router.push("/dashboard")
       }
     }
-  }, [isAuthenticated, isLoading, pathname, router])
+  }, [isAuthenticated, isLoading, isLoggingOut, pathname, router])
 
   const login = async (username: string, password: string) => {
     const response = await api.login(username, password)
@@ -117,11 +125,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = () => {
+    setIsLoggingOut(true)
     api.logout()
     setUser(null)
     saveUserToStorage(null)
     setIsAuthenticated(false)
-    router.push("/login")
+    router.push("/")
   }
 
   const refreshUser = async () => {
