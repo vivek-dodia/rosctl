@@ -289,8 +289,38 @@ export function DeviceCommandPalette({
     return acc
   }, {} as Record<string, SearchableMenuItem[]>)
 
+  // Custom filter that prioritizes exact matches over fuzzy matches
+  const customFilter = useCallback((value: string, search: string): number => {
+    const valueLower = value.toLowerCase()
+    const searchLower = search.toLowerCase().trim()
+
+    if (!searchLower) return 1
+
+    // Split value into parts (label is typically the first word/phrase)
+    const parts = valueLower.split(' ')
+    const label = parts[0] || ''
+
+    // Exact match on label - highest priority
+    if (label === searchLower) return 1
+
+    // Label starts with search term
+    if (label.startsWith(searchLower)) return 0.9
+
+    // Any word in value starts with search term
+    if (parts.some(part => part.startsWith(searchLower))) return 0.8
+
+    // Label contains search term
+    if (label.includes(searchLower)) return 0.7
+
+    // Any part contains the search term (keywords)
+    if (valueLower.includes(searchLower)) return 0.6
+
+    // No match
+    return 0
+  }, [])
+
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange}>
+    <CommandDialog open={open} onOpenChange={onOpenChange} filter={customFilter}>
       <CommandInput placeholder="Search sections, settings, or actions..." />
       <CommandList>
         <CommandEmpty>

@@ -1,6 +1,6 @@
 "use client"
 
-import { Settings2, LogOut, Bell, Moon, Sun } from "lucide-react"
+import { Settings2, LogOut, Moon, Sun } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,12 +29,6 @@ export function Header() {
       </Link>
 
       <div className="flex items-center gap-1">
-        {/* Notifications */}
-        <button className="relative p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors">
-          <Bell className="h-4 w-4" />
-          <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 bg-[#EF4444] rounded-full" />
-        </button>
-
         {/* Theme Toggle */}
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}

@@ -1,0 +1,270 @@
+"use client"
+
+import * as React from "react"
+import { useCallback, useEffect, useState } from "react"
+import { useRouter, usePathname } from "next/navigation"
+import {
+  LayoutDashboard,
+  Zap,
+  Settings,
+  UserPlus,
+} from "lucide-react"
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from "@/components/ui/command"
+import { api, Device } from "@/lib/api"
+import { useAuth } from "@/contexts/auth-context"
+
+interface GlobalCommandPaletteProps {
+  // Allow parent to control open state (for pages that have their own command palette)
+  disabled?: boolean
+}
+
+export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteProps) {
+  const [open, setOpen] = useState(false)
+  const [devices, setDevices] = useState<Device[]>([])
+  const [loading, setLoading] = useState(false)
+  const router = useRouter()
+  const pathname = usePathname()
+  const { isAuthenticated } = useAuth()
+
+  // Don't render on device detail pages (they have their own command palette)
+  const isDeviceDetailPage = pathname?.startsWith("/devices/") && pathname !== "/devices"
+
+  // Fetch devices when palette opens
+  useEffect(() => {
+    if (open && isAuthenticated && !isDeviceDetailPage) {
+      setLoading(true)
+      api.getDevices({})
+        .then((result) => {
+          setDevices(result.devices)
+        })
+        .catch((err) => {
+          console.error("Failed to fetch devices:", err)
+        })
+        .finally(() => {
+          setLoading(false)
+        })
+    }
+  }, [open, isAuthenticated, isDeviceDetailPage])
+
+  // Keyboard shortcut
+  useEffect(() => {
+    if (disabled || isDeviceDetailPage || !isAuthenticated) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault()
+        setOpen(true)
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [disabled, isDeviceDetailPage, isAuthenticated])
+
+  // Listen for custom event to open palette (from header button)
+  useEffect(() => {
+    if (disabled || isDeviceDetailPage || !isAuthenticated) return
+
+    const handleOpenPalette = () => setOpen(true)
+    window.addEventListener("open-global-command-palette", handleOpenPalette)
+    return () => window.removeEventListener("open-global-command-palette", handleOpenPalette)
+  }, [disabled, isDeviceDetailPage, isAuthenticated])
+
+  // Custom filter for better search relevance
+  const customFilter = useCallback((value: string, search: string): number => {
+    const valueLower = value.toLowerCase()
+    const searchLower = search.toLowerCase().trim()
+
+    if (!searchLower) return 1
+
+    const parts = valueLower.split(' ')
+    const label = parts[0] || ''
+
+    // Exact match on label
+    if (label === searchLower) return 1
+
+    // Label starts with search term
+    if (label.startsWith(searchLower)) return 0.9
+
+    // Any word starts with search term
+    if (parts.some(part => part.startsWith(searchLower))) return 0.8
+
+    // Label contains search term
+    if (label.includes(searchLower)) return 0.7
+
+    // Any part contains search term
+    if (valueLower.includes(searchLower)) return 0.6
+
+    return 0
+  }, [])
+
+  const handleSelectDevice = useCallback((deviceId: number) => {
+    router.push(`/devices/${deviceId}`)
+    setOpen(false)
+  }, [router])
+
+  const handleSelectAction = useCallback((action: string) => {
+    switch (action) {
+      case "dashboard":
+        router.push("/dashboard")
+        break
+      case "settings":
+        router.push("/settings")
+        break
+      case "enrollment":
+        router.push("/enrollment")
+        break
+    }
+    setOpen(false)
+  }, [router])
+
+  // Don't render if on device detail page or not authenticated
+  if (isDeviceDetailPage || !isAuthenticated) {
+    return null
+  }
+
+  // Get display name for device
+  const getDeviceName = (device: Device) => device.identity || device.name || device.host || "Unknown"
+
+  // Build search value for device (includes name, group, tags for searching)
+  const getDeviceSearchValue = (device: Device) => {
+    const parts = [
+      getDeviceName(device),
+      device.group || '',
+      device.host || '',
+      device.board || '',
+      ...(device.tags || []),
+    ]
+    return parts.join(' ')
+  }
+
+  return (
+    <CommandDialog open={open} onOpenChange={setOpen} filter={customFilter}>
+      <CommandInput placeholder="Search devices by name, group, or tag..." />
+      <CommandList>
+        <CommandEmpty>
+          <div className="flex flex-col items-center gap-2">
+            <Zap className="h-10 w-10 text-muted-foreground/30" />
+            <p>No devices found.</p>
+            <p className="text-xs text-muted-foreground/50">Try a different search term</p>
+          </div>
+        </CommandEmpty>
+
+        {/* Quick Actions */}
+        <CommandGroup heading="Quick Actions">
+          <CommandItem
+            value="dashboard home devices"
+            onSelect={() => handleSelectAction("dashboard")}
+          >
+            <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">Go to Dashboard</span>
+            <CommandShortcut>
+              <kbd className="px-1.5 py-0.5 rounded bg-muted/50 border border-border/30 text-[10px]">⌘D</kbd>
+            </CommandShortcut>
+          </CommandItem>
+          <CommandItem
+            value="settings preferences configuration"
+            onSelect={() => handleSelectAction("settings")}
+          >
+            <Settings className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">Settings</span>
+          </CommandItem>
+          <CommandItem
+            value="enrollment add new device register"
+            onSelect={() => handleSelectAction("enrollment")}
+          >
+            <UserPlus className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">Device Enrollment</span>
+          </CommandItem>
+        </CommandGroup>
+
+        {loading ? (
+          <CommandGroup heading="Devices">
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              Loading devices...
+            </div>
+          </CommandGroup>
+        ) : (
+          <>
+            {/* All Devices */}
+            {devices.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={`Devices (${devices.length})`}>
+                  {devices.map((device) => (
+                    <CommandItem
+                      key={device.id}
+                      value={getDeviceSearchValue(device)}
+                      onSelect={() => handleSelectDevice(device.id)}
+                    >
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium truncate">{getDeviceName(device)}</span>
+                          <span className={`w-1.5 h-1.5 rounded-full ${device.status === "online" ? "bg-foreground" : "bg-muted-foreground/30"}`} />
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
+                          {device.host && <span>{device.host}</span>}
+                          {device.group && (
+                            <>
+                              <span>•</span>
+                              <span>{device.group}</span>
+                            </>
+                          )}
+                          {device.tags && device.tags.length > 0 && (
+                            <>
+                              <span>•</span>
+                              <span>
+                                {device.tags.slice(0, 2).join(", ")}
+                                {device.tags.length > 2 && ` +${device.tags.length - 2}`}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {device.board && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground/60 font-mono">
+                          {device.board}
+                        </span>
+                      )}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+          </>
+        )}
+      </CommandList>
+
+      {/* Footer */}
+      <div className="flex items-center justify-between border-t border-border/30 px-4 py-3 text-xs text-muted-foreground/50">
+        <div className="flex items-center gap-4">
+          <span className="flex items-center gap-1.5">
+            <kbd className="px-1.5 py-0.5 rounded bg-muted/40 border border-border/20">↑</kbd>
+            <kbd className="px-1.5 py-0.5 rounded bg-muted/40 border border-border/20">↓</kbd>
+            <span>Navigate</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <kbd className="px-1.5 py-0.5 rounded bg-muted/40 border border-border/20">↵</kbd>
+            <span>Select</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <kbd className="px-1.5 py-0.5 rounded bg-muted/40 border border-border/20">esc</kbd>
+            <span>Close</span>
+          </span>
+        </div>
+        <span className="text-muted-foreground/40">
+          {devices.length} devices
+        </span>
+      </div>
+    </CommandDialog>
+  )
+}

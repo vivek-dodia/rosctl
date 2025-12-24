@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { SidebarProvider } from "@/components/sidebar-provider"
 import { AuthProvider } from "@/contexts/auth-context"
 import { Toaster } from "@/components/ui/toaster"
+import { GlobalCommandPalette } from "@/components/global-command-palette"
 import "./globals.css"
 
 const geist = localFont({
@@ -62,6 +63,7 @@ export default function RootLayout({
             <SidebarProvider>
               {children}
             </SidebarProvider>
+            <GlobalCommandPalette />
           </AuthProvider>
           <Toaster />
         </ThemeProvider>
