@@ -204,34 +204,34 @@
 }
 
 .dark {
-  /* Background hierarchy: pure black industrial aesthetic */
-  --background: oklch(0 0 0);
-  --foreground: oklch(0.95 0 0);
-  --card: oklch(0.12 0 0);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.14 0 0);
-  --popover-foreground: oklch(0.95 0 0);
+  /* Background hierarchy: pure black industrial aesthetic (matching /login page) */
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-foreground: #ffffff;
+  --popover: #0a0a0a;
+  --popover-foreground: #ffffff;
 
   /* Primary - pure white */
-  --primary: oklch(0.95 0 0);
-  --primary-foreground: oklch(0 0 0);
+  --primary: #ffffff;
+  --primary-foreground: #000000;
 
-  /* Secondary/muted - neutral grays */
-  --secondary: oklch(0.18 0 0);
-  --secondary-foreground: oklch(0.85 0 0);
-  --muted: oklch(0.15 0 0);
-  --muted-foreground: oklch(0.55 0 0);
+  /* Secondary/muted - Tailwind neutral grays */
+  --secondary: #171717;
+  --secondary-foreground: #d4d4d4;
+  --muted: #0a0a0a;
+  --muted-foreground: #737373;
 
-  /* Accent - visible gray for hover/active states */
-  --accent: oklch(0.22 0 0);
-  --accent-foreground: oklch(0.95 0 0);
+  /* Accent - neutral-800 for hover/active states */
+  --accent: #262626;
+  --accent-foreground: #ffffff;
 
-  --destructive: oklch(0.65 0.2 25);
+  --destructive: #ef4444;
 
-  /* Borders - neutral-700 equivalent */
-  --border: oklch(0.32 0 0);
-  --input: oklch(0.18 0 0);
-  --ring: oklch(0.7 0 0);
+  /* Borders - neutral-700 (matches login page border-neutral-700) */
+  --border: #404040;
+  --input: #000000;
+  --ring: #a3a3a3;
 
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
@@ -239,19 +239,19 @@
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
 
-  /* Sidebar - slightly elevated from pure black */
-  --sidebar: oklch(0.10 0 0);
-  --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.95 0 0);
-  --sidebar-primary-foreground: oklch(0 0 0);
-  --sidebar-accent: oklch(0.18 0 0);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
-  --sidebar-border: oklch(0.25 0 0);
-  --sidebar-ring: oklch(0.7 0 0);
+  /* Sidebar - pure black like login page */
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #171717;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #404040;
+  --sidebar-ring: #a3a3a3;
 
   /* Brand colors - white in dark mode */
-  --brand-primary: oklch(0.95 0 0);
-  --brand-primary-foreground: oklch(0 0 0);
+  --brand-primary: #ffffff;
+  --brand-primary-foreground: #000000;
 }
 
 @theme inline {
@@ -357,8 +357,8 @@
   }
 
   .dark ::selection {
-    background-color: oklch(0.7 0 0);
-    color: oklch(0 0 0);
+    background-color: #a3a3a3;
+    color: #000000;
   }
 }
 
@@ -400,28 +400,28 @@
 }
 
 .terminal-container-dark .xterm-viewport::-webkit-scrollbar-track {
-  background: oklch(0 0 0);
+  background: #000000;
   border-radius: 4px;
 }
 
 .terminal-container-dark .xterm-viewport::-webkit-scrollbar-thumb {
-  background: oklch(0.22 0 0);
+  background: #262626;
   border-radius: 4px;
-  border: 2px solid oklch(0 0 0);
+  border: 2px solid #000000;
 }
 
 .terminal-container-dark:hover .xterm-viewport::-webkit-scrollbar-thumb {
-  background: oklch(0.28 0 0);
+  background: #404040;
 }
 
 .terminal-container-dark:hover .xterm-viewport::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.35 0 0);
+  background: #525252;
 }
 
 /* Firefox scrollbar - Dark */
 .terminal-container-dark .xterm-viewport {
   scrollbar-width: thin;
-  scrollbar-color: oklch(0.28 0 0) oklch(0 0 0);
+  scrollbar-color: #404040 #000000;
 }
 
 /* Terminal scrollbar styling - Light theme */
