@@ -5,4 +5,5 @@ go 1.22
 require (
 	github.com/go-routeros/routeros/v3 v3.0.0
 	github.com/gorilla/websocket v1.5.3
+	golang.org/x/crypto v0.31.0
 )

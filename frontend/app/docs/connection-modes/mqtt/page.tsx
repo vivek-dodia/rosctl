@@ -72,6 +72,25 @@ export default function MqttModePage() {
           Each device gets a unique ID and secret for MQTT authentication.
         </p>
       </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Limitations</h2>
+        <p className="text-muted-foreground leading-7">
+          MQTT mode has some limitations compared to Direct and Container Agent modes:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>No terminal access</strong> - SSH terminal is not available</li>
+          <li><strong>Polling latency</strong> - Commands have 3-5 second latency due to HTTP polling</li>
+          <li><strong>No streaming output</strong> - Long-running commands may timeout</li>
+          <li><strong>Limited error handling</strong> - RouterOS scripting constraints</li>
+        </ul>
+        <div className="p-4 bg-secondary/50 rounded-lg border border-border mt-4">
+          <p className="text-sm text-muted-foreground">
+            <strong>Need terminal access?</strong> Consider using Container Agent mode instead.
+            It provides full terminal support while still working behind NAT/firewalls.
+          </p>
+        </div>
+      </div>
     </div>
   )
 }

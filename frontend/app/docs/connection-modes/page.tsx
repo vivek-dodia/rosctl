@@ -122,6 +122,12 @@ export default function ConnectionModesPage() {
                 <td className="py-3 px-4">Yes</td>
               </tr>
               <tr className="border-b border-border">
+                <td className="py-3 px-4">Terminal access</td>
+                <td className="py-3 px-4">Yes</td>
+                <td className="py-3 px-4">No</td>
+                <td className="py-3 px-4">Yes</td>
+              </tr>
+              <tr className="border-b border-border">
                 <td className="py-3 px-4">Latency</td>
                 <td className="py-3 px-4">Lowest</td>
                 <td className="py-3 px-4">Medium</td>

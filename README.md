@@ -9,7 +9,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
   - **Direct Mode** - Controller connects to routers via API/SSH (routers must be reachable)
   - **MQTT Agent** - Routers connect to controller via MQTT (works behind NAT/CGNAT, requires `iot` package)
   - **Container Agent** - Go agent runs inside RouterOS container (full features, requires `container` package)
-- **SSH Terminal** - Browser-based terminal to any managed device via xterm.js
+- **SSH Terminal** - Browser-based terminal via xterm.js (Direct mode and Container Agent mode)
 - **Fleet Overview** - Dashboard showing device status at a glance
 - **Real-time Status** - See which devices are online/offline
 - **RouterOS API Integration** - Execute commands and view device info
@@ -39,7 +39,7 @@ The controller connects TO your routers via SSH/API. Works with any RouterOS dev
 Routers connect TO the controller via MQTT for heartbeats and HTTP for command polling. Works with devices behind NAT/CGNAT where inbound connections aren't possible. Requires the RouterOS `iot` package. Supports on-demand data fetching with the same UI experience as direct mode.
 
 ### Container Agent Mode
-A lightweight Go agent (~5MB) runs inside a RouterOS container, maintaining a persistent WebSocket connection to the controller. Provides full bidirectional communication, real-time metrics, and terminal proxy capabilities. Requires RouterOS 7.4+ with the `container` package enabled.
+A lightweight Go agent (~5MB) runs inside a RouterOS container, maintaining a persistent WebSocket connection to the controller. Provides full bidirectional communication, real-time metrics, and SSH terminal proxy. Terminal access works even for devices behind NAT/firewalls - the agent proxies SSH connections locally. Requires RouterOS 7.4+ with the `container` package enabled.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -189,7 +189,11 @@ Click any device to see:
 
 ### Open SSH Terminal
 
-If SSH is enabled for the device (direct mode only), the Terminal tab provides a full xterm.js terminal session directly to the router.
+The Terminal tab provides a full xterm.js terminal session to the router:
+
+- **Direct Mode**: rosctl connects directly to the device's SSH port (must be reachable)
+- **Container Agent Mode**: The agent proxies SSH connections locally on the device (works behind NAT)
+- **MQTT Mode**: Terminal is not available (consider using Container Agent instead)
 
 ## RouterOS Device Setup
 

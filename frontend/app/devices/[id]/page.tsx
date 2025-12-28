@@ -271,6 +271,17 @@ export default function DevicePage() {
             </div>
           )
         }
+        // Agent devices use terminal via agent connection (no terminal_enabled check needed)
+        if (device.connection_mode === "agent") {
+          return (
+            <Terminal
+              deviceId={device.id}
+              deviceName={device.identity || device.name || device.host || undefined}
+              connectionMode="agent"
+            />
+          )
+        }
+        // Direct mode devices need terminal_enabled
         if (!device.terminal_enabled) {
           return (
             <div className="flex flex-col items-center justify-center h-64 bg-card rounded-lg gap-4">
@@ -290,7 +301,7 @@ export default function DevicePage() {
             </div>
           )
         }
-        return <Terminal deviceId={device.id} deviceName={device.identity || device.name || device.host} />
+        return <Terminal deviceId={device.id} deviceName={device.identity || device.name || device.host || undefined} />
       case "graphs":
         return <GraphsSection />
       case "logs":

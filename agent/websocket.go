@@ -33,17 +33,20 @@ type MessageType string
 
 const (
 	// Outbound message types (agent -> controller)
-	MsgTypeRegister  MessageType = "register"
-	MsgTypeHeartbeat MessageType = "heartbeat"
-	MsgTypeResponse  MessageType = "response"
-	MsgTypeTerminal  MessageType = "terminal_output"
+	MsgTypeRegister   MessageType = "register"
+	MsgTypeHeartbeat  MessageType = "heartbeat"
+	MsgTypeResponse   MessageType = "response"
+	MsgTypeTerminal   MessageType = "terminal_output"
+	MsgTypeTermStatus MessageType = "terminal_status"
 
 	// Inbound message types (controller -> agent)
-	MsgTypeAdopted  MessageType = "adopted"
-	MsgTypeCommand  MessageType = "command"
-	MsgTypeFetch    MessageType = "fetch"
-	MsgTypeTermIn   MessageType = "terminal_input"
-	MsgTypeTermSize MessageType = "terminal_resize"
+	MsgTypeAdopted    MessageType = "adopted"
+	MsgTypeCommand    MessageType = "command"
+	MsgTypeFetch      MessageType = "fetch"
+	MsgTypeTermStart  MessageType = "terminal_start"
+	MsgTypeTermIn     MessageType = "terminal_input"
+	MsgTypeTermSize   MessageType = "terminal_resize"
+	MsgTypeTermClose  MessageType = "terminal_close"
 )
 
 // Message is the base WebSocket message structure

@@ -12,10 +12,12 @@ RUN apk add --no-cache git ca-certificates
 
 # Copy go mod files
 COPY go.mod go.sum* ./
-RUN go mod download
 
 # Copy source code
 COPY *.go ./
+
+# Download dependencies and tidy
+RUN go mod tidy && go mod download
 
 # Build with optimizations for small binary
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \

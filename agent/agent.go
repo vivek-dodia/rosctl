@@ -1,18 +1,20 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
 )
 
-const AgentVersion = "1.0.0"
+const AgentVersion = "1.1.0"
 
 // Agent is the main rosctl agent that coordinates all components
 type Agent struct {
 	config   *Config
 	ws       *WSClient
 	ros      *RouterOSClient
+	terminal *TerminalManager
 	sysInfo  *SystemInfo
 }
 
@@ -23,6 +25,8 @@ func NewAgent(config *Config) *Agent {
 		ros:    NewRouterOSClient(config),
 	}
 	a.ws = NewWSClient(config, a)
+	// Initialize terminal manager with WebSocket send function
+	a.terminal = NewTerminalManager(config, a.ws.SendMessage)
 	return a
 }
 
@@ -55,6 +59,9 @@ func (a *Agent) Run() error {
 // Stop gracefully stops the agent
 func (a *Agent) Stop() {
 	log.Println("Stopping agent...")
+	if a.terminal != nil {
+		a.terminal.CloseAll()
+	}
 	a.ws.Close()
 	a.ros.Close()
 }
@@ -116,10 +123,14 @@ func (a *Agent) HandleMessage(msg *Message) error {
 		return a.handleCommand(msg)
 	case MsgTypeFetch:
 		return a.handleFetch(msg)
+	case MsgTypeTermStart:
+		return a.handleTerminalStart(msg)
 	case MsgTypeTermIn:
 		return a.handleTerminalInput(msg)
 	case MsgTypeTermSize:
 		return a.handleTerminalResize(msg)
+	case MsgTypeTermClose:
+		return a.handleTerminalClose(msg)
 	default:
 		log.Printf("Unknown message type: %s", msg.Type)
 	}
@@ -171,13 +182,50 @@ func (a *Agent) handleFetch(msg *Message) error {
 	return a.ws.SendResponse(fetch.ID, true, result)
 }
 
-// Terminal handling (placeholder for now)
+// Terminal handling
+
+func (a *Agent) handleTerminalStart(msg *Message) error {
+	var payload TerminalStartPayload
+	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+		return fmt.Errorf("invalid terminal_start payload: %w", err)
+	}
+
+	log.Printf("Starting terminal session: %s", payload.SessionID)
+	return a.terminal.StartSession(payload.SessionID, payload.Cols, payload.Rows)
+}
+
 func (a *Agent) handleTerminalInput(msg *Message) error {
-	log.Println("Terminal input received (not implemented yet)")
-	return nil
+	var payload TerminalInputPayload
+	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+		return fmt.Errorf("invalid terminal_input payload: %w", err)
+	}
+
+	// Decode base64 data
+	data, err := base64.StdEncoding.DecodeString(payload.Data)
+	if err != nil {
+		return fmt.Errorf("invalid base64 data: %w", err)
+	}
+
+	return a.terminal.HandleInput(payload.SessionID, data)
 }
 
 func (a *Agent) handleTerminalResize(msg *Message) error {
-	log.Println("Terminal resize received (not implemented yet)")
+	var payload TerminalResizePayload
+	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+		return fmt.Errorf("invalid terminal_resize payload: %w", err)
+	}
+
+	log.Printf("Resizing terminal %s to %dx%d", payload.SessionID, payload.Cols, payload.Rows)
+	return a.terminal.HandleResize(payload.SessionID, payload.Cols, payload.Rows)
+}
+
+func (a *Agent) handleTerminalClose(msg *Message) error {
+	var payload TerminalClosePayload
+	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+		return fmt.Errorf("invalid terminal_close payload: %w", err)
+	}
+
+	log.Printf("Closing terminal session: %s", payload.SessionID)
+	a.terminal.CloseSession(payload.SessionID)
 	return nil
 }

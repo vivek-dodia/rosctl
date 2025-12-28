@@ -86,7 +86,7 @@ Features    Features     Features      Features
 | IP/Routes/ARP/Firewall | ✅ | ✅ (on-demand) | ✅ (real-time) |
 | Traffic Metrics | ✅ | ❌ | ✅ (planned) |
 | Command Execution | ✅ | ✅ (fetch/exec) | ✅ (full) |
-| Terminal Access | ✅ | ❌ | 🚧 (planned) |
+| Terminal Access | ✅ | ❌ | ✅ |
 | Config Backup | ✅ | ❌ | 🚧 (planned) |
 | Firmware Info | ✅ | ✅ | ✅ |
 | Works Behind NAT | ❌ | ✅ | ✅ |
@@ -370,16 +370,19 @@ Each agent gets a unique token for authentication:
 
 **Note:** Container deployment requires RouterOS 7.4+ with `container` package and device-mode enabled. Device-mode requires physical confirmation (power cycle or reset button press).
 
-### Phase 3: Terminal Proxy
+### Phase 3: Terminal Proxy ✅ COMPLETED
 **Goal:** Enable terminal access for agent devices
 
-- [ ] SSH client in Go agent
-- [ ] PTY session management
-- [ ] WebSocket terminal protocol
-- [ ] Frontend terminal component updates
-- [ ] Session multiplexing
+- [x] SSH client in Go agent (`terminal.go`)
+- [x] PTY session management with concurrent session support
+- [x] WebSocket terminal protocol (terminal_start, terminal_input, terminal_output, terminal_resize, terminal_close)
+- [x] Backend terminal session routing via AgentManager
+- [x] Frontend terminal component with agent mode support
+- [x] Auto-configuration of SSH service permissions in setup script
 
-**Estimated Effort:** 1-2 weeks
+**Completed:** December 2024
+
+**How it works:** The Go agent proxies SSH connections locally on the RouterOS device. When a user opens the Terminal tab, the frontend connects to the backend via WebSocket, which routes messages to the agent. The agent establishes a local SSH session to RouterOS (127.0.0.1:22) and proxies I/O bidirectionally.
 
 ### Phase 4: Advanced Features
 **Goal:** Full feature parity with direct mode

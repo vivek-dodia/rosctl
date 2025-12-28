@@ -219,7 +219,7 @@ class ApiClient {
     });
   }
 
-  // Terminal WebSocket URL for SSH connection
+  // Terminal WebSocket URL for SSH connection (direct mode)
   getTerminalWebSocketUrl(deviceId: number): string {
     // Ensure token is loaded from localStorage
     let token = this.token;
@@ -233,6 +233,22 @@ class ApiClient {
 
     const wsBase = API_BASE_URL.replace(/^http/, "ws");
     return `${wsBase}/devices/${deviceId}/terminal?token=${token || ""}`;
+  }
+
+  // Terminal WebSocket URL for agent devices (container agent mode)
+  getAgentTerminalWebSocketUrl(deviceId: number): string {
+    // Ensure token is loaded from localStorage
+    let token = this.token;
+
+    if (!token && typeof window !== "undefined") {
+      token = localStorage.getItem("rosctl_token");
+      if (token) {
+        this.token = token;
+      }
+    }
+
+    const wsBase = API_BASE_URL.replace(/^http/, "ws");
+    return `${wsBase}/agent/terminal/${deviceId}?token=${token || ""}`;
   }
 
   // Get interface traffic data for a specific interface

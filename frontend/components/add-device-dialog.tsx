@@ -513,8 +513,20 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
 # === STEP 5: ADD NAT FOR CONTAINER ===
 /ip/firewall/nat/add chain=srcnat src-address=172.17.0.0/24 action=masquerade comment="rosctl-agent NAT"
 
-# === STEP 6: ENABLE API SERVICE ===
+# === STEP 6: ENABLE API AND SSH SERVICES ===
 /ip/service/enable api
+/ip/service/enable ssh
+# Add container network to SSH allowed addresses (for terminal proxy)
+:do {
+  :local currentAddr [/ip/service/get ssh address]
+  :if ([:len \$currentAddr] = 0) do={
+    /ip/service/set ssh address=172.17.0.0/24
+  } else={
+    :if ([:find \$currentAddr "172.17.0.0/24"] < 0) do={
+      /ip/service/set ssh address=(\$currentAddr . ",172.17.0.0/24")
+    }
+  }
+} on-error={ /ip/service/set ssh address=172.17.0.0/24 }
 
 # === STEP 7: CREATE API USER ===
 /user/add name=rosctl-agent password=${randomPass} group=full
