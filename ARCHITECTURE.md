@@ -80,9 +80,9 @@ For full-featured agent support with persistent WebSocket connection:
 1. Lightweight Go binary (~5MB) runs as a container inside RouterOS
 2. Maintains persistent WebSocket connection to controller
 3. Connects to local RouterOS API (127.0.0.1:8728) for command execution
-4. Real-time bidirectional communication
-5. Full feature parity with direct mode
-6. Supports terminal proxy (planned)
+4. Proxies SSH terminal connections locally (127.0.0.1:22)
+5. Real-time bidirectional communication
+6. Full feature parity with direct mode
 7. Requires RouterOS 7.4+ with container package and device-mode enabled
 
 **Container Agent Features:**
@@ -91,6 +91,7 @@ For full-featured agent support with persistent WebSocket connection:
 - Enrollment key validation for new devices
 - System metrics collection (CPU, memory, disk, interfaces)
 - RouterOS API command execution
+- SSH terminal proxy via WebSocket
 - Multi-architecture support (ARM64, AMD64)
 
 ## Tech Stack
@@ -202,6 +203,7 @@ PUT    /api/v1/settings                # Update settings (admin+)
 
 ```
 WS     /api/v1/devices/{id}/terminal   # SSH proxy WebSocket (direct mode)
+WS     /api/v1/agent/terminal/{id}     # SSH proxy via agent (container agent mode)
 ```
 
 ## MQTT Topics
@@ -871,7 +873,7 @@ The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
 5. ~~**RBAC** - Role-based access (admin, operator, viewer)~~ ✅ Implemented
 6. ~~**MQTT Agent mode** - MQTT-based for NAT/CGNAT devices~~ ✅ Implemented
 7. ~~**Container Agent** - Go agent with WebSocket for full features~~ ✅ Implemented
-8. **Terminal proxy via agent** - SSH terminal through container agent
+8. ~~**Terminal proxy via agent** - SSH terminal through container agent~~ ✅ Implemented
 9. **Multi-tenancy** - Organizations with separate device pools
 10. **Audit logging** - Track all actions for compliance
 11. **SSH key auth** - Support key-based authentication

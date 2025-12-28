@@ -61,6 +61,22 @@ export default function DirectModePage() {
       </div>
 
       <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Terminal Access</h2>
+        <p className="text-muted-foreground leading-7">
+          Direct mode supports SSH terminal access. Enable SSH on the device and configure
+          SSH credentials in rosctl to access the Terminal tab. The rosctl server connects
+          directly to the device&apos;s SSH port.
+        </p>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">{`# Enable SSH service
+/ip service set ssh disabled=no port=22
+
+# Restrict access (recommended)
+/ip service set ssh address=192.168.1.0/24`}</code>
+        </pre>
+      </div>
+
+      <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Best Practices</h2>
         <ul className="list-disc list-inside space-y-2 text-muted-foreground">
           <li>Use API-SSL for encrypted communication</li>

@@ -14,6 +14,17 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
+class TerminalSession:
+    """Represents a terminal session bridging frontend to agent."""
+    session_id: str
+    serial: str
+    frontend_ws: WebSocket
+    cols: int = 120
+    rows: int = 40
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+@dataclass
 class AgentConnection:
     """Represents a connected agent."""
     websocket: WebSocket
@@ -34,6 +45,9 @@ class AgentConnection:
 
     # Pending command responses
     pending_commands: Dict[str, asyncio.Future] = field(default_factory=dict)
+
+    # Active terminal sessions for this agent
+    terminal_sessions: Dict[str, "TerminalSession"] = field(default_factory=dict)
 
 
 class AgentManager:
@@ -202,6 +216,137 @@ class AgentManager:
     def get_connection_count(self) -> int:
         """Get number of connected agents."""
         return len(self._agents)
+
+    # ============== Terminal Session Management ==============
+
+    async def start_terminal_session(
+        self,
+        serial: str,
+        session_id: str,
+        frontend_ws: WebSocket,
+        cols: int = 120,
+        rows: int = 40,
+    ) -> bool:
+        """Start a terminal session for an agent device."""
+        agent = self._agents.get(serial)
+        if not agent:
+            logger.warning(f"Cannot start terminal: agent {serial} not connected")
+            return False
+
+        # Create terminal session
+        session = TerminalSession(
+            session_id=session_id,
+            serial=serial,
+            frontend_ws=frontend_ws,
+            cols=cols,
+            rows=rows,
+        )
+        agent.terminal_sessions[session_id] = session
+
+        # Send terminal_start to agent
+        success = await self.send_to_agent(serial, {
+            "type": "terminal_start",
+            "payload": {
+                "session_id": session_id,
+                "cols": cols,
+                "rows": rows,
+            }
+        })
+
+        if not success:
+            del agent.terminal_sessions[session_id]
+            return False
+
+        logger.info(f"Terminal session {session_id} started for agent {serial}")
+        return True
+
+    async def send_terminal_input(self, serial: str, session_id: str, data: str) -> bool:
+        """Send terminal input to agent (data is base64 encoded)."""
+        return await self.send_to_agent(serial, {
+            "type": "terminal_input",
+            "payload": {
+                "session_id": session_id,
+                "data": data,
+            }
+        })
+
+    async def resize_terminal(self, serial: str, session_id: str, cols: int, rows: int) -> bool:
+        """Resize terminal session."""
+        agent = self._agents.get(serial)
+        if agent and session_id in agent.terminal_sessions:
+            agent.terminal_sessions[session_id].cols = cols
+            agent.terminal_sessions[session_id].rows = rows
+
+        return await self.send_to_agent(serial, {
+            "type": "terminal_resize",
+            "payload": {
+                "session_id": session_id,
+                "cols": cols,
+                "rows": rows,
+            }
+        })
+
+    async def close_terminal_session(self, serial: str, session_id: str):
+        """Close a terminal session."""
+        agent = self._agents.get(serial)
+        if agent and session_id in agent.terminal_sessions:
+            del agent.terminal_sessions[session_id]
+
+            # Send close to agent
+            await self.send_to_agent(serial, {
+                "type": "terminal_close",
+                "payload": {
+                    "session_id": session_id,
+                }
+            })
+            logger.info(f"Terminal session {session_id} closed for agent {serial}")
+
+    async def handle_terminal_output(self, serial: str, session_id: str, data: str):
+        """Route terminal output from agent to frontend WebSocket."""
+        agent = self._agents.get(serial)
+        if not agent:
+            return
+
+        session = agent.terminal_sessions.get(session_id)
+        if not session:
+            logger.warning(f"Terminal output for unknown session {session_id}")
+            return
+
+        try:
+            await session.frontend_ws.send_json({
+                "type": "output",
+                "data": data,
+            })
+        except Exception as e:
+            logger.error(f"Failed to send terminal output to frontend: {e}")
+            # Clean up dead session
+            await self.close_terminal_session(serial, session_id)
+
+    async def handle_terminal_status(self, serial: str, session_id: str, connected: bool, error: str = None):
+        """Route terminal status from agent to frontend WebSocket."""
+        agent = self._agents.get(serial)
+        if not agent:
+            return
+
+        session = agent.terminal_sessions.get(session_id)
+        if not session:
+            logger.warning(f"Terminal status for unknown session {session_id}")
+            return
+
+        try:
+            msg = {"type": "status", "connected": connected}
+            if error:
+                msg = {"type": "error", "message": error}
+            await session.frontend_ws.send_json(msg)
+        except Exception as e:
+            logger.error(f"Failed to send terminal status to frontend: {e}")
+
+    def get_terminal_session(self, serial: str, session_id: str) -> Optional[TerminalSession]:
+        """Get a terminal session by ID."""
+        agent = self._agents.get(serial)
+        if agent:
+            return agent.terminal_sessions.get(session_id)
+        return None
 
 
 # Global instance

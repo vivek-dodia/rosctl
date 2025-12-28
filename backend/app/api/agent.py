@@ -449,9 +449,19 @@ async def agent_websocket(
                         await agent_manager.handle_response(agent_serial, response_id, payload)
 
                 elif msg_type == "terminal_output":
-                    # Terminal output - forward to appropriate handler
-                    # TODO: Implement terminal session routing
-                    pass
+                    # Terminal output - forward to frontend
+                    session_id = payload.get("session_id")
+                    data = payload.get("data")
+                    if session_id and data:
+                        await agent_manager.handle_terminal_output(agent_serial, session_id, data)
+
+                elif msg_type == "terminal_status":
+                    # Terminal status - forward to frontend
+                    session_id = payload.get("session_id")
+                    connected = payload.get("connected", False)
+                    error = payload.get("error")
+                    if session_id:
+                        await agent_manager.handle_terminal_status(agent_serial, session_id, connected, error)
 
                 else:
                     logger.warning(f"Unknown message type from {agent_serial}: {msg_type}")
@@ -558,3 +568,144 @@ async def send_to_agent(
         raise HTTPException(status_code=500, detail="Failed to send command")
 
     return result
+
+
+# ============== Agent Terminal WebSocket ==============
+
+@router.websocket("/terminal/{device_id}")
+async def agent_terminal_websocket(
+    websocket: WebSocket,
+    device_id: int,
+    token: str = Query(default="", description="JWT token for authentication"),
+):
+    """
+    WebSocket endpoint for terminal access via container agent.
+
+    Connect with: ws://host/api/v1/agent/terminal/{device_id}?token=<jwt>
+
+    Messages from client (same as direct terminal):
+    - {"type": "input", "data": "<base64>"}  - Send input to terminal
+    - {"type": "resize", "cols": 120, "rows": 40}  - Resize terminal
+    - {"type": "ping"}  - Keepalive
+
+    Messages from server:
+    - {"type": "output", "data": "<base64>"}  - Terminal output
+    - {"type": "status", "connected": true/false}  - Connection status
+    - {"type": "error", "message": "..."}  - Error message
+    """
+    from app.core.security import decode_access_token
+    from app.models import User, UserRole
+    from app.config import get_settings
+
+    settings = get_settings()
+
+    # Verify token and check permissions (skip if auth is disabled)
+    if not settings.auth_disabled:
+        payload = decode_access_token(token)
+        if payload is None:
+            await websocket.close(code=4001, reason="Invalid or expired token")
+            return
+
+        user_id = payload.get("sub")
+        if user_id is None:
+            await websocket.close(code=4001, reason="Invalid token")
+            return
+
+        async with async_session_maker() as db:
+            result = await db.execute(select(User).where(User.id == int(user_id)))
+            user = result.scalar_one_or_none()
+
+            if not user or not user.is_active:
+                await websocket.close(code=4002, reason="User not found or inactive")
+                return
+
+            if user.role == UserRole.VIEWER.value:
+                await websocket.close(code=4003, reason="Terminal access denied for viewer role")
+                return
+
+    # Get device and verify it's an agent device
+    async with async_session_maker() as db:
+        result = await db.execute(
+            select(Device).where(Device.id == device_id)
+        )
+        device = result.scalar_one_or_none()
+
+        if not device:
+            await websocket.close(code=4004, reason="Device not found")
+            return
+
+        if device.connection_mode != ConnectionMode.AGENT.value:
+            await websocket.close(code=4005, reason="Device is not using agent connection mode")
+            return
+
+        serial = device.serial
+
+    # Check if agent is connected
+    if not agent_manager.is_connected(serial):
+        await websocket.close(code=4006, reason="Agent is not connected")
+        return
+
+    await websocket.accept()
+    logger.info(f"Agent terminal WebSocket accepted for device {device_id} (serial={serial})")
+
+    # Generate session ID
+    session_id = secrets.token_hex(16)
+
+    try:
+        # Start terminal session on agent
+        success = await agent_manager.start_terminal_session(
+            serial=serial,
+            session_id=session_id,
+            frontend_ws=websocket,
+            cols=120,
+            rows=40,
+        )
+
+        if not success:
+            await websocket.send_json({
+                "type": "error",
+                "message": "Failed to start terminal session on agent",
+            })
+            await websocket.close(code=4007, reason="Failed to start terminal")
+            return
+
+        # Handle incoming messages from frontend
+        while True:
+            try:
+                data = await websocket.receive_json()
+                msg_type = data.get("type")
+
+                if msg_type == "input":
+                    # Forward input to agent
+                    input_data = data.get("data", "")
+                    await agent_manager.send_terminal_input(serial, session_id, input_data)
+
+                elif msg_type == "resize":
+                    # Forward resize to agent
+                    cols = data.get("cols", 120)
+                    rows = data.get("rows", 40)
+                    await agent_manager.resize_terminal(serial, session_id, cols, rows)
+
+                elif msg_type == "ping":
+                    await websocket.send_json({"type": "pong"})
+
+            except json.JSONDecodeError:
+                await websocket.send_json({
+                    "type": "error",
+                    "message": "Invalid JSON message",
+                })
+
+    except WebSocketDisconnect:
+        logger.info(f"Agent terminal disconnected: session={session_id}")
+    except Exception as e:
+        logger.error(f"Agent terminal error: {e}")
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "message": f"Terminal error: {str(e)}",
+            })
+        except Exception:
+            pass
+    finally:
+        # Clean up terminal session
+        await agent_manager.close_terminal_session(serial, session_id)

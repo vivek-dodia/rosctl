@@ -11,10 +11,40 @@ export default function TerminalPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Web Terminal</h2>
         <p className="text-muted-foreground leading-7">
-          rosctl provides a full-featured terminal emulator for each device. Access it from the
-          device detail page under the <strong>Tools</strong> menu. Commands are executed via
-          the RouterOS API and output is streamed back in real-time.
+          rosctl provides a full-featured SSH terminal emulator for each device. Access it from the
+          device detail page under the <strong>Terminal</strong> tab. The terminal connects via SSH
+          and provides a true interactive shell experience with full PTY support.
         </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Connection Modes</h2>
+        <p className="text-muted-foreground leading-7">
+          Terminal access works differently depending on your device&apos;s connection mode:
+        </p>
+        <div className="grid gap-3">
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Direct Mode</div>
+            <p className="text-sm text-muted-foreground">
+              rosctl connects directly to the device via SSH. Requires SSH port to be accessible
+              from the rosctl server.
+            </p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Container Agent Mode</div>
+            <p className="text-sm text-muted-foreground">
+              The agent proxies SSH connections locally on the RouterOS device. Works for devices
+              behind NAT or firewalls - no inbound ports required.
+            </p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium text-muted-foreground">MQTT Mode</div>
+            <p className="text-sm text-muted-foreground">
+              Terminal access is not available in MQTT mode. Consider using Container Agent mode
+              for devices that need terminal access behind NAT.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-4">

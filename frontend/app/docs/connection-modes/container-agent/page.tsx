@@ -75,17 +75,33 @@ export default function ContainerAgentPage() {
             <p className="text-sm text-muted-foreground">Complete RouterOS API functionality</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">SSH Terminal</div>
+            <p className="text-sm text-muted-foreground">Browser-based terminal via agent proxy</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Auto-reconnect</div>
             <p className="text-sm text-muted-foreground">Handles network interruptions gracefully</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Low Overhead</div>
-            <p className="text-sm text-muted-foreground">Minimal CPU and memory usage</p>
+            <p className="text-sm text-muted-foreground">~5MB image, minimal CPU usage</p>
           </div>
-          <div className="p-4 border border-border rounded-lg">
-            <div className="font-medium">Secure</div>
-            <p className="text-sm text-muted-foreground">TLS encryption, token authentication</p>
-          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Terminal Access</h2>
+        <p className="text-muted-foreground leading-7">
+          The container agent proxies SSH connections from the rosctl server to the local RouterOS.
+          This enables full terminal access even for devices behind NAT or firewalls. The setup
+          script automatically configures SSH service permissions for the container network.
+        </p>
+        <div className="p-4 bg-secondary/50 rounded-lg border border-border">
+          <p className="text-sm text-muted-foreground">
+            <strong>How it works:</strong> When you open the Terminal tab, rosctl connects to the
+            agent via WebSocket. The agent then establishes a local SSH connection to RouterOS
+            and proxies the I/O back to your browser.
+          </p>
         </div>
       </div>
     </div>

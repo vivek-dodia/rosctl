@@ -13,6 +13,7 @@ interface TerminalProps {
   deviceName?: string
   className?: string
   onClose?: () => void
+  connectionMode?: "direct" | "agent"  // Which terminal endpoint to use
 }
 
 // Terminal themes
@@ -66,7 +67,7 @@ const lightTheme = {
   brightWhite: "#ffffff",
 }
 
-export function Terminal({ deviceId, deviceName, className, onClose }: TerminalProps) {
+export function Terminal({ deviceId, deviceName, className, onClose, connectionMode = "direct" }: TerminalProps) {
   const terminalRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<any>(null)
   const fitAddonRef = useRef<any>(null)
@@ -166,7 +167,9 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
 
       // Connect WebSocket - force reload token first
       api.reloadToken()
-      const wsUrl = api.getTerminalWebSocketUrl(deviceId)
+      const wsUrl = connectionMode === "agent"
+        ? api.getAgentTerminalWebSocketUrl(deviceId)
+        : api.getTerminalWebSocketUrl(deviceId)
 
       const ws = new WebSocket(wsUrl)
       wsRef.current = ws
@@ -274,7 +277,7 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
       setStatus("error")
       isConnectingRef.current = false
     }
-  }, [deviceId, isDark])
+  }, [deviceId, isDark, connectionMode])
 
   // Connect on mount - only once
   useEffect(() => {
@@ -402,7 +405,9 @@ export function Terminal({ deviceId, deviceName, className, onClose }: TerminalP
           <span className={cn("text-sm font-medium", isDark ? "text-neutral-400" : "text-neutral-600")}>
             {deviceName || `Device ${deviceId}`}
           </span>
-          <span className={cn("text-xs", textSubtle)}>— SSH</span>
+          <span className={cn("text-xs", textSubtle)}>
+            — SSH {connectionMode === "agent" ? "(via Agent)" : ""}
+          </span>
         </div>
 
         {/* Actions */}
