@@ -87,7 +87,7 @@ Features    Features     Features      Features
 | Traffic Metrics | ✅ | ❌ | ✅ (planned) |
 | Command Execution | ✅ | ✅ (fetch/exec) | ✅ (full) |
 | Terminal Access | ✅ | ❌ | ✅ |
-| Config Backup | ✅ | ❌ | 🚧 (planned) |
+| Config Backup | ✅ | ❌ | ✅ |
 | Firmware Info | ✅ | ✅ | ✅ |
 | Works Behind NAT | ❌ | ✅ | ✅ |
 | RouterOS Version | Any | 7.x + IoT pkg | 7.4+ + Container |
@@ -388,12 +388,13 @@ Each agent gets a unique token for authentication:
 **Goal:** Full feature parity with direct mode
 
 - [ ] Real-time traffic metrics
-- [ ] Config backup/restore
+- [x] Config backup (with GitHub integration)
+- [ ] Config restore
 - [ ] Firmware update notifications
 - [ ] Log streaming
 - [ ] Bulk operations for agent devices
 
-**Estimated Effort:** 2-3 weeks
+**Partially Completed:** December 2024 (Config Backup with GitHub sync)
 
 ### Phase 5: SaaS Readiness
 **Goal:** Multi-tenant production deployment

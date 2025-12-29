@@ -79,12 +79,20 @@ export default function ContainerAgentPage() {
             <p className="text-sm text-muted-foreground">Browser-based terminal via agent proxy</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Config Backups</div>
+            <p className="text-sm text-muted-foreground">Export configuration via internal SSH</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Auto-reconnect</div>
             <p className="text-sm text-muted-foreground">Handles network interruptions gracefully</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Low Overhead</div>
             <p className="text-sm text-muted-foreground">~5MB image, minimal CPU usage</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">NAT Friendly</div>
+            <p className="text-sm text-muted-foreground">Outbound WebSocket, no port forwarding needed</p>
           </div>
         </div>
       </div>

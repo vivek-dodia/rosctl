@@ -33,7 +33,7 @@ const docsNav = [
     items: [
       { title: "Device Management", href: "/docs/features/device-management" },
       { title: "Terminal Access", href: "/docs/features/terminal" },
-      { title: "Backup & Restore", href: "/docs/features/backup" },
+      { title: "Configuration Backups", href: "/docs/features/backup" },
       { title: "Monitoring", href: "/docs/features/monitoring" },
     ],
   },
@@ -45,6 +45,7 @@ const docsNav = [
       { title: "Authentication", href: "/docs/api/authentication" },
       { title: "Devices", href: "/docs/api/devices" },
       { title: "Commands", href: "/docs/api/commands" },
+      { title: "Backups", href: "/docs/api/backups" },
     ],
   },
 ]

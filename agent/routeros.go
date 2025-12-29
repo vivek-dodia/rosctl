@@ -241,6 +241,7 @@ func (r *RouterOSClient) RunCommand(command string) ([]map[string]string, error)
 }
 
 // FetchData retrieves data for a specific resource path
+// Uses an isolated connection to avoid response mixing with heartbeat goroutine
 func (r *RouterOSClient) FetchData(resource string) ([]map[string]string, error) {
 	// Map frontend resource names to RouterOS API paths
 	pathMap := map[string]string{
@@ -261,7 +262,72 @@ func (r *RouterOSClient) FetchData(resource string) ([]map[string]string, error)
 		path = resource + "/print"
 	}
 
-	return r.RunCommand(path)
+	// Create an isolated connection to avoid response mixing bug in go-routeros
+	// when heartbeat goroutine shares the same client connection
+	client, err := routeros.Dial(r.config.RouterOSAddr(), r.config.RouterOSUser, r.config.RouterOSPass)
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect: %w", err)
+	}
+	defer client.Close()
+
+	// Parse command into path and arguments
+	parts := strings.Fields(path)
+	if len(parts) == 0 {
+		return nil, fmt.Errorf("empty command")
+	}
+
+	reply, err := client.Run(parts...)
+	if err != nil {
+		// Handle !empty response (no data) - not a real error
+		if strings.Contains(err.Error(), "!empty") || strings.Contains(err.Error(), "unknown RouterOS reply word") {
+			return []map[string]string{}, nil
+		}
+		return nil, err
+	}
+
+	result := make([]map[string]string, 0, len(reply.Re))
+	for _, re := range reply.Re {
+		result = append(result, re.Map)
+	}
+
+	return result, nil
+}
+
+// ExportConfig exports the full RouterOS configuration
+func (r *RouterOSClient) ExportConfig() (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.client == nil {
+		return "", fmt.Errorf("not connected")
+	}
+
+	// Run /export command - returns configuration as lines
+	reply, err := r.client.Run("/export")
+	if err != nil {
+		return "", fmt.Errorf("export failed: %w", err)
+	}
+
+	// Collect all output lines
+	var lines []string
+	for _, re := range reply.Re {
+		// The export output comes as "ret" key in map
+		if ret, ok := re.Map["ret"]; ok {
+			lines = append(lines, ret)
+		}
+	}
+
+	// Also check for any other output format
+	if len(lines) == 0 {
+		// Try alternative: run command and collect all map values
+		for _, re := range reply.Re {
+			for _, v := range re.Map {
+				lines = append(lines, v)
+			}
+		}
+	}
+
+	return strings.Join(lines, "\n"), nil
 }
 
 // Helper functions

@@ -19,6 +19,13 @@ from app.schemas.user import (
     CurrentUserResponse,
 )
 from app.schemas.terminal import TerminalInput, TerminalOutput
+from app.schemas.backup import (
+    BackupCreate,
+    BackupResponse,
+    BackupDetailResponse,
+    BackupList,
+    GitHubPushResponse,
+)
 
 __all__ = [
     "DeviceCreate",
@@ -39,4 +46,9 @@ __all__ = [
     "CurrentUserResponse",
     "TerminalInput",
     "TerminalOutput",
+    "BackupCreate",
+    "BackupResponse",
+    "BackupDetailResponse",
+    "BackupList",
+    "GitHubPushResponse",
 ]

@@ -10,6 +10,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
   - **MQTT Agent** - Routers connect to controller via MQTT (works behind NAT/CGNAT, requires `iot` package)
   - **Container Agent** - Go agent runs inside RouterOS container (full features, requires `container` package)
 - **SSH Terminal** - Browser-based terminal via xterm.js (Direct mode and Container Agent mode)
+- **Configuration Backups** - Export RouterOS configs with database storage and optional GitHub sync
 - **Fleet Overview** - Dashboard showing device status at a glance
 - **Real-time Status** - See which devices are online/offline
 - **RouterOS API Integration** - Execute commands and view device info
@@ -305,6 +306,12 @@ Once the backend is running:
 | POST | `/api/v1/devices/{id}/system/reboot` | Reboot device (admin+) |
 | POST | `/api/v1/devices/{id}/system/shutdown` | Shutdown device (admin+) |
 | WS | `/api/v1/devices/{id}/terminal` | SSH terminal WebSocket |
+| GET | `/api/v1/devices/{id}/backups` | List device backups |
+| POST | `/api/v1/devices/{id}/backups` | Create new backup |
+| GET | `/api/v1/backups/{id}` | Get backup with config |
+| GET | `/api/v1/backups/{id}/download` | Download as .rsc file |
+| POST | `/api/v1/backups/{id}/push-github` | Push to GitHub |
+| DELETE | `/api/v1/backups/{id}` | Delete backup |
 | GET | `/api/v1/enrollment/keys` | List enrollment keys |
 | POST | `/api/v1/enrollment/keys` | Create enrollment key |
 | GET | `/api/v1/enrollment/pending` | List pending devices |

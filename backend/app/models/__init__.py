@@ -2,6 +2,7 @@ from app.models.device import Device, PendingDevice, EnrollmentKey, ConnectionMo
 from app.models.user import User, UserRole, has_permission
 from app.models.audit import AuditLog
 from app.models.settings import SystemSettings
+from app.models.backup import DeviceBackup
 
 __all__ = [
     "Device",
@@ -15,4 +16,5 @@ __all__ = [
     "has_permission",
     "AuditLog",
     "SystemSettings",
+    "DeviceBackup",
 ]

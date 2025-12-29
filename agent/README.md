@@ -40,7 +40,8 @@ After running this command, you must physically power cycle the router or press 
 - **Device enrollment** - Automatic registration with enrollment key
 - **Device adoption** - Receives device token after admin adoption
 - **System metrics** - Reports CPU, memory, disk, and interface status
-- **Terminal proxy** - SSH access through the agent (planned)
+- **Terminal proxy** - Full SSH terminal access through the agent
+- **Configuration backup** - Export RouterOS configuration via SSH for backup storage
 
 ## Environment Variables
 
