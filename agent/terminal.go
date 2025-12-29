@@ -370,3 +370,49 @@ func (tm *TerminalManager) IsSSHAvailable() bool {
 	conn.Close()
 	return true
 }
+
+// RunCommand executes a single command via SSH and returns the output
+// This is used for one-shot commands like /export that need CLI access
+func (tm *TerminalManager) RunCommand(command string) (string, error) {
+	log.Printf("Running SSH command: %s", command)
+
+	// SSH connection config
+	sshConfig := &ssh.ClientConfig{
+		User: tm.config.RouterOSUser,
+		Auth: []ssh.AuthMethod{
+			ssh.Password(tm.config.RouterOSPass),
+		},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         30 * time.Second,
+	}
+
+	// Connect to RouterOS SSH
+	sshHost := fmt.Sprintf("%s:22", tm.config.RouterOSHost)
+	client, err := ssh.Dial("tcp", sshHost, sshConfig)
+	if err != nil {
+		return "", fmt.Errorf("SSH connection failed: %w", err)
+	}
+	defer client.Close()
+
+	// Create session
+	session, err := client.NewSession()
+	if err != nil {
+		return "", fmt.Errorf("SSH session failed: %w", err)
+	}
+	defer session.Close()
+
+	// Run the command and capture output
+	output, err := session.CombinedOutput(command)
+	if err != nil {
+		// For /export, RouterOS may return exit status 1 even on success
+		// Check if we got meaningful output
+		if len(output) > 0 {
+			log.Printf("Command returned error but has output (%d bytes), using output", len(output))
+			return string(output), nil
+		}
+		return "", fmt.Errorf("command failed: %w", err)
+	}
+
+	log.Printf("Command completed, output size: %d bytes", len(output))
+	return string(output), nil
+}

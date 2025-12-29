@@ -312,15 +312,57 @@ class ApiClient {
     return this.request<PublicSettings>("/settings/public");
   }
 
-  async getSettings(): Promise<PublicSettings> {
-    return this.request<PublicSettings>("/settings");
+  async getSettings(): Promise<Settings> {
+    return this.request<Settings>("/settings");
   }
 
-  async updateSettings(data: SettingsUpdate): Promise<PublicSettings> {
-    return this.request<PublicSettings>("/settings", {
+  async updateSettings(data: SettingsUpdate): Promise<Settings> {
+    return this.request<Settings>("/settings", {
       method: "PUT",
       body: JSON.stringify(data),
     });
+  }
+
+  async testGitHubConnection(): Promise<GitHubTestResponse> {
+    return this.request<GitHubTestResponse>("/settings/github/test", {
+      method: "POST",
+    });
+  }
+
+  // Backups
+  async createBackup(deviceId: number): Promise<Backup> {
+    return this.request<Backup>(`/devices/${deviceId}/backups`, {
+      method: "POST",
+    });
+  }
+
+  async getBackups(deviceId: number, params?: { skip?: number; limit?: number }): Promise<BackupList> {
+    const searchParams = new URLSearchParams();
+    if (params?.skip) searchParams.set("skip", params.skip.toString());
+    if (params?.limit) searchParams.set("limit", params.limit.toString());
+    const query = searchParams.toString();
+    return this.request<BackupList>(`/devices/${deviceId}/backups${query ? `?${query}` : ""}`);
+  }
+
+  async getBackup(backupId: number): Promise<BackupDetail> {
+    return this.request<BackupDetail>(`/backups/${backupId}`);
+  }
+
+  async deleteBackup(backupId: number): Promise<void> {
+    return this.request<void>(`/backups/${backupId}`, {
+      method: "DELETE",
+    });
+  }
+
+  async pushBackupToGitHub(backupId: number): Promise<GitHubPushResponse> {
+    return this.request<GitHubPushResponse>(`/backups/${backupId}/push-github`, {
+      method: "POST",
+    });
+  }
+
+  getBackupDownloadUrl(backupId: number): string {
+    const token = this.getToken();
+    return `${API_BASE_URL}/backups/${backupId}/download?token=${token || ""}`;
   }
 }
 
@@ -556,9 +598,52 @@ export interface PublicSettings {
   mqtt_public_port: string;
 }
 
+export interface Settings {
+  mqtt_public_host: string;
+  mqtt_public_port: string;
+  github_enabled: boolean;
+  github_repo: string;
+  github_token_set: boolean;
+}
+
 export interface SettingsUpdate {
   mqtt_public_host?: string;
   mqtt_public_port?: string;
+  github_enabled?: boolean;
+  github_token?: string;
+  github_repo?: string;
+}
+
+export interface GitHubTestResponse {
+  success: boolean;
+  message: string;
+}
+
+// Backup types
+export interface Backup {
+  id: number;
+  device_id: number;
+  version: string;
+  size_bytes: number;
+  created_at: string;
+  git_pushed: boolean;
+  git_commit_sha: string | null;
+}
+
+export interface BackupDetail extends Backup {
+  config: string;
+}
+
+export interface BackupList {
+  backups: Backup[];
+  total: number;
+}
+
+export interface GitHubPushResponse {
+  success: boolean;
+  commit_sha: string | null;
+  commit_url: string | null;
+  message: string;
 }
 
 // Singleton instance

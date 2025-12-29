@@ -1,11 +1,16 @@
 import uuid as uuid_pkg
 from datetime import datetime
 from enum import Enum
+from typing import TYPE_CHECKING
+
 from sqlalchemy import String, Integer, DateTime, Text, ARRAY, func, JSON
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.backup import DeviceBackup
 
 
 class ConnectionMode(str, Enum):
@@ -68,6 +73,11 @@ class Device(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    # Relationships
+    backups: Mapped[list["DeviceBackup"]] = relationship(
+        back_populates="device", cascade="all, delete-orphan"
     )
 
 

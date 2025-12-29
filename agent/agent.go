@@ -7,7 +7,7 @@ import (
 	"log"
 )
 
-const AgentVersion = "1.1.0"
+const AgentVersion = "1.2.1"
 
 // Agent is the main rosctl agent that coordinates all components
 type Agent struct {
@@ -123,6 +123,8 @@ func (a *Agent) HandleMessage(msg *Message) error {
 		return a.handleCommand(msg)
 	case MsgTypeFetch:
 		return a.handleFetch(msg)
+	case MsgTypeBackup:
+		return a.handleBackup(msg)
 	case MsgTypeTermStart:
 		return a.handleTerminalStart(msg)
 	case MsgTypeTermIn:
@@ -180,6 +182,30 @@ func (a *Agent) handleFetch(msg *Message) error {
 	}
 
 	return a.ws.SendResponse(fetch.ID, true, result)
+}
+
+// BackupPayload represents a backup request
+type BackupPayload struct {
+	ID string `json:"id"`
+}
+
+func (a *Agent) handleBackup(msg *Message) error {
+	var backup BackupPayload
+	if err := json.Unmarshal(msg.Payload, &backup); err != nil {
+		return err
+	}
+
+	log.Printf("Creating configuration backup via SSH")
+
+	// Use SSH to run /export since it's not available via API
+	config, err := a.terminal.RunCommand("/export")
+	if err != nil {
+		log.Printf("Backup failed: %v", err)
+		return a.ws.SendResponse(backup.ID, false, err.Error())
+	}
+
+	log.Printf("Backup successful, config size: %d bytes", len(config))
+	return a.ws.SendResponse(backup.ID, true, config)
 }
 
 // Terminal handling

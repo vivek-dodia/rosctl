@@ -176,9 +176,17 @@ class AgentManager:
         future = asyncio.get_event_loop().create_future()
         agent.pending_commands[command_id] = future
 
+        # Map command_type to message type
+        if command_type == "exec":
+            msg_type = "command"
+        elif command_type == "backup":
+            msg_type = "backup"
+        else:
+            msg_type = "fetch"
+
         # Send command
         await self.send_to_agent(serial, {
-            "type": "command" if command_type == "exec" else "fetch",
+            "type": msg_type,
             "payload": {
                 "id": command_id,
                 "command": command,

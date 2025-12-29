@@ -43,6 +43,7 @@ const (
 	MsgTypeAdopted    MessageType = "adopted"
 	MsgTypeCommand    MessageType = "command"
 	MsgTypeFetch      MessageType = "fetch"
+	MsgTypeBackup     MessageType = "backup"
 	MsgTypeTermStart  MessageType = "terminal_start"
 	MsgTypeTermIn     MessageType = "terminal_input"
 	MsgTypeTermSize   MessageType = "terminal_resize"

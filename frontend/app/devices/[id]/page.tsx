@@ -113,6 +113,7 @@ import { GraphingSection } from "@/components/sections/graphing-section"
 import { SnifferSection } from "@/components/sections/sniffer-section"
 import { ProfileSection } from "@/components/sections/profile-section"
 import { SystemOverviewSection } from "@/components/sections/system-overview-section"
+import { BackupsSection } from "@/components/sections/backups-section"
 import { Terminal } from "@/components/terminal"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
@@ -492,6 +493,9 @@ export default function DevicePage() {
         return <SnifferSection deviceId={device.id} refreshKey={refreshKey} />
       case "profile":
         return <ProfileSection deviceId={device.id} refreshKey={refreshKey} />
+      // Backups (rosctl managed)
+      case "backups":
+        return <BackupsSection deviceId={device.id} refreshKey={refreshKey} />
       default:
         return (
           <div className="flex items-center justify-center h-64 bg-card rounded-lg">

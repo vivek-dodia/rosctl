@@ -45,6 +45,7 @@ import {
   Battery,
   MessageSquare,
   Bluetooth,
+  Archive,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -229,6 +230,7 @@ const navItems: NavItem[] = [
   { icon: Users, label: "User Manager", id: "user-manager" },
   { icon: MapPin, label: "Neighbors", id: "neighbors" },
   { icon: Activity, label: "Graphs", id: "graphs" },
+  { icon: Archive, label: "Backups", id: "backups" },
   { icon: Terminal, label: "Terminal", id: "terminal" },
 ]
 
@@ -367,6 +369,8 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "profile",
     "email",
     "sms",
+    // Backups
+    "backups",
   ]
 
   // For agent mode, show nav with supported sections enabled

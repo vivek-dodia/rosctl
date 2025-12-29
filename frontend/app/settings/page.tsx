@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, User, UserRole, PublicSettings } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check } from "lucide-react"
+import { api, User, UserRole, Settings } from "@/lib/api"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -67,6 +67,17 @@ export default function SettingsPage() {
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const [settingsSaved, setSettingsSaved] = useState(false)
 
+  // GitHub settings state
+  const [githubEnabled, setGithubEnabled] = useState(false)
+  const [githubRepo, setGithubRepo] = useState("")
+  const [githubToken, setGithubToken] = useState("")
+  const [githubTokenSet, setGithubTokenSet] = useState(false)
+  const [githubSaving, setGithubSaving] = useState(false)
+  const [githubError, setGithubError] = useState<string | null>(null)
+  const [githubSaved, setGithubSaved] = useState(false)
+  const [githubTesting, setGithubTesting] = useState(false)
+  const [githubTestResult, setGithubTestResult] = useState<{ success: boolean; message: string } | null>(null)
+
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -89,6 +100,9 @@ export default function SettingsPage() {
       const settings = await api.getSettings()
       setMqttHost(settings.mqtt_public_host)
       setMqttPort(settings.mqtt_public_port)
+      setGithubEnabled(settings.github_enabled)
+      setGithubRepo(settings.github_repo)
+      setGithubTokenSet(settings.github_token_set)
     } catch (err) {
       setSettingsError(err instanceof Error ? err.message : "Failed to fetch settings")
     } finally {
@@ -111,6 +125,51 @@ export default function SettingsPage() {
       setSettingsError(err instanceof Error ? err.message : "Failed to save settings")
     } finally {
       setSettingsSaving(false)
+    }
+  }
+
+  const saveGithubSettings = async () => {
+    try {
+      setGithubSaving(true)
+      setGithubError(null)
+      setGithubSaved(false)
+      setGithubTestResult(null)
+
+      const updateData: any = {
+        github_enabled: githubEnabled,
+        github_repo: githubRepo,
+      }
+
+      // Only update token if a new one was entered
+      if (githubToken) {
+        updateData.github_token = githubToken
+      }
+
+      await api.updateSettings(updateData)
+      setGithubSaved(true)
+      setGithubToken("") // Clear token input after save
+      setGithubTokenSet(!!githubToken || githubTokenSet) // Update token set status
+      setTimeout(() => setGithubSaved(false), 3000)
+    } catch (err) {
+      setGithubError(err instanceof Error ? err.message : "Failed to save GitHub settings")
+    } finally {
+      setGithubSaving(false)
+    }
+  }
+
+  const testGithubConnection = async () => {
+    try {
+      setGithubTesting(true)
+      setGithubTestResult(null)
+      const result = await api.testGitHubConnection()
+      setGithubTestResult(result)
+    } catch (err) {
+      setGithubTestResult({
+        success: false,
+        message: err instanceof Error ? err.message : "Connection test failed",
+      })
+    } finally {
+      setGithubTesting(false)
     }
   }
 
@@ -297,6 +356,131 @@ export default function SettingsPage() {
                       {settingsSaved ? "Saved" : "Save Settings"}
                     </Button>
                     {settingsSaved && (
+                      <span className="text-sm text-green-500">Settings saved successfully</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* GitHub Integration Section */}
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-medium">GitHub Integration</h2>
+                <p className="text-sm text-muted-foreground">
+                  Configure GitHub for backup synchronization
+                </p>
+              </div>
+
+              {settingsLoading ? (
+                <div className="flex items-center justify-center h-20">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="bg-card rounded-lg border border-border p-4 space-y-4">
+                  {/* Enable toggle */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Github className="h-5 w-5 text-muted-foreground" />
+                      <div>
+                        <Label htmlFor="github-enabled" className="text-sm font-medium">
+                          Enable GitHub Sync
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Push backups to a GitHub repository
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      id="github-enabled"
+                      type="checkbox"
+                      checked={githubEnabled}
+                      onChange={(e) => setGithubEnabled(e.target.checked)}
+                      className="h-5 w-5"
+                    />
+                  </div>
+
+                  {githubEnabled && (
+                    <div className="space-y-4 pt-2 border-t border-border">
+                      {/* Repository */}
+                      <div className="space-y-2">
+                        <Label htmlFor="github-repo">Repository</Label>
+                        <Input
+                          id="github-repo"
+                          value={githubRepo}
+                          onChange={(e) => setGithubRepo(e.target.value)}
+                          placeholder="owner/repository"
+                          className="max-w-md"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Format: owner/repo (e.g., myorg/network-backups)
+                        </p>
+                      </div>
+
+                      {/* Token */}
+                      <div className="space-y-2">
+                        <Label htmlFor="github-token">Personal Access Token</Label>
+                        <Input
+                          id="github-token"
+                          type="password"
+                          value={githubToken}
+                          onChange={(e) => setGithubToken(e.target.value)}
+                          placeholder={githubTokenSet ? "Token is set (enter new token to change)" : "ghp_xxxx..."}
+                          className="max-w-md"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Requires repo scope.{" "}
+                          <a
+                            href="https://github.com/settings/tokens/new?scopes=repo&description=rosctl-backup"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-foreground hover:underline inline-flex items-center gap-1"
+                          >
+                            Create token <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </p>
+                      </div>
+
+                      {/* Test result */}
+                      {githubTestResult && (
+                        <div
+                          className={`p-3 rounded-md text-sm ${
+                            githubTestResult.success
+                              ? "bg-green-500/10 text-green-600 dark:text-green-400"
+                              : "bg-red-500/10 text-red-500"
+                          }`}
+                        >
+                          {githubTestResult.message}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {githubError && (
+                    <p className="text-sm text-red-500">{githubError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3">
+                    <Button onClick={saveGithubSettings} disabled={githubSaving} size="sm">
+                      {githubSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : githubSaved ? (
+                        <Check className="h-4 w-4 mr-2" />
+                      ) : null}
+                      {githubSaved ? "Saved" : "Save GitHub Settings"}
+                    </Button>
+                    {githubEnabled && githubTokenSet && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={testGithubConnection}
+                        disabled={githubTesting}
+                      >
+                        {githubTesting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                        Test Connection
+                      </Button>
+                    )}
+                    {githubSaved && (
                       <span className="text-sm text-green-500">Settings saved successfully</span>
                     )}
                   </div>

@@ -61,19 +61,24 @@ export default function DirectModePage() {
       </div>
 
       <div className="space-y-4">
-        <h2 className="text-2xl font-semibold tracking-tight">Terminal Access</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Terminal & Backup Access</h2>
         <p className="text-muted-foreground leading-7">
-          Direct mode supports SSH terminal access. Enable SSH on the device and configure
-          SSH credentials in rosctl to access the Terminal tab. The rosctl server connects
-          directly to the device&apos;s SSH port.
+          Direct mode supports SSH terminal access and configuration backups. Both features require
+          SSH to be enabled on the device. The rosctl server connects directly to the device&apos;s SSH port.
         </p>
         <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
-          <code className="text-sm font-mono">{`# Enable SSH service
+          <code className="text-sm font-mono">{`# Enable SSH service (required for Terminal and Backups)
 /ip service set ssh disabled=no port=22
 
 # Restrict access (recommended)
 /ip service set ssh address=192.168.1.0/24`}</code>
         </pre>
+        <div className="p-4 bg-muted/50 border border-border rounded-lg mt-4">
+          <p className="text-sm text-muted-foreground">
+            <strong>Note:</strong> Configuration backups use SSH to run the <code className="px-1 py-0.5 bg-muted rounded text-xs">/export</code> command,
+            which is only available via CLI. If SSH credentials are not configured separately, API credentials are used for SSH access.
+          </p>
+        </div>
       </div>
 
       <div className="space-y-4">

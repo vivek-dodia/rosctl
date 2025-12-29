@@ -8,7 +8,9 @@
       "Bash(cat:*)",
       "WebFetch(domain:ui.shadcn.com)",
       "Bash(brew install:*)",
-      "Bash(pnpm add:*)"
+      "Bash(pnpm add:*)",
+      "Bash(docker buildx create:*)",
+      "Bash(docker buildx inspect:*)"
     ],
     "deny": [],
     "ask": []
