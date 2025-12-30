@@ -113,7 +113,7 @@ export function HotspotUsersSection({ deviceId }: HotspotUsersSectionProps) {
             <div className="text-sm text-muted-foreground">Total Users</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-green-400">{activeCount}</div>
+            <div className="text-2xl font-bold text-foreground">{activeCount}</div>
             <div className="text-sm text-muted-foreground">Active</div>
           </div>
         </div>
@@ -170,16 +170,16 @@ export function HotspotUsersSection({ deviceId }: HotspotUsersSectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="text-sm">
-                        <span className="text-green-400">↓{formatBytes(user.bytes_in)}</span>
+                        <span className="text-muted-foreground">↓{formatBytes(user.bytes_in)}</span>
                         <span className="text-muted-foreground mx-1">/</span>
-                        <span className="text-foreground">↑{formatBytes(user.bytes_out)}</span>
+                        <span className="text-muted-foreground">↑{formatBytes(user.bytes_out)}</span>
                       </div>
                     </td>
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         user.disabled === "true"
                           ? "bg-secondary text-muted-foreground"
-                          : "bg-green-500/20 text-green-400"
+                          : "bg-secondary text-foreground"
                       }`}>
                         {user.disabled === "true" ? "Disabled" : "Enabled"}
                       </span>

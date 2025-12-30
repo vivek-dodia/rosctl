@@ -171,8 +171,8 @@ export function HotspotWalledGardenSection({ deviceId }: HotspotWalledGardenSect
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium flex items-center gap-1 w-fit ${
                           entry.action === "allow" || entry.action === "accept"
-                            ? "bg-green-500/20 text-green-400"
-                            : "bg-red-500/20 text-red-400"
+                            ? "bg-secondary text-foreground"
+                            : "bg-secondary text-muted-foreground"
                         }`}>
                           {entry.action === "allow" || entry.action === "accept" ? (
                             <Unlock className="h-3 w-3" />
@@ -189,7 +189,7 @@ export function HotspotWalledGardenSection({ deviceId }: HotspotWalledGardenSect
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           entry.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {entry.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>
@@ -242,8 +242,8 @@ export function HotspotWalledGardenSection({ deviceId }: HotspotWalledGardenSect
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           entry.action === "accept"
-                            ? "bg-green-500/20 text-green-400"
-                            : "bg-red-500/20 text-red-400"
+                            ? "bg-secondary text-foreground"
+                            : "bg-secondary text-muted-foreground"
                         }`}>
                           {entry.action || "accept"}
                         </span>
@@ -255,7 +255,7 @@ export function HotspotWalledGardenSection({ deviceId }: HotspotWalledGardenSect
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           entry.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {entry.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>

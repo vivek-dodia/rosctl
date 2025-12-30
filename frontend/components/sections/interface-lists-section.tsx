@@ -215,7 +215,7 @@ export function InterfaceListsSection({ deviceId, refreshKey }: InterfaceListsSe
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           list.dynamic === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {list.dynamic === "true" ? "Dynamic" : "Static"}
                         </span>
@@ -275,7 +275,7 @@ export function InterfaceListsSection({ deviceId, refreshKey }: InterfaceListsSe
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           member.dynamic === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {member.dynamic === "true" ? "Dynamic" : "Static"}
                         </span>

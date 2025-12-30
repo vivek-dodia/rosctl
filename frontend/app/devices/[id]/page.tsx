@@ -6,7 +6,6 @@ import { Header } from "@/components/header"
 import { DeviceSidebar } from "@/components/device-sidebar"
 import { DeviceHeader } from "@/components/device-header"
 import { EditDeviceDialog } from "@/components/edit-device-dialog"
-import { DeviceCommandPalette } from "@/components/device-command-palette"
 import { InterfacesSection } from "@/components/sections/interfaces-section"
 import { InterfacesOverviewSection } from "@/components/sections/interfaces-overview-section"
 import { IpAddressesSection } from "@/components/sections/ip-addresses-section"
@@ -132,30 +131,12 @@ export default function DevicePage() {
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true)
     setRefreshKey(k => k + 1)
     // Reset refreshing state after a short delay
     setTimeout(() => setIsRefreshing(false), 1000)
-  }, [])
-
-  const handleNavigateDashboard = useCallback(() => {
-    router.push("/dashboard")
-  }, [router])
-
-  // Keyboard shortcut for command palette (Cmd/Ctrl + K)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault()
-        setCommandPaletteOpen(true)
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown)
-    return () => document.removeEventListener("keydown", handleKeyDown)
   }, [])
 
   // Terminal is only accessible if device has it enabled AND user has permission
@@ -552,7 +533,6 @@ export default function DevicePage() {
               onDelete={handleDelete}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
-              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
             />
 
             {renderSection()}
@@ -567,15 +547,6 @@ export default function DevicePage() {
         onDeviceUpdated={fetchDevice}
       />
 
-      <DeviceCommandPalette
-        open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        activeSection={activeSection || "interfaces"}
-        onSectionChange={setActiveSection}
-        onRefresh={handleRefresh}
-        onNavigateDashboard={handleNavigateDashboard}
-        deviceId={String(device.id)}
-      />
     </div>
   )
 }

@@ -143,7 +143,7 @@ export function PppProfilesSection({ deviceId }: PppProfilesSectionProps) {
                 {profile.use_encryption && profile.use_encryption !== "default" && (
                   <span className={`px-2 py-0.5 rounded text-xs ${
                     profile.use_encryption === "yes" || profile.use_encryption === "required"
-                      ? "bg-green-500/20 text-green-400"
+                      ? "bg-secondary text-foreground"
                       : "bg-secondary text-muted-foreground"
                   }`}>
                     Encryption: {profile.use_encryption}

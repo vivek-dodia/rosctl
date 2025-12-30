@@ -86,11 +86,11 @@ export function NoteSection({ deviceId }: NoteSectionProps) {
           <span className="font-medium text-foreground">Message of the Day</span>
           <div className="ml-auto flex items-center gap-2">
             {showAtLogin ? (
-              <Eye className="h-4 w-4 text-green-400" />
+              <Eye className="h-4 w-4 text-foreground" />
             ) : (
               <EyeOff className="h-4 w-4 text-muted-foreground" />
             )}
-            <span className={`text-sm ${showAtLogin ? "text-green-400" : "text-muted-foreground"}`}>
+            <span className={`text-sm ${showAtLogin ? "text-foreground" : "text-muted-foreground"}`}>
               {showAtLogin ? "Shown at login" : "Hidden at login"}
             </span>
           </div>

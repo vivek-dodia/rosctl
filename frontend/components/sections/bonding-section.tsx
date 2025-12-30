@@ -86,8 +86,8 @@ export function BondingSection({ deviceId, refreshKey }: BondingSectionProps) {
   const getModeColor = (mode: string | undefined) => {
     switch (mode) {
       case "802.3ad": return "bg-secondary text-foreground"
-      case "balance-rr": return "bg-green-500/20 text-green-400"
-      case "active-backup": return "bg-yellow-500/20 text-yellow-400"
+      case "balance-rr": return "bg-secondary text-foreground"
+      case "active-backup": return "bg-secondary text-foreground"
       case "balance-xor": return "bg-secondary text-foreground"
       case "broadcast": return "bg-secondary text-foreground"
       case "balance-tlb": return "bg-secondary text-foreground"
@@ -204,7 +204,7 @@ export function BondingSection({ deviceId, refreshKey }: BondingSectionProps) {
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         isRunning(bond)
-                          ? "bg-green-500/20 text-green-400"
+                          ? "bg-secondary text-foreground"
                           : "bg-secondary text-muted-foreground"
                       }`}>
                         {isRunning(bond) ? "Running" : "Stopped"}

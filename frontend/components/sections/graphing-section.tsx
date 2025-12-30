@@ -190,7 +190,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs ${
                           iface.store_on_disk === "true" || iface.store_on_disk === "yes"
-                            ? "bg-green-500/20 text-green-400"
+                            ? "bg-secondary text-foreground"
                             : "bg-secondary text-muted-foreground"
                         }`}>
                           {iface.store_on_disk === "true" || iface.store_on_disk === "yes" ? "Yes" : "No"}
@@ -200,7 +200,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           iface.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {iface.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>
@@ -248,7 +248,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs ${
                           res.store_on_disk === "true" || res.store_on_disk === "yes"
-                            ? "bg-green-500/20 text-green-400"
+                            ? "bg-secondary text-foreground"
                             : "bg-secondary text-muted-foreground"
                         }`}>
                           {res.store_on_disk === "true" || res.store_on_disk === "yes" ? "Yes" : "No"}
@@ -258,7 +258,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           res.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {res.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>
@@ -313,7 +313,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs ${
                           queue.store_on_disk === "true" || queue.store_on_disk === "yes"
-                            ? "bg-green-500/20 text-green-400"
+                            ? "bg-secondary text-foreground"
                             : "bg-secondary text-muted-foreground"
                         }`}>
                           {queue.store_on_disk === "true" || queue.store_on_disk === "yes" ? "Yes" : "No"}
@@ -323,7 +323,7 @@ export function GraphingSection({ deviceId }: GraphingSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           queue.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {queue.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>

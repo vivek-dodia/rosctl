@@ -232,7 +232,7 @@ export function RoutingOverviewSection({ deviceId, onNavigate }: RoutingOverview
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "bgp" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${bgpConnections.length > 0 && bgpEstablished > 0 ? "bg-green-400" : bgpConnections.length > 0 ? "bg-yellow-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${bgpConnections.length > 0 && bgpEstablished > 0 ? "bg-foreground" : bgpConnections.length > 0 ? "bg-amber-500" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">BGP</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">
@@ -246,7 +246,7 @@ export function RoutingOverviewSection({ deviceId, onNavigate }: RoutingOverview
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "ospf" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${ospfNeighbors.length > 0 && ospfFull > 0 ? "bg-green-400" : ospfNeighbors.length > 0 ? "bg-yellow-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${ospfNeighbors.length > 0 && ospfFull > 0 ? "bg-foreground" : ospfNeighbors.length > 0 ? "bg-amber-500" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">OSPF</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">
@@ -260,7 +260,7 @@ export function RoutingOverviewSection({ deviceId, onNavigate }: RoutingOverview
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "bfd" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${bfdSessions.length > 0 && bfdUp > 0 ? "bg-green-400" : bfdSessions.length > 0 ? "bg-yellow-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${bfdSessions.length > 0 && bfdUp > 0 ? "bg-foreground" : bfdSessions.length > 0 ? "bg-amber-500" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">BFD</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">
@@ -274,7 +274,7 @@ export function RoutingOverviewSection({ deviceId, onNavigate }: RoutingOverview
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "tables" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${tables.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${tables.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">Tables</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">
@@ -288,7 +288,7 @@ export function RoutingOverviewSection({ deviceId, onNavigate }: RoutingOverview
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "filters" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${filters.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${filters.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">Filters</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">

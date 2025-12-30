@@ -100,9 +100,9 @@ export function IotSection({ deviceId }: IotSectionProps) {
 
   const getRssiColor = (rssi: string) => {
     const value = parseInt(rssi) || -100
-    if (value > -50) return "text-green-400"
-    if (value > -70) return "text-yellow-400"
-    return "text-red-400"
+    if (value > -50) return "text-foreground"
+    if (value > -70) return "text-muted-foreground"
+    return "text-muted-foreground"
   }
 
   return (
@@ -253,7 +253,7 @@ export function IotSection({ deviceId }: IotSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           iface.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {iface.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>

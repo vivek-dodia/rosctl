@@ -103,7 +103,7 @@ export function CloudSection({ deviceId }: CloudSectionProps) {
               </div>
             </div>
             <span className={`px-3 py-1 rounded text-sm font-medium ${
-              isEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+              isEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
             }`}>
               {isEnabled ? "Enabled" : "Disabled"}
             </span>
@@ -117,7 +117,7 @@ export function CloudSection({ deviceId }: CloudSectionProps) {
                   <div className="flex items-center gap-2 mb-2">
                     <Globe className="h-4 w-4 text-foreground" />
                     <span className="text-sm text-muted-foreground">DNS Name</span>
-                    {hasStatus && <CheckCircle className="h-4 w-4 text-green-400 ml-auto" />}
+                    {hasStatus && <CheckCircle className="h-4 w-4 text-foreground ml-auto" />}
                   </div>
                   <code className="text-lg text-foreground font-mono">{cloud.dns_name}</code>
                 </div>
@@ -159,14 +159,14 @@ export function CloudSection({ deviceId }: CloudSectionProps) {
               {/* Status */}
               {cloud.status && (
                 <div className={`mt-4 p-3 rounded-lg flex items-center gap-2 ${
-                  hasStatus ? "bg-green-500/10 border border-green-500/20" : "bg-yellow-500/10 border border-yellow-500/20"
+                  hasStatus ? "bg-card border border-border" : "bg-card border border-border"
                 }`}>
                   {hasStatus ? (
-                    <CheckCircle className="h-4 w-4 text-green-400" />
+                    <CheckCircle className="h-4 w-4 text-foreground" />
                   ) : (
-                    <Clock className="h-4 w-4 text-yellow-400" />
+                    <Clock className="h-4 w-4 text-muted-foreground" />
                   )}
-                  <span className={`text-sm ${hasStatus ? "text-green-400" : "text-yellow-400"}`}>
+                  <span className={`text-sm ${hasStatus ? "text-foreground" : "text-muted-foreground"}`}>
                     Status: {cloud.status}
                   </span>
                 </div>

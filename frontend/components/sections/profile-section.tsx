@@ -114,7 +114,7 @@ export function ProfileSection({ deviceId }: ProfileSectionProps) {
           {/* Top Processes */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-2 mb-4">
-              <Activity className="h-4 w-4 text-green-400" />
+              <Activity className="h-4 w-4 text-foreground" />
               <span className="font-medium text-foreground">CPU Usage by Process</span>
             </div>
 

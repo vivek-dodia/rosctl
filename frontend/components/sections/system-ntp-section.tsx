@@ -90,8 +90,8 @@ export function SystemNtpSection({ deviceId }: SystemNtpSectionProps) {
       {/* Status Card */}
       <div className="bg-card rounded-lg p-6">
         <div className="flex items-center gap-4 mb-6">
-          <div className={`p-3 rounded-lg ${isSynced ? "bg-green-500/20" : "bg-secondary"}`}>
-            <Clock className={`h-6 w-6 ${isSynced ? "text-green-400" : "text-muted-foreground"}`} />
+          <div className={`p-3 rounded-lg ${isSynced ? "bg-secondary" : "bg-secondary"}`}>
+            <Clock className={`h-6 w-6 ${isSynced ? "text-foreground" : "text-muted-foreground"}`} />
           </div>
           <div>
             <div className="text-xl font-medium text-foreground">
@@ -103,7 +103,7 @@ export function SystemNtpSection({ deviceId }: SystemNtpSectionProps) {
           </div>
           <span className={`ml-auto px-3 py-1 rounded text-sm font-medium ${
             isEnabled
-              ? isSynced ? "bg-green-500/20 text-green-400" : "bg-yellow-500/20 text-yellow-400"
+              ? isSynced ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               : "bg-secondary text-muted-foreground"
           }`}>
             {isEnabled ? (isSynced ? "Synced" : "Waiting") : "Off"}

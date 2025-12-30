@@ -100,8 +100,8 @@ export function LedsSection({ deviceId }: LedsSectionProps) {
       {settings && (
         <div className="bg-card rounded-lg p-4">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg ${allOff ? "bg-secondary" : "bg-green-500/20"}`}>
-              <Lightbulb className={`h-5 w-5 ${allOff ? "text-muted-foreground" : "text-green-400"}`} />
+            <div className={`p-2 rounded-lg ${allOff ? "bg-secondary" : "bg-secondary"}`}>
+              <Lightbulb className={`h-5 w-5 ${allOff ? "text-muted-foreground" : "text-foreground"}`} />
             </div>
             <div>
               <div className="font-medium text-foreground">Global LED Control</div>
@@ -110,7 +110,7 @@ export function LedsSection({ deviceId }: LedsSectionProps) {
               </div>
             </div>
             <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-              allOff ? "bg-secondary text-muted-foreground" : "bg-green-500/20 text-green-400"
+              allOff ? "bg-secondary text-muted-foreground" : "bg-secondary text-foreground"
             }`}>
               {allOff ? "All LEDs Off" : "LEDs Active"}
             </span>
@@ -155,14 +155,7 @@ export function LedsSection({ deviceId }: LedsSectionProps) {
                       </div>
                     </td>
                     <td className="p-4">
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                        led.type === "interface-activity" ? "bg-secondary text-foreground" :
-                        led.type === "interface-status" ? "bg-green-500/20 text-green-400" :
-                        led.type === "interface-speed" ? "bg-secondary text-foreground" :
-                        led.type === "modem-signal" ? "bg-secondary text-foreground" :
-                        led.type === "wireless-signal-strength" ? "bg-secondary text-foreground" :
-                        "bg-secondary text-foreground"
-                      }`}>
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                         {led.type || "-"}
                       </span>
                     </td>
@@ -173,7 +166,7 @@ export function LedsSection({ deviceId }: LedsSectionProps) {
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         led.disabled === "true"
                           ? "bg-secondary text-muted-foreground"
-                          : "bg-green-500/20 text-green-400"
+                          : "bg-secondary text-foreground"
                       }`}>
                         {led.disabled === "true" ? "Disabled" : "Enabled"}
                       </span>

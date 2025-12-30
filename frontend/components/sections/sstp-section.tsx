@@ -119,8 +119,8 @@ export function SstpSection({ deviceId }: SstpSectionProps) {
       {/* Server Status Card */}
       <div className="bg-card rounded-lg p-4">
         <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg ${isEnabled ? "bg-green-500/20" : "bg-secondary"}`}>
-            <Shield className={`h-5 w-5 ${isEnabled ? "text-green-400" : "text-muted-foreground"}`} />
+          <div className={`p-2 rounded-lg ${isEnabled ? "bg-secondary" : "bg-secondary"}`}>
+            <Shield className={`h-5 w-5 ${isEnabled ? "text-foreground" : "text-muted-foreground"}`} />
           </div>
           <div>
             <div className="font-medium text-foreground">SSTP Server</div>
@@ -129,7 +129,7 @@ export function SstpSection({ deviceId }: SstpSectionProps) {
             </div>
           </div>
           <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-            isEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+            isEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
           }`}>
             {isEnabled ? "Enabled" : "Disabled"}
           </span>
@@ -188,7 +188,7 @@ export function SstpSection({ deviceId }: SstpSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-green-400" />
+                          <User className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{conn.name || "-"}</span>
                         </div>
                       </td>

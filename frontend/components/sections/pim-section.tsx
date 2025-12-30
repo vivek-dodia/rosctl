@@ -180,7 +180,7 @@ export function PimSection({ deviceId }: PimSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           iface.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {iface.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>
@@ -229,7 +229,7 @@ export function PimSection({ deviceId }: PimSectionProps) {
                         <span className="text-sm text-muted-foreground">{neighbor.priority || "1"}</span>
                       </td>
                       <td className="p-4">
-                        <span className="text-sm text-green-400">{neighbor.uptime || "-"}</span>
+                        <span className="text-sm text-muted-foreground">{neighbor.uptime || "-"}</span>
                       </td>
                       <td className="p-4">
                         <span className="text-sm text-muted-foreground">{neighbor.expires || "-"}</span>

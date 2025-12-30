@@ -287,7 +287,7 @@ export function TunnelsSection({ deviceId, refreshKey }: TunnelsSectionProps) {
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         isRunning(tunnel)
-                          ? "bg-green-500/20 text-green-400"
+                          ? "bg-secondary text-foreground"
                           : "bg-secondary text-muted-foreground"
                       }`}>
                         {isRunning(tunnel) ? "Running" : "Stopped"}

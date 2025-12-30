@@ -189,7 +189,7 @@ export function KidControlSection({ deviceId }: KidControlSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           user.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {user.disabled === "true" ? "Disabled" : "Active"}
                         </span>
@@ -250,7 +250,7 @@ export function KidControlSection({ deviceId }: KidControlSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           device.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {device.disabled === "true" ? "Disabled" : "Active"}
                         </span>

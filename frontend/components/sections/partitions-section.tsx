@@ -109,15 +109,15 @@ export function PartitionsSection({ deviceId }: PartitionsSectionProps) {
             return (
               <div
                 key={`${partition.name}-${idx}`}
-                className={`bg-card rounded-lg p-4 ${isRunning ? "ring-1 ring-green-500/50" : ""}`}
+                className={`bg-card rounded-lg p-4 ${isRunning ? "ring-1 ring-border" : ""}`}
               >
                 <div className="flex items-center gap-3 mb-3">
-                  <Layers className={`h-5 w-5 ${isRunning ? "text-green-400" : "text-muted-foreground"}`} />
+                  <Layers className={`h-5 w-5 ${isRunning ? "text-foreground" : "text-muted-foreground"}`} />
                   <div>
                     <div className="font-medium text-foreground flex items-center gap-2">
                       {partition.name || "Unknown"}
                       {isRunning && (
-                        <span className="px-2 py-0.5 rounded text-xs bg-green-500/20 text-green-400">Running</span>
+                        <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">Running</span>
                       )}
                     </div>
                     <div className="text-sm text-muted-foreground">
@@ -136,8 +136,8 @@ export function PartitionsSection({ deviceId }: PartitionsSectionProps) {
                     <div className="flex items-center gap-1">
                       {isActive ? (
                         <>
-                          <CheckCircle className="h-3 w-3 text-green-400" />
-                          <span className="text-green-400">Yes</span>
+                          <CheckCircle className="h-3 w-3 text-foreground" />
+                          <span className="text-foreground">Yes</span>
                         </>
                       ) : (
                         <span className="text-muted-foreground">No</span>
@@ -149,8 +149,8 @@ export function PartitionsSection({ deviceId }: PartitionsSectionProps) {
                     <div className="flex items-center gap-1">
                       {isFallback ? (
                         <>
-                          <Clock className="h-3 w-3 text-yellow-400" />
-                          <span className="text-yellow-400">Yes</span>
+                          <Clock className="h-3 w-3 text-muted-foreground" />
+                          <span className="text-muted-foreground">Yes</span>
                         </>
                       ) : (
                         <span className="text-muted-foreground">No</span>

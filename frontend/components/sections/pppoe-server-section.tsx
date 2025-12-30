@@ -188,7 +188,7 @@ export function PppoeServerSection({ deviceId }: PppoeServerSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           server.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {server.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>
@@ -228,7 +228,7 @@ export function PppoeServerSection({ deviceId }: PppoeServerSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <Users className="h-4 w-4 text-green-400" />
+                          <Users className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{conn.name || "-"}</span>
                         </div>
                       </td>

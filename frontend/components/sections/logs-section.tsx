@@ -72,10 +72,10 @@ export function LogsSection({ deviceId, refreshKey }: LogsSectionProps) {
 
   const getLogColor = (topics: string = "") => {
     if (topics.includes("error") || topics.includes("critical")) {
-      return "text-red-400"
+      return "text-foreground"
     }
     if (topics.includes("warning")) {
-      return "text-yellow-400"
+      return "text-muted-foreground"
     }
     return "text-foreground"
   }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Globe, MapPin, Route, Server, Users, Database, ArrowRight } from "lucide-react"
+import { Loader2, RefreshCw, Globe, MapPin, Route, Server, Users, Database, ArrowRight, AlertTriangle, Clock } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -137,6 +137,38 @@ export function IpOverviewSection({ deviceId, onNavigate }: IpOverviewSectionPro
   const staticRoutes = routes.filter(r => r.static === "true" || r.dynamic !== "true").length
   const dynamicArp = arpEntries.filter(a => a.dynamic === "true").length
 
+  // Parse RouterOS duration format (e.g., "1h30m", "45m", "5d12h") to seconds
+  const parseDuration = (duration: string | undefined): number => {
+    if (!duration) return Infinity
+    let seconds = 0
+    const parts = duration.match(/(\d+)([dhms])/g)
+    if (!parts) return Infinity
+    for (const part of parts) {
+      const match = part.match(/(\d+)([dhms])/)
+      if (match) {
+        const value = parseInt(match[1])
+        const unit = match[2]
+        switch (unit) {
+          case 'd': seconds += value * 86400; break
+          case 'h': seconds += value * 3600; break
+          case 'm': seconds += value * 60; break
+          case 's': seconds += value; break
+        }
+      }
+    }
+    return seconds
+  }
+
+  // Leases expiring within 1 hour
+  const expiringLeases = leases.filter(l => {
+    if (l.status !== "bound") return false
+    const expiresIn = parseDuration(l.expires_after)
+    return expiresIn < 3600 && expiresIn > 0 // less than 1 hour
+  })
+
+  // Has DHCP warnings
+  const hasDhcpWarnings = waitingLeases > 0 || expiringLeases.length > 0
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
@@ -259,6 +291,41 @@ export function IpOverviewSection({ deviceId, onNavigate }: IpOverviewSectionPro
           <div className="text-xs text-muted-foreground mt-1">configured</div>
         </button>
       </div>
+
+      {/* DHCP Warnings Section */}
+      {hasDhcpWarnings && (
+        <div className="bg-card rounded-lg p-4 border border-border">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <h4 className="text-sm font-medium text-foreground mb-1">DHCP Lease Warnings</h4>
+              <p className="text-sm text-muted-foreground mb-2">
+                Some DHCP leases need attention.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {waitingLeases > 0 && (
+                  <span className="px-2 py-1 bg-secondary text-muted-foreground rounded text-xs font-medium flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {waitingLeases} expired/released lease{waitingLeases > 1 ? "s" : ""}
+                  </span>
+                )}
+                {expiringLeases.length > 0 && (
+                  <span className="px-2 py-1 bg-secondary text-muted-foreground rounded text-xs font-medium flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {expiringLeases.length} lease{expiringLeases.length > 1 ? "s" : ""} expiring within 1 hour
+                  </span>
+                )}
+              </div>
+              {expiringLeases.length > 0 && (
+                <div className="mt-2 text-xs text-muted-foreground">
+                  Expiring: {expiringLeases.slice(0, 3).map(l => l.address || l.host_name).join(", ")}
+                  {expiringLeases.length > 3 && ` +${expiringLeases.length - 3} more`}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tab Navigation */}
       <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit overflow-x-auto">

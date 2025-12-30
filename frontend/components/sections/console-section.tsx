@@ -129,7 +129,7 @@ export function ConsoleSection({ deviceId }: ConsoleSectionProps) {
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         port.disabled === "true"
                           ? "bg-secondary text-muted-foreground"
-                          : "bg-green-500/20 text-green-400"
+                          : "bg-secondary text-foreground"
                       }`}>
                         {port.disabled === "true" ? "Disabled" : "Enabled"}
                       </span>

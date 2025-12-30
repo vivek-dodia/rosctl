@@ -106,11 +106,11 @@ export function VrrpSection({ deviceId }: VrrpSectionProps) {
             <div className="text-sm text-muted-foreground">Total</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-green-400">{masterCount}</div>
+            <div className="text-2xl font-bold text-foreground">{masterCount}</div>
             <div className="text-sm text-muted-foreground">Master</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-yellow-400">{backupCount}</div>
+            <div className="text-2xl font-bold text-muted-foreground">{backupCount}</div>
             <div className="text-sm text-muted-foreground">Backup</div>
           </div>
         </div>
@@ -175,8 +175,8 @@ export function VrrpSection({ deviceId }: VrrpSectionProps) {
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         isMaster(iface)
-                          ? "bg-green-500/20 text-green-400"
-                          : "bg-yellow-500/20 text-yellow-400"
+                          ? "bg-secondary text-foreground"
+                          : "bg-secondary text-muted-foreground"
                       }`}>
                         {isMaster(iface) ? "Master" : "Backup"}
                       </span>
@@ -184,7 +184,7 @@ export function VrrpSection({ deviceId }: VrrpSectionProps) {
                     <td className="p-4">
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         isRunning(iface)
-                          ? "bg-green-500/20 text-green-400"
+                          ? "bg-secondary text-foreground"
                           : "bg-secondary text-muted-foreground"
                       }`}>
                         {isRunning(iface) ? "Running" : "Stopped"}

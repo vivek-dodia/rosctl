@@ -20,7 +20,7 @@ interface HealthSectionProps {
 function getHealthIcon(name: string = "") {
   const lowerName = name.toLowerCase()
   if (lowerName.includes("temp")) return <Thermometer className="h-5 w-5 text-foreground" />
-  if (lowerName.includes("volt") || lowerName.includes("power")) return <Zap className="h-5 w-5 text-yellow-400" />
+  if (lowerName.includes("volt") || lowerName.includes("power")) return <Zap className="h-5 w-5 text-foreground" />
   if (lowerName.includes("fan") || lowerName.includes("speed")) return <Fan className="h-5 w-5 text-muted-foreground" />
   return <Activity className="h-5 w-5 text-foreground" />
 }
@@ -40,9 +40,9 @@ function getValueColor(name: string = "", value: string = ""): string {
   const numValue = parseFloat(value)
 
   if (lowerName.includes("temp") && !isNaN(numValue)) {
-    if (numValue > 80) return "text-red-500"
-    if (numValue > 60) return "text-yellow-500"
-    return "text-green-500"
+    if (numValue > 80) return "text-foreground"
+    if (numValue > 60) return "text-muted-foreground"
+    return "text-foreground"
   }
   return "text-foreground"
 }

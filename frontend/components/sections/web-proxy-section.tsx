@@ -103,8 +103,8 @@ export function WebProxySection({ deviceId }: WebProxySectionProps) {
           {/* Status Card */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-3 mb-4">
-              <div className={`p-2 rounded-lg ${isEnabled ? "bg-green-500/20" : "bg-secondary"}`}>
-                <Globe className={`h-5 w-5 ${isEnabled ? "text-green-400" : "text-muted-foreground"}`} />
+              <div className={`p-2 rounded-lg ${isEnabled ? "bg-secondary" : "bg-secondary"}`}>
+                <Globe className={`h-5 w-5 ${isEnabled ? "text-foreground" : "text-muted-foreground"}`} />
               </div>
               <div>
                 <div className="font-medium text-foreground">HTTP Proxy Server</div>
@@ -113,7 +113,7 @@ export function WebProxySection({ deviceId }: WebProxySectionProps) {
                 </div>
               </div>
               <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-                isEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                isEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               }`}>
                 {isEnabled ? "Enabled" : "Disabled"}
               </span>
@@ -149,7 +149,7 @@ export function WebProxySection({ deviceId }: WebProxySectionProps) {
               </div>
               <div className="p-3 bg-secondary rounded-lg">
                 <div className="text-sm text-muted-foreground">Cache on Disk</div>
-                <div className={cacheOnDisk ? "text-green-400" : "text-muted-foreground"}>
+                <div className={cacheOnDisk ? "text-foreground" : "text-muted-foreground"}>
                   {cacheOnDisk ? "Yes" : "No"}
                 </div>
               </div>
