@@ -104,13 +104,13 @@ export function FirewallNatSection({ deviceId, refreshKey }: FirewallNatSectionP
 
   const getActionColor = (action: string | undefined) => {
     switch (action) {
-      case "masquerade": return "bg-green-500/20 text-green-400"
+      case "masquerade": return "bg-secondary text-foreground"
       case "src-nat": return "bg-secondary text-foreground"
       case "dst-nat": return "bg-secondary text-foreground"
-      case "redirect": return "bg-yellow-500/20 text-yellow-400"
+      case "redirect": return "bg-secondary text-foreground"
       case "netmap": return "bg-secondary text-foreground"
-      case "accept": return "bg-green-500/20 text-green-400"
-      case "drop": return "bg-red-500/20 text-red-400"
+      case "accept": return "bg-secondary text-foreground"
+      case "drop": return "bg-secondary text-muted-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -234,10 +234,10 @@ export function FirewallNatSection({ deviceId, refreshKey }: FirewallNatSectionP
                       <code className="text-sm text-foreground">{rule.dst_port || "-"}</code>
                     </td>
                     <td className="p-4">
-                      <code className="text-sm text-green-400">{rule.to_addresses || "-"}</code>
+                      <code className="text-sm text-foreground">{rule.to_addresses || "-"}</code>
                     </td>
                     <td className="p-4">
-                      <code className="text-sm text-green-400">{rule.to_ports || "-"}</code>
+                      <code className="text-sm text-foreground">{rule.to_ports || "-"}</code>
                     </td>
                     <td className="p-4">
                       <span className="text-sm text-muted-foreground">{formatBytes(rule.bytes)}</span>

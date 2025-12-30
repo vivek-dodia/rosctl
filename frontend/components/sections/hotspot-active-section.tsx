@@ -108,7 +108,7 @@ export function HotspotActiveSection({ deviceId }: HotspotActiveSectionProps) {
       {active.length > 0 && (
         <div className="grid grid-cols-3 gap-3">
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-green-400">{active.length}</div>
+            <div className="text-2xl font-bold text-foreground">{active.length}</div>
             <div className="text-sm text-muted-foreground">Connected</div>
           </div>
           <div className="bg-card rounded-lg p-3">
@@ -151,7 +151,7 @@ export function HotspotActiveSection({ deviceId }: HotspotActiveSectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <Wifi className="h-4 w-4 text-green-400" />
+                        <Wifi className="h-4 w-4 text-foreground" />
                         <span className="text-sm font-medium text-foreground">{session.user || "-"}</span>
                       </div>
                     </td>
@@ -174,9 +174,9 @@ export function HotspotActiveSection({ deviceId }: HotspotActiveSectionProps) {
                     </td>
                     <td className="p-4">
                       <div className="text-sm">
-                        <span className="text-green-400">↓{formatBytes(session.bytes_in)}</span>
+                        <span className="text-muted-foreground">↓{formatBytes(session.bytes_in)}</span>
                         <span className="text-muted-foreground mx-1">/</span>
-                        <span className="text-foreground">↑{formatBytes(session.bytes_out)}</span>
+                        <span className="text-muted-foreground">↑{formatBytes(session.bytes_out)}</span>
                       </div>
                     </td>
                   </tr>

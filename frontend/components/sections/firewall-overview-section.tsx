@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Shield, ShieldOff, ArrowRightLeft, Cable, List, Layers, Filter, ArrowRight } from "lucide-react"
+import { useEffect, useState, useCallback, useRef } from "react"
+import { Loader2, RefreshCw, Shield, ShieldOff, ArrowRightLeft, Cable, List, Layers, Filter, ArrowRight, AlertTriangle, TrendingUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { Sparkline } from "@/components/ui/sparkline"
 
 interface FirewallRule {
   _index?: string
@@ -64,6 +65,8 @@ interface FirewallOverviewSectionProps {
 
 type TabType = "all" | "filter" | "nat" | "mangle" | "connections" | "address-lists"
 
+const MAX_HISTORY_POINTS = 12
+
 export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOverviewSectionProps) {
   const [filterRules, setFilterRules] = useState<FirewallRule[]>([])
   const [natRules, setNatRules] = useState<NatRule[]>([])
@@ -73,6 +76,8 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("all")
+  const [connectionHistory, setConnectionHistory] = useState<number[]>([])
+  const connectionHistoryRef = useRef<number[]>([])
 
   const fetchAllData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -90,8 +95,14 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
       setFilterRules(filterResult.success && filterResult.data ? filterResult.data as FirewallRule[] : [])
       setNatRules(natResult.success && natResult.data ? natResult.data as NatRule[] : [])
       setMangleRules(mangleResult.success && mangleResult.data ? mangleResult.data as FirewallRule[] : [])
-      setConnections(connResult.success && connResult.data ? connResult.data as Connection[] : [])
+      const connData = connResult.success && connResult.data ? connResult.data as Connection[] : []
+      setConnections(connData)
       setAddressLists(addressResult.success && addressResult.data ? addressResult.data as AddressList[] : [])
+
+      // Update connection history for trend display
+      const newHistory = [...connectionHistoryRef.current, connData.length].slice(-MAX_HISTORY_POINTS)
+      connectionHistoryRef.current = newHistory
+      setConnectionHistory(newHistory)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch firewall data")
     } finally {
@@ -125,6 +136,19 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
 
   const uniqueLists = [...new Set(addressLists.map(a => a.list))].length
   const addressListEnabled = addressLists.filter(a => a.disabled !== "true").length
+
+  // Warnings for critical chains
+  const disabledInputRules = filterRules.filter(r => r.chain === "input" && r.disabled === "true")
+  const disabledForwardRules = filterRules.filter(r => r.chain === "forward" && r.disabled === "true")
+  const hasDisabledCriticalRules = disabledInputRules.length > 0 || disabledForwardRules.length > 0
+
+  // Connection trend calculation
+  const connectionTrend = connectionHistory.length >= 2
+    ? connectionHistory[connectionHistory.length - 1] - connectionHistory[connectionHistory.length - 2]
+    : 0
+  const connectionTrendPercent = connectionHistory.length >= 2 && connectionHistory[connectionHistory.length - 2] > 0
+    ? Math.round((connectionTrend / connectionHistory[connectionHistory.length - 2]) * 100)
+    : 0
 
   const getActionColor = (action: string | undefined) => {
     switch (action) {
@@ -208,7 +232,7 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "filter" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${filterRules.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${filterRules.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">Filter Rules</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">{filterEnabled}</div>
@@ -222,7 +246,7 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "nat" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${natRules.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${natRules.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">NAT Rules</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">{natEnabled}</div>
@@ -236,7 +260,7 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "mangle" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${mangleRules.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${mangleRules.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">Mangle</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">{mangleEnabled}</div>
@@ -247,11 +271,30 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
           onClick={() => setActiveTab("connections")}
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "connections" ? "ring-1 ring-foreground/20" : ""}`}
         >
-          <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${connections.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
-            <span className="text-sm text-muted-foreground">Connections</span>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <div className={`w-2 h-2 rounded-full ${connections.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
+              <span className="text-sm text-muted-foreground">Connections</span>
+            </div>
+            {connectionHistory.length > 1 && (
+              <Sparkline
+                data={connectionHistory}
+                width={48}
+                height={20}
+                color="currentColor"
+                className="text-muted-foreground"
+              />
+            )}
           </div>
-          <div className="text-2xl font-semibold text-foreground">{connections.length}</div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-semibold text-foreground">{connections.length}</span>
+            {connectionTrend !== 0 && (
+              <span className={`text-xs flex items-center gap-0.5 ${connectionTrend > 0 ? "text-muted-foreground" : "text-red-500"}`}>
+                <TrendingUp className={`h-3 w-3 ${connectionTrend < 0 ? "rotate-180" : ""}`} />
+                {connectionTrend > 0 ? "+" : ""}{connectionTrendPercent}%
+              </span>
+            )}
+          </div>
           <div className="text-xs text-muted-foreground mt-1">
             {tcpConnections} tcp, {udpConnections} udp
           </div>
@@ -262,13 +305,40 @@ export function FirewallOverviewSection({ deviceId, onNavigate }: FirewallOvervi
           className={`bg-card rounded-lg p-4 text-left transition-all hover:bg-secondary/50 ${activeTab === "address-lists" ? "ring-1 ring-foreground/20" : ""}`}
         >
           <div className="flex items-center gap-2 mb-2">
-            <div className={`w-2 h-2 rounded-full ${addressLists.length > 0 ? "bg-green-400" : "bg-muted-foreground/30"}`} />
+            <div className={`w-2 h-2 rounded-full ${addressLists.length > 0 ? "bg-foreground" : "bg-muted-foreground/30"}`} />
             <span className="text-sm text-muted-foreground">Address Lists</span>
           </div>
           <div className="text-2xl font-semibold text-foreground">{addressListEnabled}</div>
           <div className="text-xs text-muted-foreground mt-1">{uniqueLists} lists</div>
         </button>
       </div>
+
+      {/* Warnings Section */}
+      {hasDisabledCriticalRules && (
+        <div className="bg-card rounded-lg p-4 border border-border">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <h4 className="text-sm font-medium text-foreground mb-1">Disabled Rules in Critical Chains</h4>
+              <p className="text-sm text-muted-foreground mb-3">
+                Some firewall rules in security-critical chains are disabled. Review these rules to ensure your network is protected.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {disabledInputRules.length > 0 && (
+                  <span className="px-2 py-1 bg-secondary text-muted-foreground rounded text-xs font-medium">
+                    {disabledInputRules.length} disabled in INPUT chain
+                  </span>
+                )}
+                {disabledForwardRules.length > 0 && (
+                  <span className="px-2 py-1 bg-secondary text-muted-foreground rounded text-xs font-medium">
+                    {disabledForwardRules.length} disabled in FORWARD chain
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tab Navigation */}
       <div className="flex items-center gap-1 p-1 bg-card rounded-xl w-fit overflow-x-auto">

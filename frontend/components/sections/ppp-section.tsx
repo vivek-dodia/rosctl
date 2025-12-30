@@ -166,7 +166,7 @@ export function PPPSection({ deviceId }: PPPSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <UserCheck className="h-4 w-4 text-green-500" />
+                          <UserCheck className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{session.name || "-"}</span>
                         </div>
                       </td>

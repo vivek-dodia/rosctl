@@ -117,8 +117,8 @@ export function GpsSection({ deviceId }: GpsSectionProps) {
           {/* Settings Card */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-3 mb-4">
-              <div className={`p-2 rounded-lg ${isEnabled ? "bg-green-500/20" : "bg-secondary"}`}>
-                <MapPin className={`h-5 w-5 ${isEnabled ? "text-green-400" : "text-muted-foreground"}`} />
+              <div className={`p-2 rounded-lg ${isEnabled ? "bg-secondary" : "bg-secondary"}`}>
+                <MapPin className={`h-5 w-5 ${isEnabled ? "text-foreground" : "text-muted-foreground"}`} />
               </div>
               <div>
                 <div className="font-medium text-foreground">GPS Receiver</div>
@@ -127,7 +127,7 @@ export function GpsSection({ deviceId }: GpsSectionProps) {
                 </div>
               </div>
               <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-                isEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                isEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               }`}>
                 {isEnabled ? "Enabled" : "Disabled"}
               </span>
@@ -151,7 +151,7 @@ export function GpsSection({ deviceId }: GpsSectionProps) {
                 <Compass className="h-4 w-4 text-muted-foreground" />
                 <span className="font-medium text-foreground">Current Position</span>
                 <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-                  hasValidFix ? "bg-green-500/20 text-green-400" : "bg-yellow-500/20 text-yellow-400"
+                  hasValidFix ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
                 }`}>
                   {hasValidFix ? "Valid Fix" : "Acquiring"}
                 </span>
@@ -176,7 +176,7 @@ export function GpsSection({ deviceId }: GpsSectionProps) {
                     <div className="text-foreground font-mono">{coordinates.speed || "0"} km/h</div>
                   </div>
                   <div className="p-3 bg-secondary rounded-lg flex items-center gap-2">
-                    <Signal className="h-4 w-4 text-green-400" />
+                    <Signal className="h-4 w-4 text-foreground" />
                     <div>
                       <div className="text-sm text-muted-foreground">Satellites</div>
                       <div className="text-foreground font-medium">{coordinates.satellites || "0"}</div>

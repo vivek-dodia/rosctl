@@ -105,9 +105,9 @@ export function LoggingSection({ deviceId }: LoggingSectionProps) {
   const getTargetColor = (target: string) => {
     switch (target?.toLowerCase()) {
       case "memory": return "bg-secondary text-foreground"
-      case "disk": return "bg-green-500/20 text-green-400"
+      case "disk": return "bg-secondary text-foreground"
       case "remote": return "bg-secondary text-foreground"
-      case "echo": return "bg-yellow-500/20 text-yellow-400"
+      case "echo": return "bg-secondary text-muted-foreground"
       default: return "bg-secondary text-foreground"
     }
   }
@@ -190,7 +190,7 @@ export function LoggingSection({ deviceId }: LoggingSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           rule.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {rule.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>

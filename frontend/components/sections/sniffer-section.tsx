@@ -105,8 +105,8 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
           {/* Status Card */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-3 mb-4">
-              <div className={`p-2 rounded-lg ${isRunning ? "bg-green-500/20" : "bg-secondary"}`}>
-                <Search className={`h-5 w-5 ${isRunning ? "text-green-400" : "text-muted-foreground"}`} />
+              <div className={`p-2 rounded-lg ${isRunning ? "bg-secondary" : "bg-secondary"}`}>
+                <Search className={`h-5 w-5 ${isRunning ? "text-foreground" : "text-muted-foreground"}`} />
               </div>
               <div>
                 <div className="font-medium text-foreground">Packet Capture</div>
@@ -115,7 +115,7 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
                 </div>
               </div>
               <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-                isRunning ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                isRunning ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               }`}>
                 {isRunning ? "Running" : "Stopped"}
               </span>
@@ -132,7 +132,7 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
               </div>
               <div className="p-3 bg-secondary rounded-lg">
                 <div className="text-sm text-muted-foreground">Only Headers</div>
-                <div className={settings.only_headers === "true" ? "text-green-400" : "text-muted-foreground"}>
+                <div className={settings.only_headers === "true" ? "text-foreground" : "text-muted-foreground"}>
                   {settings.only_headers === "true" ? "Yes" : "No"}
                 </div>
               </div>
@@ -145,7 +145,7 @@ export function SnifferSection({ deviceId }: SnifferSectionProps) {
               <Network className="h-4 w-4 text-foreground" />
               <span className="font-medium text-foreground">Streaming</span>
               <span className={`ml-2 px-2 py-0.5 rounded text-xs ${
-                isStreaming ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                isStreaming ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               }`}>
                 {isStreaming ? "Enabled" : "Disabled"}
               </span>

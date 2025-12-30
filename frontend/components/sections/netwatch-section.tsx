@@ -78,17 +78,17 @@ export function NetwatchSection({ deviceId, refreshKey }: NetwatchSectionProps) 
 
   const getStatusIcon = (status: string | undefined) => {
     switch (status) {
-      case "up": return <CheckCircle className="h-4 w-4 text-green-400" />
-      case "down": return <XCircle className="h-4 w-4 text-red-400" />
-      default: return <Clock className="h-4 w-4 text-yellow-400" />
+      case "up": return <CheckCircle className="h-4 w-4 text-foreground" />
+      case "down": return <XCircle className="h-4 w-4 text-muted-foreground" />
+      default: return <Clock className="h-4 w-4 text-muted-foreground" />
     }
   }
 
   const getStatusColor = (status: string | undefined) => {
     switch (status) {
-      case "up": return "bg-green-500/20 text-green-400"
-      case "down": return "bg-red-500/20 text-red-400"
-      default: return "bg-yellow-500/20 text-yellow-400"
+      case "up": return "bg-secondary text-foreground"
+      case "down": return "bg-secondary text-muted-foreground"
+      default: return "bg-secondary text-muted-foreground"
     }
   }
 
@@ -148,11 +148,11 @@ export function NetwatchSection({ deviceId, refreshKey }: NetwatchSectionProps) 
           <div className="text-sm text-muted-foreground">Total Hosts</div>
         </div>
         <div className="bg-card rounded-lg p-3">
-          <div className="text-2xl font-bold text-green-400">{upCount}</div>
+          <div className="text-2xl font-bold text-foreground">{upCount}</div>
           <div className="text-sm text-muted-foreground">Up</div>
         </div>
         <div className="bg-card rounded-lg p-3">
-          <div className="text-2xl font-bold text-red-400">{downCount}</div>
+          <div className="text-2xl font-bold text-muted-foreground">{downCount}</div>
           <div className="text-sm text-muted-foreground">Down</div>
         </div>
       </div>
@@ -211,10 +211,10 @@ export function NetwatchSection({ deviceId, refreshKey }: NetwatchSectionProps) 
                     <td className="p-4">
                       <div className="flex gap-1">
                         {host.up_script && (
-                          <span className="px-2 py-0.5 rounded text-xs bg-green-500/20 text-green-400">up</span>
+                          <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">up</span>
                         )}
                         {host.down_script && (
-                          <span className="px-2 py-0.5 rounded text-xs bg-red-500/20 text-red-400">down</span>
+                          <span className="px-2 py-0.5 rounded text-xs bg-secondary text-muted-foreground">down</span>
                         )}
                         {!host.up_script && !host.down_script && (
                           <span className="text-sm text-muted-foreground">-</span>

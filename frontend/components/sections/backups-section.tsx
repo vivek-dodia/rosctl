@@ -266,7 +266,7 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
                   </td>
                   <td className="px-4 py-3">
                     {backup.git_pushed ? (
-                      <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
+                      <div className="flex items-center gap-2 text-sm text-foreground">
                         <Check className="h-4 w-4" />
                         <span className="font-mono text-xs">
                           {backup.git_commit_sha?.slice(0, 7)}

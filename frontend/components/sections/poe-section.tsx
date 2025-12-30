@@ -108,11 +108,11 @@ export function PoeSection({ deviceId }: PoeSectionProps) {
               <div className="text-sm text-muted-foreground">PoE Ports</div>
             </div>
             <div className="bg-card rounded-lg p-3">
-              <div className="text-2xl font-bold text-green-400">{poweringCount}</div>
+              <div className="text-2xl font-bold text-foreground">{poweringCount}</div>
               <div className="text-sm text-muted-foreground">Powered Devices</div>
             </div>
             <div className="bg-card rounded-lg p-3">
-              <div className="text-2xl font-bold text-yellow-400">{totalPower.toFixed(1)}W</div>
+              <div className="text-2xl font-bold text-muted-foreground">{totalPower.toFixed(1)}W</div>
               <div className="text-sm text-muted-foreground">Total Power</div>
             </div>
           </div>
@@ -153,14 +153,14 @@ export function PoeSection({ deviceId }: PoeSectionProps) {
                         </td>
                         <td className="p-4">
                           <div className="flex items-center gap-2">
-                            <Power className={`h-4 w-4 ${isPowered ? "text-green-400" : "text-muted-foreground"}`} />
+                            <Power className={`h-4 w-4 ${isPowered ? "text-foreground" : "text-muted-foreground"}`} />
                             <span className="text-sm font-medium text-foreground">{port.name || "-"}</span>
                           </div>
                         </td>
                         <td className="p-4">
                           <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                            port.poe_out === "auto-on" ? "bg-green-500/20 text-green-400" :
-                            port.poe_out === "forced-on" ? "bg-yellow-500/20 text-yellow-400" :
+                            port.poe_out === "auto-on" ? "bg-secondary text-foreground" :
+                            port.poe_out === "forced-on" ? "bg-secondary text-foreground" :
                             "bg-secondary text-muted-foreground"
                           }`}>
                             {port.poe_out || "off"}
@@ -180,9 +180,9 @@ export function PoeSection({ deviceId }: PoeSectionProps) {
                         </td>
                         <td className="p-4">
                           <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                            isPowered ? "bg-green-500/20 text-green-400" :
-                            port.poe_out_status === "waiting-for-load" ? "bg-yellow-500/20 text-yellow-400" :
-                            port.poe_out_status === "overload" ? "bg-red-500/20 text-red-400" :
+                            isPowered ? "bg-secondary text-foreground" :
+                            port.poe_out_status === "waiting-for-load" ? "bg-secondary text-muted-foreground" :
+                            port.poe_out_status === "overload" ? "bg-secondary text-muted-foreground" :
                             "bg-secondary text-muted-foreground"
                           }`}>
                             {port.poe_out_status || "off"}

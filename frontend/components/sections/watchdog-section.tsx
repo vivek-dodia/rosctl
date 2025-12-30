@@ -97,8 +97,8 @@ export function WatchdogSection({ deviceId }: WatchdogSectionProps) {
           {/* Hardware Watchdog */}
           <div className="bg-card rounded-lg p-4">
             <div className="flex items-center gap-3 mb-4">
-              <div className={`p-2 rounded-lg ${hwWatchdogEnabled ? "bg-green-500/20" : "bg-secondary"}`}>
-                <Eye className={`h-5 w-5 ${hwWatchdogEnabled ? "text-green-400" : "text-muted-foreground"}`} />
+              <div className={`p-2 rounded-lg ${hwWatchdogEnabled ? "bg-secondary" : "bg-secondary"}`}>
+                <Eye className={`h-5 w-5 ${hwWatchdogEnabled ? "text-foreground" : "text-muted-foreground"}`} />
               </div>
               <div>
                 <div className="font-medium text-foreground">Hardware Watchdog</div>
@@ -107,16 +107,16 @@ export function WatchdogSection({ deviceId }: WatchdogSectionProps) {
                 </div>
               </div>
               <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-                hwWatchdogEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                hwWatchdogEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               }`}>
                 {hwWatchdogEnabled ? "Enabled" : "Disabled"}
               </span>
             </div>
 
             {hwWatchdogEnabled && (
-              <div className="p-3 bg-green-500/10 border border-green-500/20 rounded-lg flex items-center gap-2">
-                <CheckCircle className="h-4 w-4 text-green-400" />
-                <span className="text-sm text-green-400">
+              <div className="p-3 bg-card border border-border rounded-lg flex items-center gap-2">
+                <CheckCircle className="h-4 w-4 text-foreground" />
+                <span className="text-sm text-muted-foreground">
                   System will auto-reboot if it becomes unresponsive
                 </span>
               </div>
@@ -136,7 +136,7 @@ export function WatchdogSection({ deviceId }: WatchdogSectionProps) {
                 </div>
               </div>
               <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-                pingWatchdogEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                pingWatchdogEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
               }`}>
                 {pingWatchdogEnabled ? "Enabled" : "Disabled"}
               </span>

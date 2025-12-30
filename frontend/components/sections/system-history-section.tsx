@@ -141,7 +141,7 @@ export function SystemHistorySection({ deviceId }: SystemHistorySectionProps) {
                           </span>
                         )}
                         {entry.redo && (
-                          <span className="px-2 py-0.5 rounded text-xs bg-green-500/20 text-green-400">
+                          <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">
                             Redo
                           </span>
                         )}

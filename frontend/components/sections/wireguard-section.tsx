@@ -200,7 +200,7 @@ export function WireGuardSection({ deviceId }: WireGuardSectionProps) {
                       </td>
                       <td className="p-4">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                          isRunning(iface) ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                          isRunning(iface) ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
                         }`}>
                           {isRunning(iface) ? "Running" : "Stopped"}
                         </span>
@@ -263,13 +263,13 @@ export function WireGuardSection({ deviceId }: WireGuardSectionProps) {
                       <td className="p-4">
                         <div className="flex items-center gap-1 text-sm text-muted-foreground">
                           <ArrowUpDown className="h-3 w-3" />
-                          <span className="text-green-400">↓{formatBytes(peer.rx)}</span>
-                          <span className="text-foreground">↑{formatBytes(peer.tx)}</span>
+                          <span className="text-muted-foreground">↓{formatBytes(peer.rx)}</span>
+                          <span className="text-muted-foreground">↑{formatBytes(peer.tx)}</span>
                         </div>
                       </td>
                       <td className="p-4">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                          hasHandshake(peer) ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                          hasHandshake(peer) ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
                         }`}>
                           {hasHandshake(peer) ? <Link className="h-3 w-3" /> : <Unlink className="h-3 w-3" />}
                           {hasHandshake(peer) ? "Connected" : "Waiting"}

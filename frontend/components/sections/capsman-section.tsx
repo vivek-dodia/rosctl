@@ -187,7 +187,7 @@ export function CapsManSection({ deviceId }: CapsManSectionProps) {
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           iface.current_state === "running"
-                            ? "bg-green-500/20 text-green-400"
+                            ? "bg-secondary text-foreground"
                             : "bg-secondary text-muted-foreground"
                         }`}>
                           {iface.current_state || "unknown"}

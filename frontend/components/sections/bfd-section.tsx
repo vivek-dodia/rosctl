@@ -84,9 +84,9 @@ export function BfdSection({ deviceId }: BfdSectionProps) {
 
   const getStateColor = (state: string) => {
     switch (state?.toLowerCase()) {
-      case "up": return "bg-green-500/20 text-green-400"
-      case "down": return "bg-red-500/20 text-red-400"
-      case "init": return "bg-yellow-500/20 text-yellow-400"
+      case "up": return "bg-secondary text-foreground"
+      case "down": return "bg-secondary text-muted-foreground"
+      case "init": return "bg-secondary text-muted-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -111,11 +111,11 @@ export function BfdSection({ deviceId }: BfdSectionProps) {
             <div className="text-sm text-muted-foreground">Total Sessions</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-green-400">{upCount}</div>
+            <div className="text-2xl font-bold text-foreground">{upCount}</div>
             <div className="text-sm text-muted-foreground">Up</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-red-400">{downCount}</div>
+            <div className="text-2xl font-bold text-muted-foreground">{downCount}</div>
             <div className="text-sm text-muted-foreground">Down</div>
           </div>
         </div>

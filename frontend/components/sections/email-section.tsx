@@ -107,8 +107,8 @@ export function EmailSection({ deviceId }: EmailSectionProps) {
             {settings?.last_status && (
               <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
                 settings.last_status === "succeeded"
-                  ? "bg-green-500/20 text-green-400"
-                  : "bg-yellow-500/20 text-yellow-400"
+                  ? "bg-secondary text-foreground"
+                  : "bg-secondary text-muted-foreground"
               }`}>
                 {settings.last_status}
               </span>
@@ -158,9 +158,9 @@ export function EmailSection({ deviceId }: EmailSectionProps) {
           </div>
 
           {hasTls && (
-            <div className="mt-4 p-3 bg-green-500/10 border border-green-500/20 rounded-lg flex items-center gap-2">
-              <Lock className="h-4 w-4 text-green-400" />
-              <span className="text-sm text-green-400">Connection secured with {settings?.tls === "yes" ? "TLS" : "STARTTLS"}</span>
+            <div className="mt-4 p-3 bg-card border border-border rounded-lg flex items-center gap-2">
+              <Lock className="h-4 w-4 text-foreground" />
+              <span className="text-sm text-muted-foreground">Connection secured with {settings?.tls === "yes" ? "TLS" : "STARTTLS"}</span>
             </div>
           )}
         </div>

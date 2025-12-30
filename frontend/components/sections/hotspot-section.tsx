@@ -175,7 +175,7 @@ export function HotspotSection({ deviceId }: HotspotSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <UserCheck className="h-4 w-4 text-green-500" />
+                          <UserCheck className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{session.user || "-"}</span>
                         </div>
                       </td>
@@ -193,9 +193,9 @@ export function HotspotSection({ deviceId }: HotspotSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="text-sm text-muted-foreground">
-                          <span className="text-green-400">↓{formatBytes(session.bytes_in)}</span>
+                          <span className="text-muted-foreground">↓{formatBytes(session.bytes_in)}</span>
                           {" / "}
-                          <span className="text-foreground">↑{formatBytes(session.bytes_out)}</span>
+                          <span className="text-muted-foreground">↑{formatBytes(session.bytes_out)}</span>
                         </div>
                       </td>
                     </tr>

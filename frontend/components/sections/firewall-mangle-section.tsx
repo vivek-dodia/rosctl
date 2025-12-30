@@ -108,10 +108,10 @@ export function FirewallMangleSection({ deviceId, refreshKey }: FirewallMangleSe
       case "mark-packet": return "bg-secondary text-foreground"
       case "mark-connection": return "bg-secondary text-foreground"
       case "mark-routing": return "bg-secondary text-foreground"
-      case "change-mss": return "bg-yellow-500/20 text-yellow-400"
+      case "change-mss": return "bg-secondary text-foreground"
       case "change-ttl": return "bg-secondary text-foreground"
-      case "passthrough": return "bg-green-500/20 text-green-400"
-      case "accept": return "bg-green-500/20 text-green-400"
+      case "passthrough": return "bg-secondary text-foreground"
+      case "accept": return "bg-secondary text-foreground"
       case "jump": return "bg-secondary text-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
@@ -120,8 +120,8 @@ export function FirewallMangleSection({ deviceId, refreshKey }: FirewallMangleSe
   const getChainColor = (chain: string | undefined) => {
     switch (chain) {
       case "prerouting": return "bg-secondary text-foreground"
-      case "input": return "bg-green-500/20 text-green-400"
-      case "forward": return "bg-yellow-500/20 text-yellow-400"
+      case "input": return "bg-secondary text-foreground"
+      case "forward": return "bg-secondary text-foreground"
       case "output": return "bg-secondary text-foreground"
       case "postrouting": return "bg-secondary text-foreground"
       default: return "bg-secondary text-muted-foreground"

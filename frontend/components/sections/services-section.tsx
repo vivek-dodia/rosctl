@@ -119,7 +119,7 @@ export function ServicesSection({ deviceId }: ServicesSectionProps) {
                     <td className="p-4">
                       <div className="flex items-center gap-2">
                         {hasSSL(svc) ? (
-                          <Lock className="h-4 w-4 text-green-500" />
+                          <Lock className="h-4 w-4 text-foreground" />
                         ) : (
                           <Globe className="h-4 w-4 text-foreground" />
                         )}
@@ -138,7 +138,7 @@ export function ServicesSection({ deviceId }: ServicesSectionProps) {
                     </td>
                     <td className="p-4">
                       {svc.certificate ? (
-                        <span className="inline-flex items-center gap-1 text-sm text-green-400">
+                        <span className="inline-flex items-center gap-1 text-sm text-foreground">
                           <Shield className="h-3 w-3" />
                           {svc.certificate}
                         </span>

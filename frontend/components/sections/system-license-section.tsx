@@ -76,8 +76,8 @@ export function SystemLicenseSection({ deviceId }: SystemLicenseSectionProps) {
     const lvl = parseInt(level || "0")
     if (lvl >= 6) return "bg-secondary text-foreground" // P1 (unlimited)
     if (lvl >= 5) return "bg-secondary text-foreground" // L5
-    if (lvl >= 4) return "bg-green-500/20 text-green-400" // L4
-    if (lvl >= 3) return "bg-yellow-500/20 text-yellow-400" // L3
+    if (lvl >= 4) return "bg-secondary text-foreground" // L4
+    if (lvl >= 3) return "bg-secondary text-muted-foreground" // L3
     return "bg-secondary text-muted-foreground" // Free or demo
   }
 

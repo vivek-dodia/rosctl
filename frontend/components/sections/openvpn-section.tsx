@@ -132,7 +132,7 @@ export function OpenVpnSection({ deviceId }: OpenVpnSectionProps) {
             </div>
           </div>
           <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-            isEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+            isEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
           }`}>
             {isEnabled ? "Enabled" : "Disabled"}
           </span>
@@ -191,7 +191,7 @@ export function OpenVpnSection({ deviceId }: OpenVpnSectionProps) {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-green-400" />
+                          <User className="h-4 w-4 text-foreground" />
                           <span className="text-sm font-medium text-foreground">{conn.name || "-"}</span>
                         </div>
                       </td>

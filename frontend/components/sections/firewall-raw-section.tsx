@@ -92,9 +92,9 @@ export function FirewallRawSection({ deviceId }: FirewallRawSectionProps) {
 
   const getActionColor = (action: string) => {
     switch (action?.toLowerCase()) {
-      case "accept": return "bg-green-500/20 text-green-400"
-      case "drop": return "bg-red-500/20 text-red-400"
-      case "notrack": return "bg-yellow-500/20 text-yellow-400"
+      case "accept": return "bg-secondary text-foreground"
+      case "drop": return "bg-secondary text-muted-foreground"
+      case "notrack": return "bg-secondary text-foreground"
       default: return "bg-secondary text-foreground"
     }
   }
@@ -111,9 +111,9 @@ export function FirewallRawSection({ deviceId }: FirewallRawSectionProps) {
         </Button>
       </div>
 
-      <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-3 flex items-center gap-2">
-        <Zap className="h-4 w-4 text-yellow-400" />
-        <span className="text-sm text-yellow-400">Raw rules bypass connection tracking for high-performance filtering</span>
+      <div className="bg-card border border-border rounded-lg p-3 flex items-center gap-2">
+        <Zap className="h-4 w-4 text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">Raw rules bypass connection tracking for high-performance filtering</span>
       </div>
 
       {rules.length === 0 ? (

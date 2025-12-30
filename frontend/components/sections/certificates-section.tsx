@@ -1,10 +1,59 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Shield, ShieldCheck, ShieldX, Key, Calendar } from "lucide-react"
+import { Loader2, RefreshCw, Shield, ShieldCheck, ShieldX, Key, Calendar, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+
+// Parse days_valid or estimate from expires_after
+const getDaysUntilExpiry = (cert: CertificateData): number => {
+  // If days_valid is provided, use it
+  if (cert.days_valid) {
+    const days = parseInt(cert.days_valid, 10)
+    if (!isNaN(days)) return days
+  }
+
+  // Try to parse invalid_after date (format: "jan/15/2025 12:00:00")
+  if (cert.invalid_after) {
+    try {
+      // RouterOS date format: "jan/15/2025 12:00:00" or "2025-01-15"
+      const dateStr = cert.invalid_after
+      let expiryDate: Date | null = null
+
+      // Try ISO format first
+      if (dateStr.includes("-")) {
+        expiryDate = new Date(dateStr)
+      } else {
+        // Parse RouterOS format (mon/dd/yyyy hh:mm:ss)
+        const months: { [key: string]: number } = {
+          jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+          jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
+        }
+        const parts = dateStr.split(" ")[0].split("/")
+        if (parts.length === 3) {
+          const month = months[parts[0].toLowerCase()]
+          const day = parseInt(parts[1], 10)
+          const year = parseInt(parts[2], 10)
+          if (month !== undefined && !isNaN(day) && !isNaN(year)) {
+            expiryDate = new Date(year, month, day)
+          }
+        }
+      }
+
+      if (expiryDate && !isNaN(expiryDate.getTime())) {
+        const now = new Date()
+        const diffTime = expiryDate.getTime() - now.getTime()
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+        return diffDays
+      }
+    } catch {
+      // Fall through to default
+    }
+  }
+
+  return Infinity
+}
 
 interface CertificateData {
   _index?: string
@@ -65,6 +114,17 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
   const isTrusted = (cert: CertificateData) => cert.trusted === "true"
   const isCA = (cert: CertificateData) => cert.ca === "true" || cert.ca === "yes"
   const hasPrivateKey = (cert: CertificateData) => cert.private_key === "true" || cert.private_key === "yes"
+  const isExpiringSoon = (cert: CertificateData, days: number = 30) => {
+    if (isExpired(cert)) return false
+    const daysUntilExpiry = getDaysUntilExpiry(cert)
+    return daysUntilExpiry <= days && daysUntilExpiry > 0
+  }
+
+  // Calculate warnings
+  const expiredCerts = certs.filter(c => isExpired(c))
+  const expiringCerts = certs.filter(c => isExpiringSoon(c, 30))
+  const criticalCerts = certs.filter(c => isExpiringSoon(c, 7))
+  const hasWarnings = expiredCerts.length > 0 || expiringCerts.length > 0
 
   if (loading) {
     return (
@@ -96,6 +156,46 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
         </Button>
       </div>
 
+      {/* Certificate Expiry Warnings */}
+      {hasWarnings && (
+        <div className="bg-card rounded-lg p-4 border border-border">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <h4 className="text-sm font-medium text-foreground mb-1">
+                Certificate Attention Required
+              </h4>
+              <p className="text-sm text-muted-foreground mb-2">
+                Some certificates need attention. Review and renew as needed.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {expiredCerts.length > 0 && (
+                  <span className="px-2 py-1 bg-red-500/20 text-red-400 rounded text-xs font-medium">
+                    {expiredCerts.length} expired certificate{expiredCerts.length !== 1 ? "s" : ""}
+                  </span>
+                )}
+                {criticalCerts.length > 0 && (
+                  <span className="px-2 py-1 bg-red-500/20 text-red-400 rounded text-xs font-medium">
+                    {criticalCerts.length} expiring within 7 days
+                  </span>
+                )}
+                {expiringCerts.filter(c => !criticalCerts.includes(c)).length > 0 && (
+                  <span className="px-2 py-1 bg-secondary text-muted-foreground rounded text-xs font-medium">
+                    {expiringCerts.filter(c => !criticalCerts.includes(c)).length} expiring within 30 days
+                  </span>
+                )}
+              </div>
+              {(expiredCerts.length > 0 || expiringCerts.length > 0) && (
+                <div className="mt-2 text-xs text-muted-foreground">
+                  Affected: {[...expiredCerts, ...expiringCerts].slice(0, 3).map(c => c.name || c.common_name).join(", ")}
+                  {[...expiredCerts, ...expiringCerts].length > 3 && ` +${[...expiredCerts, ...expiringCerts].length - 3} more`}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {certs.length === 0 ? (
         <div className="bg-card rounded-lg p-8 text-center text-muted-foreground">
           <Shield className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -121,6 +221,8 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
                     key={`${cert.name}-${idx}`}
                     className={`border-b border-border last:border-0 hover:bg-secondary transition-colors ${
                       isExpired(cert) ? "opacity-50" : ""
+                    } ${
+                      isExpiringSoon(cert, 7) ? "bg-red-500/5" : isExpiringSoon(cert, 30) ? "bg-secondary/50" : ""
                     }`}
                   >
                     <td className="p-4">
@@ -144,7 +246,7 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
                     <td className="p-4">
                       <div className="flex gap-2">
                         {hasPrivateKey(cert) && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-green-500/20 text-green-400">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                             <Key className="h-3 w-3" />
                             Private
                           </span>
@@ -169,8 +271,18 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
                             Expired
                           </span>
                         )}
+                        {isExpiringSoon(cert, 7) && (
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-red-500/20 text-red-400">
+                            Expiring Soon
+                          </span>
+                        )}
+                        {!isExpiringSoon(cert, 7) && isExpiringSoon(cert, 30) && (
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground">
+                            Expiring
+                          </span>
+                        )}
                         {isTrusted(cert) && (
-                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-green-500/20 text-green-400">
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                             Trusted
                           </span>
                         )}
@@ -179,7 +291,7 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
                             CA
                           </span>
                         )}
-                        {!isExpired(cert) && !isTrusted(cert) && !isCA(cert) && (
+                        {!isExpired(cert) && !isExpiringSoon(cert, 30) && !isTrusted(cert) && !isCA(cert) && (
                           <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-muted-foreground">
                             Valid
                           </span>

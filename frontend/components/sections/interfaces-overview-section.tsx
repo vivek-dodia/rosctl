@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Network, Wifi, Layers, Link2, ArrowRight, Cable, Radio } from "lucide-react"
+import { useEffect, useState, useCallback, useRef } from "react"
+import { Loader2, RefreshCw, Network, Wifi, Layers, Link2, ArrowRight, Cable, Radio, ArrowDown, ArrowUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -19,6 +19,25 @@ interface InterfaceData {
   comment?: string
   last_link_up_time?: string
   link_downs?: string
+  rx_byte?: string
+  tx_byte?: string
+  rx_packet?: string
+  tx_packet?: string
+}
+
+interface TrafficRate {
+  rx: number  // bytes per second
+  tx: number
+}
+
+interface TrafficHistory {
+  [interfaceName: string]: {
+    lastRx: number
+    lastTx: number
+    lastTime: number
+    rxHistory: number[]  // last N rate samples
+    txHistory: number[]
+  }
 }
 
 interface VlanInterface {
@@ -54,6 +73,8 @@ interface InterfacesOverviewSectionProps {
 
 type TabType = "all" | "ethernet" | "vlan" | "bonding" | "bridge" | "wireless" | "tunnel"
 
+const MAX_TRAFFIC_HISTORY = 8
+
 export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOverviewSectionProps) {
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [vlans, setVlans] = useState<VlanInterface[]>([])
@@ -62,6 +83,8 @@ export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOv
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabType>("all")
+  const [trafficRates, setTrafficRates] = useState<{ [name: string]: TrafficRate }>({})
+  const trafficHistoryRef = useRef<TrafficHistory>({})
 
   const fetchAllData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -75,10 +98,56 @@ export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOv
         api.executeCommand(deviceId, "/interface/bridge/print").catch(() => ({ success: false, data: [] })),
       ])
 
-      setInterfaces(ifaceResult.success && ifaceResult.data ? ifaceResult.data as InterfaceData[] : [])
+      const ifaceData = ifaceResult.success && ifaceResult.data ? ifaceResult.data as InterfaceData[] : []
+      setInterfaces(ifaceData)
       setVlans(vlanResult.success && vlanResult.data ? vlanResult.data as VlanInterface[] : [])
       setBonds(bondResult.success && bondResult.data ? bondResult.data as BondingInterface[] : [])
       setBridges(bridgeResult.success && bridgeResult.data ? bridgeResult.data as BridgeInterface[] : [])
+
+      // Calculate traffic rates
+      const now = Date.now()
+      const newRates: { [name: string]: TrafficRate } = {}
+      const history = trafficHistoryRef.current
+
+      for (const iface of ifaceData) {
+        if (!iface.name || !iface.rx_byte || !iface.tx_byte) continue
+
+        const rxBytes = parseInt(iface.rx_byte) || 0
+        const txBytes = parseInt(iface.tx_byte) || 0
+
+        if (history[iface.name]) {
+          const prev = history[iface.name]
+          const timeDelta = (now - prev.lastTime) / 1000 // seconds
+
+          if (timeDelta > 0) {
+            const rxRate = Math.max(0, (rxBytes - prev.lastRx) / timeDelta)
+            const txRate = Math.max(0, (txBytes - prev.lastTx) / timeDelta)
+
+            newRates[iface.name] = { rx: rxRate, tx: txRate }
+
+            // Update history
+            history[iface.name] = {
+              lastRx: rxBytes,
+              lastTx: txBytes,
+              lastTime: now,
+              rxHistory: [...prev.rxHistory, rxRate].slice(-MAX_TRAFFIC_HISTORY),
+              txHistory: [...prev.txHistory, txRate].slice(-MAX_TRAFFIC_HISTORY),
+            }
+          }
+        } else {
+          // First sample - initialize history
+          history[iface.name] = {
+            lastRx: rxBytes,
+            lastTx: txBytes,
+            lastTime: now,
+            rxHistory: [],
+            txHistory: [],
+          }
+        }
+      }
+
+      trafficHistoryRef.current = history
+      setTrafficRates(newRates)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch interface data")
     } finally {
@@ -126,6 +195,17 @@ export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOv
     if (type === "bridge") return <Cable className="h-4 w-4" />
     return <Network className="h-4 w-4" />
   }
+
+  const formatRate = (bytesPerSecond: number): string => {
+    if (bytesPerSecond < 1024) return `${bytesPerSecond.toFixed(0)} B/s`
+    if (bytesPerSecond < 1024 * 1024) return `${(bytesPerSecond / 1024).toFixed(1)} KB/s`
+    if (bytesPerSecond < 1024 * 1024 * 1024) return `${(bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s`
+    return `${(bytesPerSecond / 1024 / 1024 / 1024).toFixed(2)} GB/s`
+  }
+
+  // Calculate total throughput for overview
+  const totalRxRate = Object.values(trafficRates).reduce((sum, r) => sum + r.rx, 0)
+  const totalTxRate = Object.values(trafficRates).reduce((sum, r) => sum + r.tx, 0)
 
   if (loading) {
     return (
@@ -182,6 +262,18 @@ export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOv
           <div className="text-xs text-muted-foreground mt-1">
             {runningInterfaces} up, {downInterfaces} down
           </div>
+          {(totalRxRate > 0 || totalTxRate > 0) && (
+            <div className="flex items-center gap-2 mt-2 pt-2 border-t border-border text-xs">
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <ArrowDown className="h-3 w-3" />
+                {formatRate(totalRxRate)}
+              </span>
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <ArrowUp className="h-3 w-3" />
+                {formatRate(totalTxRate)}
+              </span>
+            </div>
+          )}
         </button>
 
         <button
@@ -290,7 +382,6 @@ export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOv
                     <th className="p-3 text-left font-medium">Name</th>
                     <th className="p-3 text-left font-medium">Type</th>
                     <th className="p-3 text-left font-medium">MAC Address</th>
-                    <th className="p-3 text-left font-medium">MTU</th>
                     <th className="p-3 text-left font-medium">Status</th>
                   </tr>
                 </thead>
@@ -313,9 +404,6 @@ export function InterfacesOverviewSection({ deviceId, onNavigate }: InterfacesOv
                       </td>
                       <td className="p-3">
                         <code className="text-sm text-muted-foreground">{iface.mac_address || "-"}</code>
-                      </td>
-                      <td className="p-3">
-                        <span className="text-sm text-muted-foreground">{iface.actual_mtu || iface.mtu || "-"}</span>
                       </td>
                       <td className="p-3">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${

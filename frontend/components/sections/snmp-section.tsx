@@ -110,8 +110,8 @@ export function SnmpSection({ deviceId }: SnmpSectionProps) {
       {/* Status Card */}
       <div className="bg-card rounded-lg p-4">
         <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg ${isEnabled ? "bg-green-500/20" : "bg-secondary"}`}>
-            <Activity className={`h-5 w-5 ${isEnabled ? "text-green-400" : "text-muted-foreground"}`} />
+          <div className={`p-2 rounded-lg ${isEnabled ? "bg-secondary" : "bg-secondary"}`}>
+            <Activity className={`h-5 w-5 ${isEnabled ? "text-foreground" : "text-muted-foreground"}`} />
           </div>
           <div>
             <div className="font-medium text-foreground">SNMP Service</div>
@@ -120,7 +120,7 @@ export function SnmpSection({ deviceId }: SnmpSectionProps) {
             </div>
           </div>
           <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-            isEnabled ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+            isEnabled ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
           }`}>
             {isEnabled ? "Enabled" : "Disabled"}
           </span>
@@ -225,7 +225,7 @@ export function SnmpSection({ deviceId }: SnmpSectionProps) {
                       <td className="p-4">
                         <div className="flex gap-2">
                           {community.read_access === "true" && (
-                            <span className="px-2 py-0.5 rounded text-xs bg-green-500/20 text-green-400">Read</span>
+                            <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">Read</span>
                           )}
                           {community.write_access === "true" && (
                             <span className="px-2 py-0.5 rounded text-xs bg-secondary text-foreground">Write</span>
@@ -236,7 +236,7 @@ export function SnmpSection({ deviceId }: SnmpSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           community.disabled === "true"
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {community.disabled === "true" ? "Disabled" : "Enabled"}
                         </span>

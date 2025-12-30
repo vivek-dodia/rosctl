@@ -115,9 +115,9 @@ export function IpsecSection({ deviceId }: IpsecSectionProps) {
 
   const getStateColor = (state: string | undefined) => {
     switch (state) {
-      case "established": return "bg-green-500/20 text-green-400"
-      case "connecting": return "bg-yellow-500/20 text-yellow-400"
-      case "dying": return "bg-red-500/20 text-red-400"
+      case "established": return "bg-secondary text-foreground"
+      case "connecting": return "bg-secondary text-muted-foreground"
+      case "dying": return "bg-secondary text-muted-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -238,7 +238,7 @@ export function IpsecSection({ deviceId }: IpsecSectionProps) {
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           peer.nat_traversal === "true"
-                            ? "bg-yellow-500/20 text-yellow-400"
+                            ? "bg-secondary text-foreground"
                             : "bg-secondary text-muted-foreground"
                         }`}>
                           {peer.nat_traversal === "true" ? "Yes" : "No"}
@@ -308,7 +308,7 @@ export function IpsecSection({ deviceId }: IpsecSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           isDisabled(peer)
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {isDisabled(peer) ? "Disabled" : "Enabled"}
                         </span>
@@ -369,7 +369,7 @@ export function IpsecSection({ deviceId }: IpsecSectionProps) {
                       </td>
                       <td className="p-4">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                          policy.action === "encrypt" ? "bg-green-500/20 text-green-400" : "bg-secondary text-muted-foreground"
+                          policy.action === "encrypt" ? "bg-secondary text-foreground" : "bg-secondary text-muted-foreground"
                         }`}>
                           {policy.action || "encrypt"}
                         </span>
@@ -383,7 +383,7 @@ export function IpsecSection({ deviceId }: IpsecSectionProps) {
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                           isDisabled(policy)
                             ? "bg-secondary text-muted-foreground"
-                            : "bg-green-500/20 text-green-400"
+                            : "bg-secondary text-foreground"
                         }`}>
                           {isDisabled(policy) ? "Disabled" : "Enabled"}
                         </span>

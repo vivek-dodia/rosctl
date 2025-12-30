@@ -106,15 +106,15 @@ export function UpsSection({ deviceId }: UpsSectionProps) {
   const load = parseInt(status.load || "0") || 0
 
   const getBatteryColor = (charge: number) => {
-    if (charge > 75) return "text-green-400"
-    if (charge > 40) return "text-yellow-400"
-    return "text-red-400"
+    if (charge > 75) return "text-foreground"
+    if (charge > 40) return "text-muted-foreground"
+    return "text-muted-foreground"
   }
 
   const getBatteryBg = (charge: number) => {
-    if (charge > 75) return "bg-green-500/20"
-    if (charge > 40) return "bg-yellow-500/20"
-    return "bg-red-500/20"
+    if (charge > 75) return "bg-secondary"
+    if (charge > 40) return "bg-secondary"
+    return "bg-secondary"
   }
 
   return (
@@ -130,11 +130,11 @@ export function UpsSection({ deviceId }: UpsSectionProps) {
       {/* Status Card */}
       <div className="bg-card rounded-lg p-4">
         <div className="flex items-center gap-3 mb-4">
-          <div className={`p-2 rounded-lg ${onBattery ? "bg-yellow-500/20" : "bg-green-500/20"}`}>
+          <div className={`p-2 rounded-lg ${onBattery ? "bg-secondary" : "bg-secondary"}`}>
             {onBattery ? (
-              <Battery className="h-5 w-5 text-yellow-400" />
+              <Battery className="h-5 w-5 text-muted-foreground" />
             ) : (
-              <BatteryCharging className="h-5 w-5 text-green-400" />
+              <BatteryCharging className="h-5 w-5 text-foreground" />
             )}
           </div>
           <div>
@@ -144,7 +144,7 @@ export function UpsSection({ deviceId }: UpsSectionProps) {
             </div>
           </div>
           <span className={`ml-auto px-2 py-0.5 rounded text-xs font-medium ${
-            onBattery ? "bg-yellow-500/20 text-yellow-400" : "bg-green-500/20 text-green-400"
+            onBattery ? "bg-secondary text-muted-foreground" : "bg-secondary text-foreground"
           }`}>
             {onBattery ? "On Battery" : "On Line"}
           </span>

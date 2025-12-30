@@ -90,16 +90,16 @@ export function DhcpLeasesSection({ deviceId, refreshKey }: DhcpLeasesSectionPro
 
   const getStatusIcon = (status: string | undefined) => {
     switch (status) {
-      case "bound": return <CheckCircle className="h-4 w-4 text-green-400" />
-      case "waiting": return <Clock className="h-4 w-4 text-yellow-400" />
+      case "bound": return <CheckCircle className="h-4 w-4 text-foreground" />
+      case "waiting": return <Clock className="h-4 w-4 text-muted-foreground" />
       default: return <AlertCircle className="h-4 w-4 text-muted-foreground" />
     }
   }
 
   const getStatusColor = (status: string | undefined) => {
     switch (status) {
-      case "bound": return "bg-green-500/20 text-green-400"
-      case "waiting": return "bg-yellow-500/20 text-yellow-400"
+      case "bound": return "bg-secondary text-foreground"
+      case "waiting": return "bg-secondary text-muted-foreground"
       default: return "bg-secondary text-muted-foreground"
     }
   }
@@ -162,11 +162,11 @@ export function DhcpLeasesSection({ deviceId, refreshKey }: DhcpLeasesSectionPro
           <div className="text-sm text-muted-foreground">Total</div>
         </div>
         <div className="bg-card rounded-lg p-3">
-          <div className="text-2xl font-bold text-green-400">{boundCount}</div>
+          <div className="text-2xl font-bold text-foreground">{boundCount}</div>
           <div className="text-sm text-muted-foreground">Bound</div>
         </div>
         <div className="bg-card rounded-lg p-3">
-          <div className="text-2xl font-bold text-yellow-400">{waitingCount}</div>
+          <div className="text-2xl font-bold text-muted-foreground">{waitingCount}</div>
           <div className="text-sm text-muted-foreground">Waiting</div>
         </div>
         <div className="bg-card rounded-lg p-3">

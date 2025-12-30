@@ -206,7 +206,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                             ? "bg-secondary text-muted-foreground"
                             : isRunning(iface)
                             ? "bg-secondary text-foreground"
-                            : "bg-destructive/10 text-destructive"
+                            : "bg-secondary text-muted-foreground"
                         }`}
                       >
                         {isDisabled(iface) ? "disabled" : isRunning(iface) ? "up" : "down"}

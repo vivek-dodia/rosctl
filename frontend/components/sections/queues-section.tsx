@@ -208,7 +208,7 @@ export function QueuesSection({ deviceId }: QueuesSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(queue)
-                              ? "bg-destructive/10 text-destructive"
+                              ? "bg-secondary text-muted-foreground"
                               : "bg-secondary text-foreground"
                           }`}
                         >
@@ -273,7 +273,7 @@ export function QueuesSection({ deviceId }: QueuesSectionProps) {
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
                             isDisabled(queue)
-                              ? "bg-destructive/10 text-destructive"
+                              ? "bg-secondary text-muted-foreground"
                               : "bg-secondary text-foreground"
                           }`}
                         >

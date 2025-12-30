@@ -98,7 +98,7 @@ export function PppSecretsSection({ deviceId }: PppSecretsSectionProps) {
             <div className="text-sm text-muted-foreground">Total Users</div>
           </div>
           <div className="bg-card rounded-lg p-3">
-            <div className="text-2xl font-bold text-green-400">{activeCount}</div>
+            <div className="text-2xl font-bold text-foreground">{activeCount}</div>
             <div className="text-sm text-muted-foreground">Active</div>
           </div>
         </div>
@@ -160,7 +160,7 @@ export function PppSecretsSection({ deviceId }: PppSecretsSectionProps) {
                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                         secret.disabled === "true"
                           ? "bg-secondary text-muted-foreground"
-                          : "bg-green-500/20 text-green-400"
+                          : "bg-secondary text-foreground"
                       }`}>
                         {secret.disabled === "true" ? "Disabled" : "Enabled"}
                       </span>

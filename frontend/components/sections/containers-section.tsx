@@ -58,11 +58,11 @@ export function ContainersSection({ deviceId }: ContainersSectionProps) {
   const getStatusIcon = (status: string = "") => {
     switch (status.toLowerCase()) {
       case "running":
-        return <Play className="h-4 w-4 text-green-500" />
+        return <Play className="h-4 w-4 text-foreground" />
       case "stopped":
         return <Square className="h-4 w-4 text-muted-foreground" />
       case "paused":
-        return <Pause className="h-4 w-4 text-yellow-500" />
+        return <Pause className="h-4 w-4 text-muted-foreground" />
       default:
         return <Box className="h-4 w-4 text-muted-foreground" />
     }
@@ -71,11 +71,11 @@ export function ContainersSection({ deviceId }: ContainersSectionProps) {
   const getStatusColor = (status: string = "") => {
     switch (status.toLowerCase()) {
       case "running":
-        return "bg-green-500/20 text-green-400"
+        return "bg-secondary text-foreground"
       case "stopped":
         return "bg-secondary text-muted-foreground"
       case "paused":
-        return "bg-yellow-500/20 text-yellow-400"
+        return "bg-secondary text-muted-foreground"
       case "extracting":
       case "downloading":
         return "bg-secondary text-muted-foreground"
