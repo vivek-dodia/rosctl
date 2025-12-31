@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Package, Check, X, Download } from "lucide-react"
+import { Loader2, RefreshCw, Package, Check, X, Download, ArrowUpCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
+import { api, FirmwareCheckResponse } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface PackageData {
@@ -21,6 +21,7 @@ interface PackagesSectionProps {
 
 export function PackagesSection({ deviceId }: PackagesSectionProps) {
   const [packages, setPackages] = useState<PackageData[]>([])
+  const [firmwareUpdate, setFirmwareUpdate] = useState<FirmwareCheckResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,7 +31,19 @@ export function PackagesSection({ deviceId }: PackagesSectionProps) {
     try {
       const result = await api.executeCommand(deviceId, "/system/package/print")
       if (result.success && result.data) {
-        setPackages(result.data as PackageData[])
+        const pkgs = result.data as PackageData[]
+        setPackages(pkgs)
+
+        // Check for RouterOS firmware updates
+        const routerosPkg = pkgs.find(p => p.name === "routeros")
+        if (routerosPkg?.version) {
+          try {
+            const check = await api.checkFirmwareUpdate(routerosPkg.version)
+            setFirmwareUpdate(check)
+          } catch {
+            // Silently fail firmware check
+          }
+        }
       } else {
         setError(result.error || "Failed to fetch packages")
       }
@@ -120,9 +133,23 @@ export function PackagesSection({ deviceId }: PackagesSectionProps) {
                       </div>
                     </td>
                     <td className="p-4">
-                      <code className="text-sm text-muted-foreground bg-secondary px-2 py-0.5 rounded">
-                        {pkg.version || "-"}
-                      </code>
+                      <div className="flex items-center gap-2">
+                        <code className="text-sm text-muted-foreground bg-secondary px-2 py-0.5 rounded">
+                          {pkg.version || "-"}
+                        </code>
+                        {pkg.name === "routeros" && firmwareUpdate?.update_available && (
+                          <a
+                            href={firmwareUpdate.link || "https://mikrotik.com/download"}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                            title={`Update available: ${firmwareUpdate.latest_version}`}
+                          >
+                            <ArrowUpCircle className="h-3 w-3" />
+                            {firmwareUpdate.latest_version}
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td className="p-4">
                       <span className="text-sm text-muted-foreground">{pkg.build_time || "-"}</span>
