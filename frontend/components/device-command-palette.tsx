@@ -201,7 +201,7 @@ interface QuickAction {
 
 const quickActions: QuickAction[] = [
   { id: "refresh", label: "Refresh Data", icon: RotateCw, keywords: ["refresh", "reload", "update"], shortcut: "R" },
-  { id: "dashboard", label: "Back to Dashboard", icon: ArrowLeft, keywords: ["dashboard", "back", "home", "exit"], shortcut: "D" },
+  { id: "devices", label: "Back to Devices", icon: ArrowLeft, keywords: ["devices", "back", "home", "exit", "list"], shortcut: "D" },
 ]
 
 // Recent sections storage key
@@ -214,7 +214,7 @@ interface DeviceCommandPaletteProps {
   activeSection: string
   onSectionChange: (section: string) => void
   onRefresh?: () => void
-  onNavigateDashboard?: () => void
+  onNavigateToDevices?: () => void
   deviceId: string
 }
 
@@ -224,7 +224,7 @@ export function DeviceCommandPalette({
   activeSection,
   onSectionChange,
   onRefresh,
-  onNavigateDashboard,
+  onNavigateToDevices,
   deviceId,
 }: DeviceCommandPaletteProps) {
   const [recentSections, setRecentSections] = useState<string[]>([])
@@ -262,8 +262,8 @@ export function DeviceCommandPalette({
       onOpenChange(false)
       return
     }
-    if (id === "dashboard" && onNavigateDashboard) {
-      onNavigateDashboard()
+    if (id === "devices" && onNavigateToDevices) {
+      onNavigateToDevices()
       onOpenChange(false)
       return
     }
@@ -272,7 +272,7 @@ export function DeviceCommandPalette({
     saveToRecent(id)
     onSectionChange(id)
     onOpenChange(false)
-  }, [onSectionChange, onOpenChange, onRefresh, onNavigateDashboard, saveToRecent])
+  }, [onSectionChange, onOpenChange, onRefresh, onNavigateToDevices, saveToRecent])
 
   // Get recent menu items
   const recentMenuItems = recentSections

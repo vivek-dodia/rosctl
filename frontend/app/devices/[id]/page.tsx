@@ -114,6 +114,7 @@ import { ProfileSection } from "@/components/sections/profile-section"
 import { SystemOverviewSection } from "@/components/sections/system-overview-section"
 import { BackupsSection } from "@/components/sections/backups-section"
 import { Terminal } from "@/components/terminal"
+import { DeviceCommandPalette } from "@/components/device-command-palette"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
@@ -131,6 +132,7 @@ export default function DevicePage() {
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true)
@@ -168,6 +170,19 @@ export default function DevicePage() {
     }
   }, [id])
 
+  // Keyboard shortcut for command palette
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault()
+        setCommandPaletteOpen(true)
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [])
+
   const handleDelete = async () => {
     if (!device) return
     if (!confirm(`Are you sure you want to remove "${device.identity || device.name || device.host}"?`)) {
@@ -175,7 +190,7 @@ export default function DevicePage() {
     }
     try {
       await api.deleteDevice(device.id)
-      router.push("/dashboard")
+      router.push("/devices")
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to delete device")
     }
@@ -547,6 +562,15 @@ export default function DevicePage() {
         onDeviceUpdated={fetchDevice}
       />
 
+      <DeviceCommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        activeSection={activeSection || "interfaces"}
+        onSectionChange={setActiveSection}
+        onRefresh={handleRefresh}
+        onNavigateToDevices={() => router.push("/devices")}
+        deviceId={String(device.id)}
+      />
     </div>
   )
 }

@@ -3,10 +3,10 @@
 import { useEffect, useState, useCallback } from "react"
 import {
   Loader2, RefreshCw, Server, Cpu, HardDrive, MemoryStick,
-  Clock, Zap, Shield, Thermometer, Activity, Info, Hash
+  Clock, Zap, Shield, Thermometer, Activity, Info, Hash, ArrowUpCircle
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
+import { api, FirmwareCheckResponse } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 
 interface ResourceData {
@@ -71,6 +71,7 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
   const [license, setLicense] = useState<LicenseData | null>(null)
   const [health, setHealth] = useState<HealthData[] | null>(null)
   const [clock, setClock] = useState<ClockData | null>(null)
+  const [firmwareUpdate, setFirmwareUpdate] = useState<FirmwareCheckResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -109,6 +110,19 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
       if (clockRes.success && clockRes.data) {
         const data = Array.isArray(clockRes.data) ? clockRes.data[0] : clockRes.data
         setClock(data as ClockData)
+      }
+
+      // Check for firmware updates if we have a version
+      if (resourcesRes.success && resourcesRes.data) {
+        const resData = Array.isArray(resourcesRes.data) ? resourcesRes.data[0] : resourcesRes.data
+        if (resData.version) {
+          try {
+            const firmwareCheck = await api.checkFirmwareUpdate(resData.version)
+            setFirmwareUpdate(firmwareCheck)
+          } catch {
+            // Silently fail firmware check - not critical
+          }
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch system data")
@@ -215,9 +229,23 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
               {routerboard?.model || resources?.board_name || "RouterOS Device"}
             </p>
             <div className="flex flex-wrap items-center gap-3 mt-3">
-              <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground">
-                {resources?.version || "Unknown"}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground">
+                  {resources?.version || "Unknown"}
+                </span>
+                {firmwareUpdate?.update_available && (
+                  <a
+                    href={firmwareUpdate.link || "https://mikrotik.com/download"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                    title={`Update available: ${firmwareUpdate.latest_version}`}
+                  >
+                    <ArrowUpCircle className="h-3.5 w-3.5" />
+                    {firmwareUpdate.latest_version}
+                  </a>
+                )}
+              </div>
               <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-secondary text-muted-foreground">
                 {resources?.architecture_name || "Unknown arch"}
               </span>

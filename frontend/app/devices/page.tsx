@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback, useRef } from "react"
+import { useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { DevicesTable } from "@/components/devices-table"
@@ -8,7 +9,8 @@ import { DevicesToolbar } from "@/components/devices-toolbar"
 import { api, Device } from "@/lib/api"
 import { Loader2, RefreshCw } from "lucide-react"
 
-export default function DashboardPage() {
+export default function DevicesPage() {
+  const searchParams = useSearchParams()
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -16,7 +18,7 @@ export default function DashboardPage() {
   const statusCheckInterval = useRef<NodeJS.Timeout | null>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("status") || "all")
   const [groupFilter, setGroupFilter] = useState<string>("all")
   const [selectedDevices, setSelectedDevices] = useState<number[]>([])
 

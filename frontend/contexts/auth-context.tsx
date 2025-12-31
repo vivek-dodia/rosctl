@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!isAuthenticated && !isPublicPath) {
         router.push("/login")
       } else if (isAuthenticated && pathname === "/login") {
-        router.push("/dashboard")
+        router.push("/devices")
       }
     }
   }, [isAuthenticated, isLoading, isLoggingOut, pathname, router])
@@ -121,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(response.user)
     saveUserToStorage(response.user)
     setIsAuthenticated(true)
-    router.push("/dashboard")
+    router.push("/devices")
   }
 
   const logout = () => {

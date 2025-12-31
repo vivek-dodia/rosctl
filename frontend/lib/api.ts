@@ -364,6 +364,18 @@ class ApiClient {
     const token = this.getToken();
     return `${API_BASE_URL}/backups/${backupId}/download?token=${token || ""}`;
   }
+
+  // Firmware
+  async getLatestFirmware(): Promise<FirmwareVersionsResponse> {
+    return this.request<FirmwareVersionsResponse>("/firmware");
+  }
+
+  async checkFirmwareUpdate(currentVersion: string): Promise<FirmwareCheckResponse> {
+    return this.request<FirmwareCheckResponse>("/firmware/check", {
+      method: "POST",
+      body: JSON.stringify({ current_version: currentVersion }),
+    });
+  }
 }
 
 // Types
@@ -644,6 +656,28 @@ export interface GitHubPushResponse {
   commit_sha: string | null;
   commit_url: string | null;
   message: string;
+}
+
+// Firmware types
+export interface FirmwareVersion {
+  version: string;
+  release_date: string;
+  channel: string;
+  link: string;
+}
+
+export interface FirmwareVersionsResponse {
+  stable: FirmwareVersion | null;
+  long_term: FirmwareVersion | null;
+  cached_at: string | null;
+}
+
+export interface FirmwareCheckResponse {
+  update_available: boolean;
+  current_version: string;
+  latest_version: string | null;
+  channel: string | null;
+  link: string | null;
 }
 
 // Singleton instance

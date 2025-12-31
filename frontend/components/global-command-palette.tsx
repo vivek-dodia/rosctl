@@ -4,7 +4,6 @@ import * as React from "react"
 import { useCallback, useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import {
-  LayoutDashboard,
   Zap,
   Settings,
   UserPlus,
@@ -114,9 +113,6 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
 
   const handleSelectAction = useCallback((action: string) => {
     switch (action) {
-      case "dashboard":
-        router.push("/dashboard")
-        break
       case "settings":
         router.push("/settings")
         break
@@ -161,16 +157,6 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
 
         {/* Quick Actions */}
         <CommandGroup heading="Quick Actions">
-          <CommandItem
-            value="dashboard home devices"
-            onSelect={() => handleSelectAction("dashboard")}
-          >
-            <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
-            <span className="font-medium">Go to Dashboard</span>
-            <CommandShortcut>
-              <kbd className="px-1.5 py-0.5 rounded bg-muted/50 border border-border/30 text-[10px]">⌘D</kbd>
-            </CommandShortcut>
-          </CommandItem>
           <CommandItem
             value="settings preferences configuration"
             onSelect={() => handleSelectAction("settings")}
