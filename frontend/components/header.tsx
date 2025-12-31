@@ -24,7 +24,7 @@ export function Header() {
 
   return (
     <header className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-2.5 bg-background">
-      <Link href="/dashboard" className="text-xl font-bold text-foreground tracking-tight hover:text-foreground transition-colors">
+      <Link href="/devices" className="text-xl font-bold text-foreground tracking-tight hover:text-foreground transition-colors">
         rosctl
       </Link>
 

@@ -17,11 +17,10 @@ rosctl is a RouterOS fleet manager that supports three connection modes:
 │  │   Frontend   │  │   Backend    │  │   NanoMQ    │  │   SSH Sessions    │        │
 │  │   (Next.js)  │  │   (FastAPI)  │  │   (MQTT)    │  │    (asyncssh)     │        │
 │  │              │  │              │  │             │  │                   │        │
-│  │  • Dashboard │  │  • REST API  │  │  • Broker   │  │  • 1 per terminal │        │
-│  │  • Devices   │  │  • WS proxy  │  │  • :1883    │  │  • Direct mode    │        │
-│  │  • Terminal  │  │  • MQTT sub  │  │             │  │    only           │        │
-│  │  • Enrollment│  │  • Agent WS  │  │             │  │                   │        │
-│  │  • Settings  │  │  • Handlers  │  │             │  │                   │        │
+│  │  • Devices   │  │  • REST API  │  │  • Broker   │  │  • 1 per terminal │        │
+│  │  • Terminal  │  │  • WS proxy  │  │  • :1883    │  │  • Direct mode    │        │
+│  │  • Enrollment│  │  • MQTT sub  │  │             │  │    only           │        │
+│  │  • Settings  │  │  • Agent WS  │  │             │  │                   │        │
 │  └──────────────┘  └──────────────┘  └─────────────┘  └───────────────────┘        │
 │         │                 │                 │                                       │
 │         └────────┬────────┘                 │                                       │
@@ -197,6 +196,13 @@ POST   /api/v1/agent/ws/send/{serial}  # Send command to connected agent
 GET    /api/v1/settings/public         # Public settings (no auth)
 GET    /api/v1/settings                # Get settings (auth required)
 PUT    /api/v1/settings                # Update settings (admin+)
+```
+
+### Firmware
+
+```
+GET    /api/v1/firmware                # Get latest RouterOS versions (stable + LTS)
+POST   /api/v1/firmware/check          # Check if update available for a version
 ```
 
 ### Terminal
@@ -673,8 +679,8 @@ This prevents RouterOS API errors (which include the full login command) from ex
 ## Frontend Pages
 
 ```
-/                       # Dashboard - fleet overview
-/devices                # Device list with status
+/                       # Landing page
+/devices                # Device list with status (default after login)
 /devices/[id]           # Device detail with sidebar menu sections:
                         #
                         #   Overview Sections (summary dashboards):
@@ -724,6 +730,7 @@ rosctl/
 │   │   │   ├── devices.py       # Device CRUD + commands
 │   │   │   ├── enrollment.py    # Agent enrollment
 │   │   │   ├── agent.py         # Agent polling/response + WebSocket
+│   │   │   ├── firmware.py      # Firmware version checking
 │   │   │   ├── settings.py      # System settings
 │   │   │   ├── terminal.py      # WebSocket SSH proxy
 │   │   │   ├── users.py         # User management
@@ -741,8 +748,8 @@ rosctl/
 │
 ├── frontend/
 │   ├── app/
-│   │   ├── page.tsx             # Dashboard
-│   │   ├── devices/             # Device pages
+│   │   ├── page.tsx             # Landing page
+│   │   ├── devices/             # Device list and detail pages
 │   │   ├── enrollment/          # Enrollment page
 │   │   ├── settings/            # Settings pages
 │   │   └── login/               # Login page
@@ -868,7 +875,7 @@ The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
 
 1. ~~**Command execution via MQTT** - Send commands to agent mode devices~~ ✅ Implemented
 2. **Background poller** - Periodic health checks, metric collection
-3. **Config backup** - Store and diff router configurations
+3. ~~**Config backup** - Store and diff router configurations~~ ✅ Implemented (with GitHub sync)
 4. **Bulk operations** - Run commands across multiple devices
 5. ~~**RBAC** - Role-based access (admin, operator, viewer)~~ ✅ Implemented
 6. ~~**MQTT Agent mode** - MQTT-based for NAT/CGNAT devices~~ ✅ Implemented
@@ -877,4 +884,4 @@ The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
 9. **Multi-tenancy** - Organizations with separate device pools
 10. **Audit logging** - Track all actions for compliance
 11. **SSH key auth** - Support key-based authentication
-12. **Firmware management** - Track and update RouterOS versions
+12. ~~**Firmware management** - Track and update RouterOS versions~~ ✅ Implemented (version tracking)

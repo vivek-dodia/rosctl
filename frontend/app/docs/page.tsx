@@ -8,7 +8,7 @@ export default function DocsPage() {
       <div className="space-y-4">
         <h1 className="text-4xl font-bold tracking-tight">Introduction</h1>
         <p className="text-xl text-muted-foreground">
-          Welcome to rosctl - the fleet management dashboard for RouterOS devices.
+          Welcome to rosctl - the fleet management controller for RouterOS devices.
         </p>
       </div>
 
@@ -17,8 +17,8 @@ export default function DocsPage() {
         <h2 className="text-2xl font-semibold tracking-tight">What is rosctl?</h2>
         <p className="text-muted-foreground leading-7">
           rosctl is a centralized management platform for MikroTik RouterBoards. It provides a unified
-          dashboard to monitor, configure, and manage your entire fleet of RouterOS devices from a
-          single interface.
+          interface to monitor, configure, and manage your entire fleet of RouterOS devices from a
+          single web application.
         </p>
         <p className="text-muted-foreground leading-7">
           Whether you're managing a handful of routers or hundreds of devices across multiple locations,
@@ -49,7 +49,7 @@ export default function DocsPage() {
           </li>
           <li className="flex items-start gap-3">
             <span className="text-foreground font-medium">Fleet overview</span>
-            - Dashboard with device health and alerts
+            - Device list with status, health indicators, and firmware tracking
           </li>
         </ul>
       </div>

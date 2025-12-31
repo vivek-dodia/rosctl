@@ -49,7 +49,7 @@ export default function MonitoringPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Device Health</h2>
         <p className="text-muted-foreground">
-          The dashboard shows device health at a glance:
+          The device list shows device health at a glance:
         </p>
         <div className="space-y-3">
           <div className="flex items-center gap-3">

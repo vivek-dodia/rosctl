@@ -88,7 +88,7 @@ Features    Features     Features      Features
 | Command Execution | ✅ | ✅ (fetch/exec) | ✅ (full) |
 | Terminal Access | ✅ | ❌ | ✅ |
 | Config Backup | ✅ | ❌ | ✅ |
-| Firmware Info | ✅ | ✅ | ✅ |
+| Firmware Version Check | ✅ | ✅ | ✅ |
 | Works Behind NAT | ❌ | ✅ | ✅ |
 | RouterOS Version | Any | 7.x + IoT pkg | 7.4+ + Container |
 | Hardware Support | Any | Any | ARM64/x86 only |
@@ -390,11 +390,11 @@ Each agent gets a unique token for authentication:
 - [ ] Real-time traffic metrics
 - [x] Config backup (with GitHub integration)
 - [ ] Config restore
-- [ ] Firmware update notifications
+- [x] Firmware update notifications (version tracking with update indicators)
 - [ ] Log streaming
 - [ ] Bulk operations for agent devices
 
-**Partially Completed:** December 2024 (Config Backup with GitHub sync)
+**Partially Completed:** December 2024 (Config Backup, Firmware Tracking)
 
 ### Phase 5: SaaS Readiness
 **Goal:** Multi-tenant production deployment

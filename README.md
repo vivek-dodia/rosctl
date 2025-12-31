@@ -1,6 +1,6 @@
 # rosctl
 
-RouterOS fleet management controller - manage your MikroTik devices from a single dashboard.
+RouterOS fleet management controller - manage your MikroTik devices from a centralized web interface.
 
 ## Features
 
@@ -11,7 +11,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
   - **Container Agent** - Go agent runs inside RouterOS container (full features, requires `container` package)
 - **SSH Terminal** - Browser-based terminal via xterm.js (Direct mode and Container Agent mode)
 - **Configuration Backups** - Export RouterOS configs with database storage and optional GitHub sync
-- **Fleet Overview** - Dashboard showing device status at a glance
+- **Firmware Version Tracking** - Check latest RouterOS versions and see which devices need updates
 - **Real-time Status** - See which devices are online/offline
 - **RouterOS API Integration** - Execute commands and view device info
 - **Neighbors Topology** - Interactive network topology view showing discovered LLDP/CDP neighbors with React Flow
@@ -19,6 +19,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a singl
 - **Section Overviews** - Quick summary dashboards for Interfaces, IP, Firewall, Routing, VPN, Tools, Switch, and Hotspot menus
 - **System Operations** - Reboot and shutdown devices directly from the UI
 - **Device Enrollment** - Self-registration flow for agent mode devices
+- **Global Search** - Quick device search with Cmd+K command palette
 - **Session Management** - Automatic logout on token expiry with toast notifications
 - **Full-Height UI** - Terminal, logs, and topology views use full available screen space
 
@@ -49,10 +50,10 @@ A lightweight Go agent (~5MB) runs inside a RouterOS container, maintaining a pe
 │  │   Frontend   │  │   Backend    │  │   NanoMQ    │  │   SSH Sessions    │  │
 │  │   (Next.js)  │  │   (FastAPI)  │  │   (MQTT)    │  │    (asyncssh)     │  │
 │  │              │  │              │  │             │  │                   │  │
-│  │  • Dashboard │  │  • REST API  │  │  • Broker   │  │  • 1 per terminal │  │
-│  │  • Devices   │  │  • WS proxy  │  │  • :1883    │  │  • Direct mode    │  │
-│  │  • Terminal  │  │  • MQTT sub  │  │             │  │                   │  │
-│  │  • Enrollment│  │  • Agent WS  │  │             │  │                   │  │
+│  │  • Devices   │  │  • REST API  │  │  • Broker   │  │  • 1 per terminal │  │
+│  │  • Terminal  │  │  • WS proxy  │  │  • :1883    │  │  • Direct mode    │  │
+│  │  • Enrollment│  │  • MQTT sub  │  │             │  │                   │  │
+│  │  • Settings  │  │  • Agent WS  │  │             │  │                   │  │
 │  └──────────────┘  └──────────────┘  └─────────────┘  └───────────────────┘  │
 │                                                                               │
 │  ┌──────────────┐                                                             │
@@ -265,17 +266,18 @@ Then use the generated script from the "Add Device" → "Container Agent" dialog
 rosctl/
 ├── backend/              # FastAPI backend
 │   ├── app/
-│   │   ├── api/          # REST endpoints + WebSocket terminal
+│   │   ├── api/          # REST endpoints (devices, auth, firmware, terminal, etc.)
 │   │   ├── core/         # Security, SSH manager, MQTT client, Agent manager
 │   │   ├── models/       # SQLAlchemy models
 │   │   └── schemas/      # Pydantic schemas
 │   └── alembic/          # Database migrations
 ├── frontend/             # Next.js 15 frontend
 │   ├── app/              # App router pages
-│   │   ├── devices/      # Device list and details
+│   │   ├── devices/      # Device list (/devices) and details (/devices/[id])
 │   │   ├── enrollment/   # Device enrollment page
 │   │   └── settings/     # Settings and user management
 │   ├── components/       # React components (shadcn/ui)
+│   │   └── sections/     # 50+ device detail section components
 │   └── lib/              # API client, utilities
 ├── agent/                # Go container agent
 │   ├── main.go           # Agent entry point
@@ -324,6 +326,8 @@ Once the backend is running:
 | PUT | `/api/v1/settings` | Update settings (admin+) |
 | GET | `/api/v1/users` | List users (superuser only) |
 | POST | `/api/v1/users` | Create user (superuser only) |
+| GET | `/api/v1/firmware` | Get latest RouterOS versions |
+| POST | `/api/v1/firmware/check` | Check if update available for version |
 
 ## Development
 

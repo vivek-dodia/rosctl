@@ -19,7 +19,7 @@ export default function QuickStartPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Step 2: Add a Device</h2>
         <p className="text-muted-foreground">
-          From the dashboard, click the <strong>Add Device</strong> button and fill in:
+          From the Devices page, click the <strong>Add Device</strong> button and fill in:
         </p>
         <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
           <li><strong>Name</strong> - A friendly name for the device</li>

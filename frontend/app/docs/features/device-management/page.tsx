@@ -9,10 +9,11 @@ export default function DeviceManagementPage() {
       </div>
 
       <div className="space-y-4">
-        <h2 className="text-2xl font-semibold tracking-tight">Dashboard Overview</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Devices Overview</h2>
         <p className="text-muted-foreground leading-7">
-          The main dashboard displays all your devices in a sortable, filterable table.
+          The Devices page displays all your devices in a sortable, filterable table.
           Each device shows its connection status, IP address, RouterOS version, and last seen time.
+          Use Cmd+K to quickly search and navigate to any device.
         </p>
       </div>
 
