@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback, useRef } from "react"
+import { Suspense, useEffect, useState, useCallback, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -9,7 +9,7 @@ import { DevicesToolbar } from "@/components/devices-toolbar"
 import { api, Device } from "@/lib/api"
 import { Loader2, RefreshCw } from "lucide-react"
 
-export default function DevicesPage() {
+function DevicesContent() {
   const searchParams = useSearchParams()
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
@@ -160,5 +160,25 @@ export default function DevicesPage() {
         </main>
       </div>
     </div>
+  )
+}
+
+export default function DevicesPage() {
+  return (
+    <Suspense fallback={
+      <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+        <Header />
+        <div className="h-full overflow-y-auto no-scrollbar">
+          <main className="flex gap-4 p-4 pt-14 min-h-full">
+            <Sidebar />
+            <div className="flex-1 flex items-center justify-center">
+              <Loader2 className="h-8 w-8 animate-spin text-foreground" />
+            </div>
+          </main>
+        </div>
+      </div>
+    }>
+      <DevicesContent />
+    </Suspense>
   )
 }

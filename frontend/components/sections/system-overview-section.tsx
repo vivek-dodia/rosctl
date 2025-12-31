@@ -391,10 +391,32 @@ export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) 
             </div>
             {needsUpgrade && (
               <div className="flex justify-between items-center py-2 bg-yellow-500/10 -mx-5 px-5 rounded-lg">
-                <span className="text-sm text-yellow-400">Upgrade Available</span>
+                <span className="text-sm text-yellow-400">Firmware Upgrade Available</span>
                 <span className="text-sm font-medium text-yellow-400">
                   {routerboard?.upgrade_firmware}
                 </span>
+              </div>
+            )}
+            <div className="flex justify-between items-center py-2 border-b border-border/50">
+              <span className="text-sm text-muted-foreground">RouterOS Version</span>
+              <span className="text-sm font-medium text-foreground">
+                {resources?.version || "-"}
+              </span>
+            </div>
+            {firmwareUpdate?.update_available && (
+              <div className="flex justify-between items-center py-2 bg-primary/10 -mx-5 px-5 rounded-lg">
+                <span className="text-sm text-primary flex items-center gap-2">
+                  <ArrowUpCircle className="h-4 w-4" />
+                  New RouterOS Available
+                </span>
+                <a
+                  href={firmwareUpdate.link || "https://mikrotik.com/download"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  {firmwareUpdate.latest_version}
+                </a>
               </div>
             )}
             <div className="flex justify-between items-center py-2">
