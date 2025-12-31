@@ -363,13 +363,33 @@ This means:
 - New packages are installed automatically when `package.json` changes
 - No need to rebuild the container for dependency updates
 
-### Rebuild After Changes
+### Rebuild After Code Changes
+
+After pulling new code (`git pull`), you need to rebuild the Docker images:
 
 ```bash
-# Rebuild specific service (only needed for Dockerfile changes)
-docker compose up -d --build backend
-docker compose up -d --build frontend
+# Rebuild all services
+docker compose up -d --build
 
+# Or rebuild specific services
+docker compose up -d --build frontend
+docker compose up -d --build backend
+```
+
+This is required because the code is copied into the images at build time. Without `--build`, Docker will run the old images with stale code.
+
+### Database Migrations
+
+If the pull includes database schema changes (new tables, columns, etc.), run migrations:
+
+```bash
+# Run Alembic migrations inside the backend container
+docker compose exec backend alembic upgrade head
+```
+
+You'll know migrations are needed if you see SQLAlchemy errors about missing columns/tables in the backend logs.
+
+```bash
 # View logs
 docker compose logs -f backend
 docker compose logs -f frontend
