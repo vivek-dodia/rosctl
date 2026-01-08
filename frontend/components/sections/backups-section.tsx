@@ -13,12 +13,10 @@ import {
   FileText,
   AlertCircle,
   Check,
-  X,
-  Eye,
   Loader2,
   Plus,
-  ExternalLink,
   Info,
+  Copy,
 } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 
@@ -43,9 +41,11 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
   const [creating, setCreating] = useState(false)
   const [settings, setSettings] = useState<Settings | null>(null)
 
-  // View backup modal state
+  // View backup state
   const [viewingBackup, setViewingBackup] = useState<BackupDetail | null>(null)
+  const [expandedId, setExpandedId] = useState<number | null>(null)
   const [viewLoading, setViewLoading] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   // Push to GitHub state
   const [pushingId, setPushingId] = useState<number | null>(null)
@@ -95,19 +95,46 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
 
   const handleViewBackup = async (backupId: number) => {
     try {
+      setExpandedId(backupId)
       setViewLoading(true)
       const backup = await api.getBackup(backupId)
       setViewingBackup(backup)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load backup")
+      setExpandedId(null)
     } finally {
       setViewLoading(false)
     }
   }
 
+  const handleCollapseBackup = () => {
+    setExpandedId(null)
+    // Delay clearing the data so animation can complete
+    setTimeout(() => setViewingBackup(null), 300)
+  }
+
   const handleDownloadBackup = (backupId: number) => {
     const url = api.getBackupDownloadUrl(backupId)
     window.open(url, "_blank")
+  }
+
+  const handleCopyConfig = async () => {
+    if (!viewingBackup?.config) return
+    try {
+      await navigator.clipboard.writeText(viewingBackup.config)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Fallback for older browsers
+      const textArea = document.createElement("textarea")
+      textArea.value = viewingBackup.config
+      document.body.appendChild(textArea)
+      textArea.select()
+      document.execCommand("copy")
+      document.body.removeChild(textArea)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
   }
 
   const handlePushToGitHub = async (backupId: number) => {
@@ -223,7 +250,7 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
 
       {/* Backups List */}
       {backups.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 bg-card rounded-lg gap-4">
+        <div className="flex flex-col items-center justify-center h-48 bg-card rounded-lg gap-4 border border-border">
           <Archive className="h-12 w-12 text-muted-foreground/50" />
           <div className="text-center">
             <p className="text-muted-foreground">No backups yet</p>
@@ -234,172 +261,213 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
         </div>
       ) : (
         <div className="bg-card rounded-lg border border-border overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-muted/30">
-              <tr className="text-left text-sm text-muted-foreground">
-                <th className="px-4 py-3 font-medium">Date</th>
-                <th className="px-4 py-3 font-medium">Version</th>
-                <th className="px-4 py-3 font-medium">Size</th>
-                <th className="px-4 py-3 font-medium">Git</th>
-                <th className="px-4 py-3 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {backups.map((backup) => (
-                <tr key={backup.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-muted-foreground" />
-                      <div>
-                        <span className="text-sm">
-                          {new Date(backup.created_at).toLocaleString()}
-                        </span>
-                        <span className="text-xs text-muted-foreground ml-2">
-                          ({formatDistanceToNow(new Date(backup.created_at), { addSuffix: true })})
-                        </span>
+          {/* Header */}
+          <div className="grid grid-cols-[1fr_100px_80px_100px_120px] bg-muted/30 text-left text-sm text-muted-foreground">
+            <div className="px-4 py-3 font-medium">Date</div>
+            <div className="px-4 py-3 font-medium">Version</div>
+            <div className="px-4 py-3 font-medium">Size</div>
+            <div className="px-4 py-3 font-medium">Git</div>
+            <div className="px-4 py-3 font-medium text-right">Actions</div>
+          </div>
+
+          {/* Rows */}
+          <div className="divide-y divide-border">
+            {backups.map((backup) => {
+              const isExpanded = expandedId === backup.id
+              const hasContent = viewingBackup?.id === backup.id
+              return (
+                <div key={backup.id}>
+                  {/* Row */}
+                  <div
+                    className={`grid grid-cols-[1fr_100px_80px_100px_120px] transition-colors cursor-pointer ${
+                      isExpanded ? "bg-muted/50" : "hover:bg-muted/20"
+                    }`}
+                    onClick={() => {
+                      if (isExpanded) {
+                        handleCollapseBackup()
+                      } else {
+                        handleViewBackup(backup.id)
+                      }
+                    }}
+                  >
+                    <div className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <span className="text-sm">
+                            {new Date(backup.created_at).toLocaleString()}
+                          </span>
+                          <span className="text-xs text-muted-foreground ml-2">
+                            ({formatDistanceToNow(new Date(backup.created_at), { addSuffix: true })})
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </td>
-                  <td className="px-4 py-3 text-sm">{backup.version}</td>
-                  <td className="px-4 py-3 text-sm text-muted-foreground">
-                    {formatBytes(backup.size_bytes)}
-                  </td>
-                  <td className="px-4 py-3">
-                    {backup.git_pushed ? (
-                      <div className="flex items-center gap-2 text-sm text-foreground">
-                        <Check className="h-4 w-4" />
-                        <span className="font-mono text-xs">
-                          {backup.git_commit_sha?.slice(0, 7)}
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-sm text-muted-foreground">-</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      {/* View */}
-                      <button
-                        onClick={() => handleViewBackup(backup.id)}
-                        className="p-2 rounded-md hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors"
-                        title="View config"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-
-                      {/* Download */}
-                      <button
-                        onClick={() => handleDownloadBackup(backup.id)}
-                        className="p-2 rounded-md hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors"
-                        title="Download .rsc file"
-                      >
-                        <Download className="h-4 w-4" />
-                      </button>
-
-                      {/* Push to GitHub */}
-                      {canManageDevices && settings?.github_enabled && !backup.git_pushed && (
-                        <button
-                          onClick={() => handlePushToGitHub(backup.id)}
-                          disabled={pushingId === backup.id}
-                          className="p-2 rounded-md hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
-                          title="Push to GitHub"
-                        >
-                          {pushingId === backup.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Github className="h-4 w-4" />
-                          )}
-                        </button>
-                      )}
-
-                      {/* Delete */}
-                      {canManageDevices && (
-                        <button
-                          onClick={() => handleDeleteBackup(backup.id)}
-                          disabled={deletingId === backup.id}
-                          className="p-2 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
-                          title="Delete backup"
-                        >
-                          {deletingId === backup.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
-                          )}
-                        </button>
+                    <div className="px-4 py-3 text-sm">{backup.version}</div>
+                    <div className="px-4 py-3 text-sm text-muted-foreground">
+                      {formatBytes(backup.size_bytes)}
+                    </div>
+                    <div className="px-4 py-3">
+                      {backup.git_pushed ? (
+                        <div className="flex items-center gap-2 text-sm text-foreground">
+                          <Check className="h-4 w-4" />
+                          <span className="font-mono text-xs">
+                            {backup.git_commit_sha?.slice(0, 7)}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">-</span>
                       )}
                     </div>
+                    <div className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                        {/* Download */}
+                        <button
+                          onClick={() => handleDownloadBackup(backup.id)}
+                          className="p-2 rounded-md hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors"
+                          title="Download .rsc file"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
 
-                    {/* Push result toast */}
-                    {pushResult?.id === backup.id && (
-                      <div
-                        className={`absolute right-4 mt-2 p-2 rounded-md text-sm shadow-lg ${
-                          pushResult.success
-                            ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200"
-                            : "bg-destructive/10 text-destructive"
-                        }`}
-                      >
-                        {pushResult.message}
+                        {/* Push to GitHub */}
+                        {canManageDevices && settings?.github_enabled && !backup.git_pushed && (
+                          <button
+                            onClick={() => handlePushToGitHub(backup.id)}
+                            disabled={pushingId === backup.id}
+                            className="p-2 rounded-md hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                            title="Push to GitHub"
+                          >
+                            {pushingId === backup.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Github className="h-4 w-4" />
+                            )}
+                          </button>
+                        )}
+
+                        {/* Delete */}
+                        {canManageDevices && (
+                          <button
+                            onClick={() => handleDeleteBackup(backup.id)}
+                            disabled={deletingId === backup.id}
+                            className="p-2 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
+                            title="Delete backup"
+                          >
+                            {deletingId === backup.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                    </div>
+                  </div>
 
-      {/* View Backup Modal */}
-      {viewingBackup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col m-4">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 border-b border-border">
-              <div className="flex items-center gap-3">
-                <FileText className="h-5 w-5 text-muted-foreground" />
-                <div>
-                  <h3 className="font-semibold">Backup Configuration</h3>
-                  <p className="text-sm text-muted-foreground">
-                    {new Date(viewingBackup.created_at).toLocaleString()} - v{viewingBackup.version}
-                  </p>
+                  {/* Expanded Config Viewer */}
+                  <div
+                    className={`grid transition-all duration-300 ease-in-out ${
+                      isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      {/* Loading state */}
+                      {isExpanded && viewLoading && (
+                        <div className="border-t border-border bg-muted/20 px-4 py-8 flex items-center justify-center">
+                          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                          <span className="ml-2 text-sm text-muted-foreground">Loading configuration...</span>
+                        </div>
+                      )}
+                      {/* Content */}
+                      {hasContent && viewingBackup && !viewLoading && (
+                        <div className="border-t border-border bg-muted/20">
+                          {/* Toolbar */}
+                          <div className="px-4 py-2 border-b border-border flex items-center justify-between bg-muted/30">
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                              <span>{viewingBackup.config.split("\n").length} lines</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={handleCopyConfig}
+                                className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                                title="Copy to clipboard"
+                              >
+                                {copied ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5 text-green-500" />
+                                    <span className="text-green-500">Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                onClick={() => handleDownloadBackup(viewingBackup.id)}
+                                className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                                title="Download .rsc file"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>Download</span>
+                              </button>
+                              {canManageDevices && settings?.github_enabled && !viewingBackup.git_pushed && (
+                                <button
+                                  onClick={() => handlePushToGitHub(viewingBackup.id)}
+                                  disabled={pushingId === viewingBackup.id}
+                                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground disabled:opacity-50"
+                                  title="Push to GitHub"
+                                >
+                                  {pushingId === viewingBackup.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Github className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>Push</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Config Content */}
+                          <div>
+                            <div className="flex">
+                              {/* Line Numbers */}
+                              <div className="flex-shrink-0 py-3 pl-3 pr-2 text-right select-none bg-muted/10 border-r border-border sticky left-0">
+                                {viewingBackup.config.split("\n").map((_, i) => (
+                                  <div key={i} className="font-mono text-xs text-muted-foreground/50 leading-5">
+                                    {i + 1}
+                                  </div>
+                                ))}
+                              </div>
+                              {/* Code */}
+                              <pre className="flex-1 py-3 px-3 font-mono text-sm leading-5 overflow-x-auto">
+                                {viewingBackup.config.split("\n").map((line, i) => (
+                                  <div
+                                    key={i}
+                                    className={`${
+                                      line.startsWith("#") ? "text-muted-foreground" : ""
+                                    } ${line.startsWith("/") ? "text-foreground font-medium" : ""}`}
+                                  >
+                                    {line || " "}
+                                  </div>
+                                ))}
+                              </pre>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleDownloadBackup(viewingBackup.id)}
-                  className="flex items-center gap-2 px-3 py-1.5 text-sm border border-border rounded-md hover:bg-muted/50 transition-colors"
-                >
-                  <Download className="h-4 w-4" />
-                  Download
-                </button>
-                <button
-                  onClick={() => setViewingBackup(null)}
-                  className="p-2 rounded-md hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Content */}
-            <div className="flex-1 overflow-auto p-4">
-              <pre className="bg-muted/30 p-4 rounded-lg font-mono text-sm whitespace-pre-wrap overflow-x-auto">
-                {viewingBackup.config}
-              </pre>
-            </div>
+              )
+            })}
           </div>
         </div>
       )}
 
-      {/* View Loading Overlay */}
-      {viewLoading && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-card p-6 rounded-lg flex items-center gap-3">
-            <Loader2 className="h-6 w-6 animate-spin" />
-            <span>Loading backup...</span>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
