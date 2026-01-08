@@ -5,6 +5,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 ## Features
 
 - **Device Management** - Add, edit, remove RouterOS devices with encrypted credential storage
+- **Saved Credentials** - Store reusable credential sets (API/SSH) for quick device onboarding
 - **Three Connection Modes**:
   - **Direct Mode** - Controller connects to routers via API/SSH (routers must be reachable)
   - **MQTT Agent** - Routers connect to controller via MQTT (works behind NAT/CGNAT, requires `iot` package)
@@ -138,8 +139,10 @@ When `AUTH_DISABLED=true`, no login is required - useful for local/single-user d
 
 Click "Add Device" → "Direct API" tab and enter:
 - **Host**: IP or hostname of your RouterOS device
-- **API Username/Password**: RouterOS user credentials
-- **Enable SSH Terminal** (optional): Check to enable browser terminal
+- **API Credentials**: Select from saved credential sets or enter manually
+- **Enable SSH Terminal** (optional): Check to enable browser terminal, with option to use saved SSH credentials
+
+**Tip**: Save frequently-used credentials in **Settings** → **Saved Credentials** to speed up device onboarding.
 
 #### Option 2: MQTT Agent Mode
 
@@ -328,6 +331,9 @@ Once the backend is running:
 | POST | `/api/v1/users` | Create user (superuser only) |
 | GET | `/api/v1/firmware` | Get latest RouterOS versions |
 | POST | `/api/v1/firmware/check` | Check if update available for version |
+| GET | `/api/v1/credentials` | List saved credential sets (admin+) |
+| POST | `/api/v1/credentials` | Create credential set (admin+) |
+| DELETE | `/api/v1/credentials/{id}` | Delete credential set (admin+) |
 
 ## Development
 

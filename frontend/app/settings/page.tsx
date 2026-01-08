@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, User, UserRole, Settings } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink } from "lucide-react"
+import { api, User, UserRole, Settings, CredentialSet } from "@/lib/api"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -77,6 +77,20 @@ export default function SettingsPage() {
   const [githubSaved, setGithubSaved] = useState(false)
   const [githubTesting, setGithubTesting] = useState(false)
   const [githubTestResult, setGithubTestResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  // Credential sets state
+  const [credentialSets, setCredentialSets] = useState<CredentialSet[]>([])
+  const [credentialsLoading, setCredentialsLoading] = useState(true)
+  const [isCreateCredentialOpen, setIsCreateCredentialOpen] = useState(false)
+  const [isDeleteCredentialOpen, setIsDeleteCredentialOpen] = useState(false)
+  const [selectedCredential, setSelectedCredential] = useState<CredentialSet | null>(null)
+  const [credentialName, setCredentialName] = useState("")
+  const [credentialUsername, setCredentialUsername] = useState("")
+  const [credentialPassword, setCredentialPassword] = useState("")
+  const [credentialType, setCredentialType] = useState<"api" | "ssh">("api")
+  const [credentialDescription, setCredentialDescription] = useState("")
+  const [credentialSaving, setCredentialSaving] = useState(false)
+  const [credentialError, setCredentialError] = useState<string | null>(null)
 
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -173,6 +187,63 @@ export default function SettingsPage() {
     }
   }
 
+  const fetchCredentialSets = async () => {
+    if (!canManageUsers) {
+      setCredentialsLoading(false)
+      return
+    }
+    try {
+      setCredentialsLoading(true)
+      const response = await api.getCredentialSets()
+      setCredentialSets(response.credentials)
+    } catch (err) {
+      console.error("Failed to load credential sets:", err)
+    } finally {
+      setCredentialsLoading(false)
+    }
+  }
+
+  const resetCredentialForm = () => {
+    setCredentialName("")
+    setCredentialUsername("")
+    setCredentialPassword("")
+    setCredentialType("api")
+    setCredentialDescription("")
+    setCredentialError(null)
+  }
+
+  const handleCreateCredential = async () => {
+    setCredentialSaving(true)
+    setCredentialError(null)
+    try {
+      await api.createCredentialSet({
+        name: credentialName,
+        username: credentialUsername,
+        password: credentialPassword,
+        credential_type: credentialType,
+        description: credentialDescription || undefined,
+      })
+      setIsCreateCredentialOpen(false)
+      resetCredentialForm()
+      fetchCredentialSets()
+    } catch (err) {
+      setCredentialError(err instanceof Error ? err.message : "Failed to create credential set")
+    } finally {
+      setCredentialSaving(false)
+    }
+  }
+
+  const handleDeleteCredential = async () => {
+    if (!selectedCredential) return
+    try {
+      await api.deleteCredentialSet(selectedCredential.id)
+      setIsDeleteCredentialOpen(false)
+      fetchCredentialSets()
+    } catch (err) {
+      console.error("Failed to delete credential:", err)
+    }
+  }
+
   const fetchUsers = async () => {
     if (!canManageUsers) return
     try {
@@ -190,6 +261,7 @@ export default function SettingsPage() {
   useEffect(() => {
     fetchSettings()
     fetchUsers()
+    fetchCredentialSets()
   }, [canManageUsers])
 
   const resetForm = () => {
@@ -487,6 +559,86 @@ export default function SettingsPage() {
                 </div>
               )}
             </div>
+
+            {/* Saved Credentials Section */}
+            {canManageUsers && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-medium">Saved Credentials</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {credentialSets.length} credential set{credentialSets.length !== 1 ? "s" : ""} saved
+                    </p>
+                  </div>
+                  <Button onClick={() => setIsCreateCredentialOpen(true)} size="sm">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Credentials
+                  </Button>
+                </div>
+
+                {credentialsLoading ? (
+                  <div className="flex items-center justify-center h-20">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                  </div>
+                ) : credentialSets.length === 0 ? (
+                  <div className="bg-card rounded-lg border border-border p-6 text-center">
+                    <Key className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
+                    <p className="text-muted-foreground">No saved credentials</p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Save credentials here to quickly add devices
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-card rounded-lg border border-border overflow-hidden">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="border-b border-border bg-muted/30">
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">Name</th>
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">Username</th>
+                          <th className="text-left p-3 text-xs font-medium text-muted-foreground">Type</th>
+                          <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {credentialSets.map((cred) => (
+                          <tr key={cred.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                            <td className="p-3">
+                              <span className="text-sm font-medium">{cred.name}</span>
+                              {cred.description && (
+                                <p className="text-xs text-muted-foreground">{cred.description}</p>
+                              )}
+                            </td>
+                            <td className="p-3 text-sm">{cred.username}</td>
+                            <td className="p-3">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                                cred.credential_type === "api"
+                                  ? "bg-blue-500/10 text-blue-500"
+                                  : "bg-green-500/10 text-green-500"
+                              }`}>
+                                {cred.credential_type.toUpperCase()}
+                              </span>
+                            </td>
+                            <td className="p-3 text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedCredential(cred)
+                                  setIsDeleteCredentialOpen(true)
+                                }}
+                                className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* User Management Section */}
             {canManageUsers ? (
@@ -793,6 +945,103 @@ export default function SettingsPage() {
               onClick={handleDelete}
               className="bg-red-500 hover:bg-red-600"
             >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Create Credential Dialog */}
+      <Dialog open={isCreateCredentialOpen} onOpenChange={setIsCreateCredentialOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Saved Credentials</DialogTitle>
+            <DialogDescription>
+              Save credentials to quickly use when adding devices.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="cred-name">Name</Label>
+              <Input
+                id="cred-name"
+                value={credentialName}
+                onChange={(e) => setCredentialName(e.target.value)}
+                placeholder="e.g., Main Admin, Read-Only"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cred-type">Type</Label>
+              <Select value={credentialType} onValueChange={(v) => setCredentialType(v as "api" | "ssh")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="api">API Credentials</SelectItem>
+                  <SelectItem value="ssh">SSH Credentials</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cred-username">Username</Label>
+              <Input
+                id="cred-username"
+                value={credentialUsername}
+                onChange={(e) => setCredentialUsername(e.target.value)}
+                placeholder="admin"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cred-password">Password</Label>
+              <Input
+                id="cred-password"
+                type="password"
+                value={credentialPassword}
+                onChange={(e) => setCredentialPassword(e.target.value)}
+                placeholder="Enter password"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cred-desc">Description (optional)</Label>
+              <Input
+                id="cred-desc"
+                value={credentialDescription}
+                onChange={(e) => setCredentialDescription(e.target.value)}
+                placeholder="e.g., Full access credentials for production"
+              />
+            </div>
+            {credentialError && (
+              <p className="text-sm text-red-500">{credentialError}</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateCredentialOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreateCredential}
+              disabled={credentialSaving || !credentialName || !credentialUsername || !credentialPassword}
+            >
+              {credentialSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Save Credentials
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Credential Confirmation */}
+      <AlertDialog open={isDeleteCredentialOpen} onOpenChange={setIsDeleteCredentialOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Credentials</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete &quot;{selectedCredential?.name}&quot;?
+              This will not affect devices already using these credentials.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCredential} className="bg-red-500 hover:bg-red-600">
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

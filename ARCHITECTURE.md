@@ -198,6 +198,17 @@ GET    /api/v1/settings                # Get settings (auth required)
 PUT    /api/v1/settings                # Update settings (admin+)
 ```
 
+### Credential Sets (Admin only)
+
+```
+GET    /api/v1/credentials             # List saved credential sets
+POST   /api/v1/credentials             # Create credential set
+GET    /api/v1/credentials/{id}        # Get credential set
+DELETE /api/v1/credentials/{id}        # Delete credential set
+```
+
+Saved credentials allow admins to store reusable username/password pairs for quick device onboarding. Passwords are encrypted at rest using Fernet encryption.
+
 ### Firmware
 
 ```
@@ -532,6 +543,23 @@ Current settings:
 - `mqtt_public_host` - MQTT broker address for agent scripts
 - `mqtt_public_port` - MQTT broker port (default: 1883)
 
+### Credential Set
+
+```sql
+CREATE TABLE credential_sets (
+    id                  SERIAL PRIMARY KEY,
+    name                VARCHAR(100) UNIQUE NOT NULL,
+    username            VARCHAR(100) NOT NULL,
+    encrypted_password  VARCHAR(500) NOT NULL,  -- Fernet encrypted
+    credential_type     VARCHAR(20) DEFAULT 'api',  -- 'api' or 'ssh'
+    description         VARCHAR(255),
+    created_at          TIMESTAMP DEFAULT NOW(),
+    updated_at          TIMESTAMP DEFAULT NOW()
+);
+```
+
+Credential sets allow reusing credentials when adding devices. When creating a device, you can reference a credential set by ID instead of entering credentials manually.
+
 ### User
 
 ```sql
@@ -712,7 +740,9 @@ This prevents RouterOS API errors (which include the full login command) from ex
 /login                  # Login page (when auth enabled)
 /settings               # System settings
                         #   - MQTT broker configuration
-/settings/users         # User management (superuser only)
+                        #   - GitHub backup integration
+                        #   - Saved credentials (admin+)
+                        #   - User management (superuser only)
 ```
 
 ## Project Structure

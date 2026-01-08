@@ -26,10 +26,27 @@ export default function DeviceManagementPage() {
           <li><strong>Name</strong> - Descriptive name for identification</li>
           <li><strong>Host</strong> - IP address or hostname</li>
           <li><strong>Port</strong> - API port (default 8728)</li>
-          <li><strong>Username/Password</strong> - RouterOS credentials</li>
+          <li><strong>Credentials</strong> - Select from saved credentials or enter manually</li>
           <li><strong>Connection Mode</strong> - Direct, MQTT, or Container</li>
           <li><strong>Use SSL</strong> - Enable encrypted connections</li>
         </ul>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Saved Credentials</h2>
+        <p className="text-muted-foreground leading-7">
+          For faster device onboarding, save frequently-used credentials in <strong>Settings → Saved Credentials</strong>.
+          These credential sets can be reused when adding new devices, eliminating the need to enter the same
+          username and password repeatedly.
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>API Credentials</strong> - For RouterOS API connections</li>
+          <li><strong>SSH Credentials</strong> - For terminal access (can be different from API)</li>
+        </ul>
+        <p className="text-muted-foreground leading-7">
+          All saved passwords are encrypted at rest using Fernet symmetric encryption. Only admins can
+          create and manage saved credentials.
+        </p>
       </div>
 
       <div className="space-y-4">

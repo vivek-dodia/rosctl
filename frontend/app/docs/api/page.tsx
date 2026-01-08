@@ -110,6 +110,27 @@ Content-Type: application/json
             </div>
             <p className="text-sm text-muted-foreground">Delete a backup</p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/credentials</code>
+            </div>
+            <p className="text-sm text-muted-foreground">List saved credential sets (admin only)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/credentials</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Create a new credential set (admin only)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs font-mono rounded">DELETE</span>
+              <code className="text-sm font-mono">/api/credentials/{`{id}`}</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Delete a credential set (admin only)</p>
+          </div>
         </div>
       </div>
 

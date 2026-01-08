@@ -9,6 +9,7 @@ from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import encrypt_credential, decrypt_credential
 from app.core.mqtt_client import mqtt_client
 from app.models import Device, UserRole, DeviceCommand, CommandStatus
+from app.models.credential import CredentialSet
 from app.schemas import (
     DeviceCreate,
     DeviceUpdate,
@@ -166,15 +167,49 @@ async def create_device(device_data: DeviceCreate, db: DB, current_user: Current
             detail=f"Device with host {device_data.host} already exists",
         )
 
+    # Resolve API credentials from credential set or manual entry
+    api_user = device_data.api_user
+    api_password = device_data.api_password
+
+    if device_data.api_credential_id:
+        cred_result = await db.execute(
+            select(CredentialSet).where(CredentialSet.id == device_data.api_credential_id)
+        )
+        api_cred = cred_result.scalar_one_or_none()
+        if not api_cred:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="API credential set not found",
+            )
+        api_user = api_cred.username
+        api_password = decrypt_credential(api_cred.encrypted_password)
+
+    # Resolve SSH credentials from credential set or manual entry
+    ssh_user = device_data.ssh_user
+    ssh_password = device_data.ssh_password
+
+    if device_data.ssh_credential_id:
+        cred_result = await db.execute(
+            select(CredentialSet).where(CredentialSet.id == device_data.ssh_credential_id)
+        )
+        ssh_cred = cred_result.scalar_one_or_none()
+        if not ssh_cred:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="SSH credential set not found",
+            )
+        ssh_user = ssh_cred.username
+        ssh_password = decrypt_credential(ssh_cred.encrypted_password)
+
     device = Device(
         host=device_data.host,
         api_port=device_data.api_port,
         api_ssl=device_data.api_ssl,
-        api_user=device_data.api_user,
-        api_password=encrypt_credential(device_data.api_password) if device_data.api_password else None,
+        api_user=api_user,
+        api_password=encrypt_credential(api_password) if api_password else None,
         ssh_port=device_data.ssh_port if device_data.ssh_port else 22,
-        ssh_user=device_data.ssh_user,
-        ssh_password=encrypt_credential(device_data.ssh_password) if device_data.ssh_password else None,
+        ssh_user=ssh_user,
+        ssh_password=encrypt_credential(ssh_password) if ssh_password else None,
         name=device_data.name,
         tags=device_data.tags,
         group=device_data.group,
