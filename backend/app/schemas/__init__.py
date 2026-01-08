@@ -26,6 +26,11 @@ from app.schemas.backup import (
     BackupList,
     GitHubPushResponse,
 )
+from app.schemas.credential import (
+    CredentialSetCreate,
+    CredentialSetResponse,
+    CredentialSetListResponse,
+)
 
 __all__ = [
     "DeviceCreate",
@@ -51,4 +56,7 @@ __all__ = [
     "BackupDetailResponse",
     "BackupList",
     "GitHubPushResponse",
+    "CredentialSetCreate",
+    "CredentialSetResponse",
+    "CredentialSetListResponse",
 ]

@@ -3,6 +3,7 @@ from app.models.user import User, UserRole, has_permission
 from app.models.audit import AuditLog
 from app.models.settings import SystemSettings
 from app.models.backup import DeviceBackup
+from app.models.credential import CredentialSet
 
 __all__ = [
     "Device",
@@ -17,4 +18,5 @@ __all__ = [
     "AuditLog",
     "SystemSettings",
     "DeviceBackup",
+    "CredentialSet",
 ]

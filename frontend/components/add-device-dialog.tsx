@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { api, DeviceCreate, EnrollmentKey, PublicSettings } from "@/lib/api"
+import { api, DeviceCreate, EnrollmentKey, PublicSettings, CredentialSet } from "@/lib/api"
 import Link from "next/link"
 
 interface AddDeviceDialogProps {
@@ -58,6 +58,13 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [copied, setCopied] = useState(false)
   const [mqttDataLoaded, setMqttDataLoaded] = useState(false)
 
+  // Credential sets state (for Direct mode)
+  const [apiCredentialSets, setApiCredentialSets] = useState<CredentialSet[]>([])
+  const [sshCredentialSets, setSshCredentialSets] = useState<CredentialSet[]>([])
+  const [selectedApiCredentialId, setSelectedApiCredentialId] = useState<number | null>(null)
+  const [selectedSshCredentialId, setSelectedSshCredentialId] = useState<number | null>(null)
+  const [credentialsLoaded, setCredentialsLoaded] = useState(false)
+
   // Load settings when switching to MQTT or Container tab
   useEffect(() => {
     if (open && (activeTab === "mqtt" || activeTab === "container") && !mqttDataLoaded) {
@@ -80,6 +87,25 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     }
   }, [open, activeTab, mqttDataLoaded])
 
+  // Load credential sets when dialog opens in Direct mode
+  useEffect(() => {
+    if (open && activeTab === "direct" && !credentialsLoaded) {
+      Promise.all([
+        api.getCredentialSets("api"),
+        api.getCredentialSets("ssh"),
+      ])
+        .then(([apiCreds, sshCreds]) => {
+          setApiCredentialSets(apiCreds.credentials)
+          setSshCredentialSets(sshCreds.credentials)
+          setCredentialsLoaded(true)
+        })
+        .catch(() => {
+          // Silently fail - credentials are optional (user may not be admin)
+          setCredentialsLoaded(true)
+        })
+    }
+  }, [open, activeTab, credentialsLoaded])
+
   const resetForm = () => {
     setHost("")
     setApiPort("8728")
@@ -99,6 +125,9 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     setEnrollmentKeys([])
     setSelectedKeyId(null)
     setMqttDataLoaded(false)
+    setSelectedApiCredentialId(null)
+    setSelectedSshCredentialId(null)
+    setCredentialsLoaded(false)
   }
 
   const handleClose = () => {
@@ -116,15 +145,17 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
       if (!host.trim()) {
         throw new Error("Host/IP is required")
       }
-      if (!apiUser.trim()) {
+      // Username is required only if not using a saved credential
+      if (!selectedApiCredentialId && !apiUser.trim()) {
         throw new Error("Username is required")
       }
-      if (enableTerminal && !sshPassword && !apiPassword) {
+      // Password validation for SSH when not using saved SSH credential
+      if (enableTerminal && !selectedSshCredentialId && !selectedApiCredentialId && !sshPassword && !apiPassword) {
         throw new Error("Password is required when SSH Terminal is enabled")
       }
 
-      // If terminal is enabled, use SSH password if provided, otherwise fall back to API password
-      const effectiveSshPassword = enableTerminal
+      // If terminal is enabled and not using saved SSH creds, use SSH password if provided, otherwise fall back to API password
+      const effectiveSshPassword = enableTerminal && !selectedSshCredentialId
         ? (sshPassword || apiPassword || undefined)
         : undefined
 
@@ -132,10 +163,14 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         host: host.trim(),
         api_port: parseInt(apiPort) || 8728,
         api_ssl: apiSsl,
-        api_user: apiUser.trim(),
-        api_password: apiPassword || undefined,
+        // Use credential set ID or manual entry
+        api_credential_id: selectedApiCredentialId || undefined,
+        api_user: selectedApiCredentialId ? undefined : apiUser.trim(),
+        api_password: selectedApiCredentialId ? undefined : (apiPassword || undefined),
+        // SSH credentials
+        ssh_credential_id: enableTerminal && selectedSshCredentialId ? selectedSshCredentialId : undefined,
         ssh_port: enableTerminal ? (parseInt(sshPort) || 22) : undefined,
-        ssh_user: enableTerminal ? (sshUser.trim() || undefined) : undefined,
+        ssh_user: enableTerminal && !selectedSshCredentialId ? (sshUser.trim() || undefined) : undefined,
         ssh_password: effectiveSshPassword,
         name: name.trim() || undefined,
         group: group.trim() || undefined,
@@ -685,35 +720,86 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
               </div>
               <p className="text-xs text-muted-foreground -mt-2">Default: 8728 (non-SSL) or 8729 (SSL)</p>
 
-              {/* Username */}
-              <div className="grid gap-2">
-                <Label htmlFor="apiUser">
-                  API Username <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="apiUser"
-                  placeholder="admin"
-                  value={apiUser}
-                  onChange={(e) => setApiUser(e.target.value)}
-                  className="bg-background border-border"
-                  disabled={loading}
-                />
-              </div>
+              {/* API Credentials Section */}
+              <div className="grid gap-3">
+                {/* Saved Credentials Dropdown */}
+                {apiCredentialSets.length > 0 && (
+                  <div className="grid gap-2">
+                    <Label>Use Saved Credentials</Label>
+                    <Select
+                      value={selectedApiCredentialId?.toString() || "manual"}
+                      onValueChange={(v) => {
+                        if (v === "manual") {
+                          setSelectedApiCredentialId(null)
+                          setApiUser("")
+                        } else {
+                          setSelectedApiCredentialId(parseInt(v))
+                          const cred = apiCredentialSets.find(c => c.id === parseInt(v))
+                          if (cred) setApiUser(cred.username)
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="bg-background border-border">
+                        <SelectValue placeholder="Select saved credentials or enter manually" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="manual">Enter credentials manually</SelectItem>
+                        {apiCredentialSets.map((cred) => (
+                          <SelectItem key={cred.id} value={cred.id.toString()}>
+                            {cred.name} ({cred.username})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
-              {/* Password */}
-              <div className="grid gap-2">
-                <Label htmlFor="apiPassword">
-                  API Password
-                </Label>
-                <Input
-                  id="apiPassword"
-                  type="password"
-                  placeholder="Enter password"
-                  value={apiPassword}
-                  onChange={(e) => setApiPassword(e.target.value)}
-                  className="bg-background border-border"
-                  disabled={loading}
-                />
+                {/* Show selected credential info */}
+                {selectedApiCredentialId && (
+                  <div className="p-3 bg-secondary/30 rounded-lg border border-border">
+                    <p className="text-sm text-muted-foreground">
+                      Using saved credentials: <span className="font-medium text-foreground">
+                        {apiCredentialSets.find(c => c.id === selectedApiCredentialId)?.name}
+                      </span>
+                    </p>
+                  </div>
+                )}
+
+                {/* Manual Entry - shown when no credential set selected */}
+                {!selectedApiCredentialId && (
+                  <>
+                    {/* Username */}
+                    <div className="grid gap-2">
+                      <Label htmlFor="apiUser">
+                        API Username <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="apiUser"
+                        placeholder="admin"
+                        value={apiUser}
+                        onChange={(e) => setApiUser(e.target.value)}
+                        className="bg-background border-border"
+                        disabled={loading}
+                      />
+                    </div>
+
+                    {/* Password */}
+                    <div className="grid gap-2">
+                      <Label htmlFor="apiPassword">
+                        API Password
+                      </Label>
+                      <Input
+                        id="apiPassword"
+                        type="password"
+                        placeholder="Enter password"
+                        value={apiPassword}
+                        onChange={(e) => setApiPassword(e.target.value)}
+                        className="bg-background border-border"
+                        disabled={loading}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Enable Terminal Toggle */}
@@ -742,34 +828,82 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
               {/* SSH Settings (shown when terminal enabled) */}
               {enableTerminal && (
                 <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
-                  <div className="grid gap-2">
-                    <Label htmlFor="sshUser">
-                      SSH Username
-                    </Label>
-                    <Input
-                      id="sshUser"
-                      placeholder="Leave empty to use API username"
-                      value={sshUser}
-                      onChange={(e) => setSshUser(e.target.value)}
-                      className="bg-background border-border"
-                      disabled={loading}
-                    />
-                  </div>
+                  {/* Saved SSH Credentials Dropdown */}
+                  {sshCredentialSets.length > 0 && (
+                    <div className="grid gap-2">
+                      <Label>Use Saved SSH Credentials</Label>
+                      <Select
+                        value={selectedSshCredentialId?.toString() || "manual"}
+                        onValueChange={(v) => {
+                          if (v === "manual") {
+                            setSelectedSshCredentialId(null)
+                            setSshUser("")
+                          } else {
+                            setSelectedSshCredentialId(parseInt(v))
+                            const cred = sshCredentialSets.find(c => c.id === parseInt(v))
+                            if (cred) setSshUser(cred.username)
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="bg-background border-border">
+                          <SelectValue placeholder="Select saved credentials or enter manually" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="manual">Enter credentials manually</SelectItem>
+                          {sshCredentialSets.map((cred) => (
+                            <SelectItem key={cred.id} value={cred.id.toString()}>
+                              {cred.name} ({cred.username})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
 
-                  <div className="grid gap-2">
-                    <Label htmlFor="sshPassword">
-                      SSH Password
-                    </Label>
-                    <Input
-                      id="sshPassword"
-                      type="password"
-                      placeholder="Leave empty to use API password"
-                      value={sshPassword}
-                      onChange={(e) => setSshPassword(e.target.value)}
-                      className="bg-background border-border"
-                      disabled={loading}
-                    />
-                  </div>
+                  {/* Show selected SSH credential info */}
+                  {selectedSshCredentialId && (
+                    <div className="p-3 bg-background/50 rounded-lg border border-border">
+                      <p className="text-sm text-muted-foreground">
+                        Using saved SSH credentials: <span className="font-medium text-foreground">
+                          {sshCredentialSets.find(c => c.id === selectedSshCredentialId)?.name}
+                        </span>
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Manual SSH Entry - shown when no credential set selected */}
+                  {!selectedSshCredentialId && (
+                    <>
+                      <div className="grid gap-2">
+                        <Label htmlFor="sshUser">
+                          SSH Username
+                        </Label>
+                        <Input
+                          id="sshUser"
+                          placeholder="Leave empty to use API username"
+                          value={sshUser}
+                          onChange={(e) => setSshUser(e.target.value)}
+                          className="bg-background border-border"
+                          disabled={loading}
+                        />
+                      </div>
+
+                      <div className="grid gap-2">
+                        <Label htmlFor="sshPassword">
+                          SSH Password
+                        </Label>
+                        <Input
+                          id="sshPassword"
+                          type="password"
+                          placeholder="Leave empty to use API password"
+                          value={sshPassword}
+                          onChange={(e) => setSshPassword(e.target.value)}
+                          className="bg-background border-border"
+                          disabled={loading}
+                        />
+                      </div>
+                    </>
+                  )}
 
                   <div className="grid gap-2">
                     <Label htmlFor="sshPort">

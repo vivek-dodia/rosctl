@@ -51,6 +51,10 @@ export default function DocsPage() {
             <span className="text-foreground font-medium">Fleet overview</span>
             - Device list with status, health indicators, and firmware tracking
           </li>
+          <li className="flex items-start gap-3">
+            <span className="text-foreground font-medium">Saved credentials</span>
+            - Store reusable credential sets for quick device onboarding
+          </li>
         </ul>
       </div>
 

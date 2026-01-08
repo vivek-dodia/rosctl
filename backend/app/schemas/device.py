@@ -19,6 +19,8 @@ class DeviceBase(BaseModel):
 class DeviceCreate(DeviceBase):
     api_password: str | None = Field(default=None, description="API password (will be encrypted)")
     ssh_password: str | None = Field(default=None, description="SSH password (uses API password if not set)")
+    api_credential_id: int | None = Field(default=None, description="Use saved API credential set instead of manual entry")
+    ssh_credential_id: int | None = Field(default=None, description="Use saved SSH credential set instead of manual entry")
 
 
 class DeviceUpdate(BaseModel):

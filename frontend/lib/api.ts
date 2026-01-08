@@ -376,6 +376,25 @@ class ApiClient {
       body: JSON.stringify({ current_version: currentVersion }),
     });
   }
+
+  // Credential Sets
+  async getCredentialSets(type?: "api" | "ssh"): Promise<CredentialSetListResponse> {
+    const params = type ? `?credential_type=${type}` : "";
+    return this.request<CredentialSetListResponse>(`/credentials${params}`);
+  }
+
+  async createCredentialSet(data: CredentialSetCreate): Promise<CredentialSet> {
+    return this.request<CredentialSet>("/credentials", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteCredentialSet(id: number): Promise<void> {
+    return this.request<void>(`/credentials/${id}`, {
+      method: "DELETE",
+    });
+  }
 }
 
 // Types
@@ -481,7 +500,7 @@ export interface DeviceCreate {
   host: string;
   api_port?: number;
   api_ssl?: boolean;
-  api_user: string;
+  api_user?: string;
   api_password?: string;
   ssh_port?: number;
   ssh_user?: string;
@@ -490,6 +509,8 @@ export interface DeviceCreate {
   tags?: string[];
   group?: string;
   notes?: string;
+  api_credential_id?: number;
+  ssh_credential_id?: number;
 }
 
 export interface DeviceUpdate {
@@ -678,6 +699,30 @@ export interface FirmwareCheckResponse {
   latest_version: string | null;
   channel: string | null;
   link: string | null;
+}
+
+// Credential Set types
+export interface CredentialSet {
+  id: number;
+  name: string;
+  username: string;
+  credential_type: "api" | "ssh";
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CredentialSetCreate {
+  name: string;
+  username: string;
+  password: string;
+  credential_type?: "api" | "ssh";
+  description?: string;
+}
+
+export interface CredentialSetListResponse {
+  credentials: CredentialSet[];
+  total: number;
 }
 
 // Singleton instance
