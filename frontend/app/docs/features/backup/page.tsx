@@ -56,15 +56,28 @@ export default function BackupPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Viewing Backups</h2>
         <p className="text-muted-foreground">
-          Click the <strong>View</strong> (eye icon) button on any backup to see the full configuration in a modal.
-          The configuration is displayed in its original RouterOS script format.
+          Click any backup row to expand an inline viewer directly below it. The configuration is displayed
+          with line numbers and syntax highlighting (comments dimmed, section paths bold).
         </p>
+        <p className="text-muted-foreground">
+          Click the same row again to collapse the viewer. The accordion-style layout lets you quickly
+          compare different backup versions without navigating away from the list.
+        </p>
+        <div className="p-4 border border-border rounded-lg">
+          <div className="font-medium">Viewer Toolbar</div>
+          <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground mt-2">
+            <li><strong>Copy</strong> - Copy the full configuration to clipboard</li>
+            <li><strong>Download</strong> - Download as .rsc file</li>
+            <li><strong>Push</strong> - Push to GitHub (if configured)</li>
+          </ul>
+        </div>
       </div>
 
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Downloading Backups</h2>
         <p className="text-muted-foreground">
-          Click the <strong>Download</strong> button to download the backup as a <code className="px-1.5 py-0.5 bg-muted rounded text-sm">.rsc</code> file.
+          Click the <strong>Download</strong> button in the row actions or expanded viewer to download the backup
+          as a <code className="px-1.5 py-0.5 bg-muted rounded text-sm">.rsc</code> file.
           The filename includes the device identity and timestamp for easy identification.
         </p>
       </div>
