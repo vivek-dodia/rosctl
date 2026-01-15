@@ -19,7 +19,8 @@ function DevicesContent() {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("status") || "all")
-  const [siteFilter, setSiteFilter] = useState<number | null>(null)
+  const siteParam = searchParams.get("site")
+  const [siteFilter, setSiteFilter] = useState<number | null>(siteParam ? parseInt(siteParam) : null)
   const [sites, setSites] = useState<Site[]>([])
   const [selectedDevices, setSelectedDevices] = useState<number[]>([])
 
