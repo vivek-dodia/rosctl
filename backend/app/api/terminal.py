@@ -1,5 +1,6 @@
 import json
 import logging
+import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, status, Query
 from sqlalchemy import select
 
@@ -166,12 +167,24 @@ async def terminal_websocket(
                 })
 
     except WebSocketDisconnect:
-        pass
-    except Exception as e:
+        logger.debug(f"WebSocket disconnected for device {device_id}")
+    except asyncio.CancelledError:
+        logger.debug(f"WebSocket cancelled for device {device_id}")
+    except ConnectionError as e:
+        logger.debug(f"Connection error for device {device_id}: {type(e).__name__}: {e}")
         try:
             await websocket.send_json({
                 "type": "error",
-                "message": f"Unexpected error: {str(e)}",
+                "message": "Connection lost",
+            })
+        except Exception:
+            pass
+    except Exception as e:
+        logger.warning(f"Unexpected WebSocket error for device {device_id}: {type(e).__name__}: {e}")
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "message": f"Unexpected error: {type(e).__name__}",
             })
         except Exception:
             pass
