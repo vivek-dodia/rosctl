@@ -206,11 +206,12 @@ class ApiClient {
     });
   }
 
-  // Execute any RouterOS command (full terminal access - no restrictions)
-  async terminalExecute(deviceId: number, command: string): Promise<TerminalResponse> {
+  // Execute any RouterOS command (full terminal access)
+  // bypassRestrictions: when true, allows dangerous commands to be executed
+  async terminalExecute(deviceId: number, command: string, bypassRestrictions: boolean = false): Promise<TerminalResponse> {
     return this.request<TerminalResponse>(`/devices/${deviceId}/terminal`, {
       method: "POST",
-      body: JSON.stringify({ command }),
+      body: JSON.stringify({ command, bypass_restrictions: bypassRestrictions }),
     });
   }
 

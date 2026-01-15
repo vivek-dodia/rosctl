@@ -22,6 +22,52 @@ from pydantic import BaseModel
 import re
 
 
+import logging
+from socket import timeout as SocketTimeout
+from ssl import SSLError
+
+logger = logging.getLogger(__name__)
+
+
+# Dangerous commands that should be blocked or require extra confirmation
+DANGEROUS_COMMAND_PATTERNS = [
+    # User/password management - could lock out access
+    r"/user\s+add",
+    r"/user\s+set.*password",
+    r"/user\s+remove",
+    r"/password",
+    # System reset/wipe
+    r"/system\s+reset-configuration",
+    r"/system\s+reset",
+    r"/file\s+remove",  # Could delete critical files
+    # Certificate/key management
+    r"/certificate\s+remove",
+    r"/certificate\s+import",
+    # Dangerous network changes
+    r"/ip\s+address\s+remove",  # Could cut off access
+    r"/ip\s+route\s+remove",
+    r"/interface\s+disable",
+    r"/interface\s+remove",
+    # API/SSH service changes
+    r"/ip\s+service\s+set.*disabled=yes",
+    r"/ip\s+service\s+disable",
+]
+
+
+def is_dangerous_command(command: str) -> tuple[bool, str | None]:
+    """
+    Check if a command matches dangerous patterns.
+    Returns (is_dangerous, reason) tuple.
+    """
+    command_lower = command.lower().strip()
+
+    for pattern in DANGEROUS_COMMAND_PATTERNS:
+        if re.search(pattern, command_lower):
+            return True, f"Command matches dangerous pattern: {pattern}"
+
+    return False, None
+
+
 def sanitize_error_message(error: str) -> str:
     """
     Remove sensitive information (passwords, credentials) from error messages.
@@ -383,7 +429,23 @@ async def check_devices_status(db: DB, current_user: CurrentUser):
                 last_seen=device.last_seen,
             ))
 
-        except Exception:
+        except routeros_api.exceptions.RouterOsApiConnectionError:
+            device.status = "offline"
+            statuses.append(DeviceStatusResponse(
+                id=device.id,
+                status="offline",
+                last_seen=device.last_seen,
+            ))
+        except (ConnectionError, TimeoutError, OSError) as e:
+            logger.debug(f"Device {device.id} connection failed: {type(e).__name__}")
+            device.status = "offline"
+            statuses.append(DeviceStatusResponse(
+                id=device.id,
+                status="offline",
+                last_seen=device.last_seen,
+            ))
+        except Exception as e:
+            logger.warning(f"Unexpected error checking device {device.id}: {type(e).__name__}: {e}")
             device.status = "offline"
             statuses.append(DeviceStatusResponse(
                 id=device.id,
@@ -502,9 +564,19 @@ async def test_device_connection(device_id: int, db: DB, current_user: CurrentUs
             success=False,
             message=f"API connection failed: {sanitize_error_message(str(e))}",
         )
+    except (ConnectionError, TimeoutError, OSError) as e:
+        device.status = "offline"
+        await db.commit()
+        logger.debug(f"Device {device_id} test connection failed: {type(e).__name__}: {e}")
+
+        return DeviceTestResult(
+            success=False,
+            message=f"Connection failed: {type(e).__name__}",
+        )
     except Exception as e:
         device.status = "unknown"
         await db.commit()
+        logger.warning(f"Unexpected error testing device {device_id}: {type(e).__name__}: {e}")
 
         return DeviceTestResult(
             success=False,
@@ -760,12 +832,19 @@ async def execute_command(
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
         return RouterOSResponse(success=False, error=f"API connection error: {sanitize_error_message(str(e))}")
+    except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        return RouterOSResponse(success=False, error=f"API communication error: {sanitize_error_message(str(e))}")
+    except (ConnectionError, TimeoutError, OSError) as e:
+        logger.debug(f"Device {device_id} command failed: {type(e).__name__}: {e}")
+        return RouterOSResponse(success=False, error=f"Connection error: {type(e).__name__}")
     except Exception as e:
+        logger.warning(f"Unexpected error executing command on device {device_id}: {type(e).__name__}: {e}")
         return RouterOSResponse(success=False, error=f"Error: {sanitize_error_message(str(e))}")
 
 
 class TerminalCommand(BaseModel):
     command: str
+    bypass_restrictions: bool = False  # When True, skip dangerous command checks
 
 
 class TerminalResponse(BaseModel):
@@ -898,7 +977,19 @@ async def get_interface_traffic(
             success=False,
             error=f"API connection error: {sanitize_error_message(str(e))}",
         )
+    except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        return InterfaceTrafficResponse(
+            success=False,
+            error=f"API communication error: {sanitize_error_message(str(e))}",
+        )
+    except (ConnectionError, TimeoutError, OSError) as e:
+        logger.debug(f"Device {device_id} interface traffic failed: {type(e).__name__}: {e}")
+        return InterfaceTrafficResponse(
+            success=False,
+            error=f"Connection error: {type(e).__name__}",
+        )
     except Exception as e:
+        logger.warning(f"Unexpected error getting interface traffic for device {device_id}: {type(e).__name__}: {e}")
         return InterfaceTrafficResponse(
             success=False,
             error=f"Error: {sanitize_error_message(str(e))}",
@@ -983,7 +1074,16 @@ async def execute_agent_command(device: Device, command: str, db) -> TerminalRes
             error="Command timed out. Device may be offline or not polling.",
         )
 
+    except asyncio.CancelledError:
+        raise  # Don't catch cancellation
+    except (ConnectionError, TimeoutError) as e:
+        logger.debug(f"Agent command connection error for device {device.id}: {type(e).__name__}: {e}")
+        return TerminalResponse(
+            success=False,
+            error=f"Agent connection error: {type(e).__name__}",
+        )
     except Exception as e:
+        logger.warning(f"Unexpected error executing agent command for device {device.id}: {type(e).__name__}: {e}")
         return TerminalResponse(
             success=False,
             error=f"Failed to execute command via agent: {sanitize_error_message(str(e))}",
@@ -1136,7 +1236,22 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
             error="Fetch timed out. Device may be offline or not polling.",
         )
 
+    except asyncio.CancelledError:
+        raise  # Don't catch cancellation
+    except json.JSONDecodeError as e:
+        logger.warning(f"JSON decode error in agent fetch for device {device.id}: {e}")
+        return RouterOSResponse(
+            success=False,
+            error="Invalid JSON response from agent",
+        )
+    except (ConnectionError, TimeoutError) as e:
+        logger.debug(f"Agent fetch connection error for device {device.id}: {type(e).__name__}: {e}")
+        return RouterOSResponse(
+            success=False,
+            error=f"Agent connection error: {type(e).__name__}",
+        )
     except Exception as e:
+        logger.warning(f"Unexpected error fetching data via agent for device {device.id}: {type(e).__name__}: {e}")
         return RouterOSResponse(
             success=False,
             error=f"Failed to fetch data via agent: {sanitize_error_message(str(e))}",
@@ -1220,6 +1335,18 @@ async def terminal_execute(
     if not command:
         return TerminalResponse(success=False, error="Empty command")
 
+    # Check for dangerous commands (unless bypass is enabled)
+    if not cmd.bypass_restrictions:
+        is_dangerous, reason = is_dangerous_command(command)
+        if is_dangerous:
+            logger.warning(f"Blocked dangerous command from user: {command}")
+            return TerminalResponse(
+                success=False,
+                error=f"Command blocked for safety: {reason}. Disable 'Safe Mode' to run this command.",
+            )
+    else:
+        logger.info(f"Bypassing restrictions for command: {command}")
+
     # Check if device is in agent mode - use MQTT
     if device.connection_mode == "agent":
         return await execute_agent_command(device, command, db)
@@ -1266,7 +1393,7 @@ async def terminal_execute(
                 response = communicator.call("", call_attrs)
             else:
                 response = communicator.call("")
-        except Exception:
+        except routeros_api.exceptions.RouterOsApiCommunicationError:
             # Try using get_resource for standard queries
             # Remove /print, /getall suffixes for resource path
             resource_path = api_path
@@ -1278,9 +1405,13 @@ async def terminal_execute(
             try:
                 resource = api.get_resource(resource_path)
                 response = resource.get()
+            except routeros_api.exceptions.RouterOsApiCommunicationError as inner_e:
+                connection.disconnect()
+                return TerminalResponse(success=False, error=sanitize_error_message(str(inner_e)))
             except Exception as inner_e:
                 connection.disconnect()
-                return TerminalResponse(success=False, error=str(inner_e))
+                logger.debug(f"Terminal command fallback failed: {type(inner_e).__name__}: {inner_e}")
+                return TerminalResponse(success=False, error=sanitize_error_message(str(inner_e)))
 
         connection.disconnect()
 
@@ -1328,7 +1459,7 @@ async def terminal_execute(
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
         return TerminalResponse(success=False, error=f"Connection error: {sanitize_error_message(str(e))}")
-    except Exception as e:
+    except routeros_api.exceptions.RouterOsApiCommunicationError as e:
         error_msg = sanitize_error_message(str(e))
         # Clean up common API error messages
         if "no such command prefix" in error_msg:
@@ -1341,6 +1472,13 @@ async def terminal_execute(
             return TerminalResponse(success=False, error="Syntax error - check command format")
         else:
             return TerminalResponse(success=False, error=error_msg)
+    except (ConnectionError, TimeoutError, OSError) as e:
+        logger.debug(f"Terminal command connection error for device {device_id}: {type(e).__name__}: {e}")
+        return TerminalResponse(success=False, error=f"Connection error: {type(e).__name__}")
+    except Exception as e:
+        logger.warning(f"Unexpected error in terminal command for device {device_id}: {type(e).__name__}: {e}")
+        error_msg = sanitize_error_message(str(e))
+        return TerminalResponse(success=False, error=error_msg)
 
 
 class SystemOperationRequest(BaseModel):
@@ -1445,8 +1583,22 @@ async def system_reboot(
         )
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        error_str = str(e).lower()
+        # Connection drop during reboot is expected
+        if "connection" in error_str or "socket" in error_str or "closed" in error_str:
+            return SystemOperationResponse(
+                success=True,
+                message="Reboot command sent. Device is restarting.",
+            )
         return SystemOperationResponse(success=False, message=f"Connection error: {sanitize_error_message(str(e))}")
+    except (ConnectionError, TimeoutError, OSError) as e:
+        # Connection drop during reboot is expected and means success
+        return SystemOperationResponse(
+            success=True,
+            message="Reboot command sent. Device is restarting.",
+        )
     except Exception as e:
+        logger.warning(f"Unexpected error during reboot of device {device_id}: {type(e).__name__}: {e}")
         # If the error is a connection drop, it likely means the reboot started
         if "connection" in str(e).lower() or "socket" in str(e).lower():
             return SystemOperationResponse(
@@ -1555,10 +1707,30 @@ async def system_shutdown(
         )
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        error_str = str(e).lower()
+        # Connection drop during shutdown is expected
+        if "connection" in error_str or "socket" in error_str or "closed" in error_str:
+            device.status = "offline"
+            await db.commit()
+            return SystemOperationResponse(
+                success=True,
+                message="Shutdown command sent. Device is powering off.",
+            )
         return SystemOperationResponse(success=False, message=f"Connection error: {sanitize_error_message(str(e))}")
+    except (ConnectionError, TimeoutError, OSError) as e:
+        # Connection drop during shutdown is expected and means success
+        device.status = "offline"
+        await db.commit()
+        return SystemOperationResponse(
+            success=True,
+            message="Shutdown command sent. Device is powering off.",
+        )
     except Exception as e:
+        logger.warning(f"Unexpected error during shutdown of device {device_id}: {type(e).__name__}: {e}")
         # If the error is a connection drop, it likely means the shutdown started
         if "connection" in str(e).lower() or "socket" in str(e).lower():
+            device.status = "offline"
+            await db.commit()
             return SystemOperationResponse(
                 success=True,
                 message="Shutdown command sent. Device is powering off.",
