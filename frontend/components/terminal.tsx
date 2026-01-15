@@ -386,7 +386,7 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
   return (
     <div
       className={cn(
-        "flex flex-col rounded-lg overflow-hidden border shadow-2xl h-[calc(100vh-220px)]",
+        "flex flex-col rounded-lg overflow-hidden border shadow-2xl h-[calc(100vh-200px)]",
         bgMain,
         borderColor,
         isFullscreen && "fixed inset-4 z-50",
