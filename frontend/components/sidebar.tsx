@@ -1,12 +1,13 @@
 "use client"
 
-import { Server, PanelLeft, KeyRound } from "lucide-react"
+import { Server, PanelLeft, KeyRound, Building2 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSidebar } from "@/components/sidebar-provider"
 
 const navItems = [
   { icon: Server, label: "Devices", href: "/devices" },
+  { icon: Building2, label: "Sites", href: "/sites" },
   { icon: KeyRound, label: "Enrollment", href: "/enrollment" },
 ]
 

@@ -13,23 +13,36 @@ export default function ApiDevicesPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
-            <code className="text-sm font-mono">/api/devices</code>
+            <code className="text-sm font-mono">/api/v1/devices</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Returns all devices the user has access to.</p>
+          <div className="mb-3">
+            <div className="text-sm font-medium mb-1">Query Parameters</div>
+            <ul className="text-sm text-muted-foreground space-y-1">
+              <li><code className="text-foreground">status_filter</code> - Filter by status (online, offline)</li>
+              <li><code className="text-foreground">site_id</code> - Filter by site ID</li>
+              <li><code className="text-foreground">search</code> - Search by name, host, or identity</li>
+            </ul>
+          </div>
           <div>
             <div className="text-sm font-medium mb-1">Response</div>
-            <pre className="bg-secondary p-3 rounded text-sm font-mono overflow-x-auto">{`[
-  {
-    "id": 1,
-    "name": "Office Router",
-    "host": "192.168.1.1",
-    "port": 8728,
-    "connection_mode": "direct",
-    "status": "online",
-    "version": "7.12",
-    "last_seen": "2024-01-15T10:30:00Z"
-  }
-]`}</pre>
+            <pre className="bg-secondary p-3 rounded text-sm font-mono overflow-x-auto">{`{
+  "devices": [
+    {
+      "id": 1,
+      "name": "Office Router",
+      "host": "192.168.1.1",
+      "api_port": 8728,
+      "connection_mode": "direct",
+      "status": "online",
+      "version": "7.12",
+      "site_id": 1,
+      "site_name": "Main Office",
+      "last_seen": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "total": 1
+}`}</pre>
           </div>
         </div>
       </div>
@@ -39,7 +52,7 @@ export default function ApiDevicesPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
-            <code className="text-sm font-mono">/api/devices</code>
+            <code className="text-sm font-mono">/api/v1/devices</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Add a new device to rosctl.</p>
           <div className="space-y-3">
@@ -48,11 +61,11 @@ export default function ApiDevicesPage() {
               <pre className="bg-secondary p-3 rounded text-sm font-mono overflow-x-auto">{`{
   "name": "Office Router",
   "host": "192.168.1.1",
-  "port": 8728,
-  "username": "admin",
-  "password": "secret",
-  "connection_mode": "direct",
-  "use_ssl": false
+  "api_port": 8728,
+  "api_user": "admin",
+  "api_password": "secret",
+  "site_id": 1,
+  "api_ssl": false
 }`}</pre>
             </div>
           </div>

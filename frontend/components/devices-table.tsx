@@ -65,7 +65,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
               <th className="px-3 py-2 text-left font-medium w-[12%]">IP / Serial</th>
               <th className="px-3 py-2 text-left font-medium w-[10%]">ROS Version</th>
               <th className="px-3 py-2 text-left font-medium w-[15%]">Last Seen</th>
-              <th className="px-3 py-2 text-left font-medium w-[8%]">Group</th>
+              <th className="px-3 py-2 text-left font-medium w-[8%]">Site</th>
               <th className="px-3 py-2 text-left font-medium w-[10%]">Tags</th>
               <th className="px-3 py-2 w-[40px]"></th>
             </tr>
@@ -143,9 +143,9 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
                     </span>
                   </td>
                   <td className="px-3 py-2">
-                    {device.group ? (
+                    {device.site_name ? (
                       <span className="text-xs px-1.5 py-0.5 bg-foreground/10 text-foreground rounded-full">
-                        {device.group}
+                        {device.site_name}
                       </span>
                     ) : (
                       <span className="text-sm text-muted-foreground">-</span>

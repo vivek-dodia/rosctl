@@ -12,9 +12,21 @@ export default function DeviceManagementPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Devices Overview</h2>
         <p className="text-muted-foreground leading-7">
           The Devices page displays all your devices in a sortable, filterable table.
-          Each device shows its connection status, IP address, RouterOS version, and last seen time.
+          Each device shows its connection status, IP address, RouterOS version, site, and last seen time.
           Use Cmd+K to quickly search and navigate to any device.
         </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Filtering Devices</h2>
+        <p className="text-muted-foreground leading-7">
+          The toolbar provides several filters to narrow down your device list:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>Search</strong> - Filter by name, IP address, or identity</li>
+          <li><strong>Status</strong> - Filter by online, offline, or all devices</li>
+          <li><strong>Site</strong> - Filter by site assignment</li>
+        </ul>
       </div>
 
       <div className="space-y-4">
@@ -27,6 +39,7 @@ export default function DeviceManagementPage() {
           <li><strong>Host</strong> - IP address or hostname</li>
           <li><strong>Port</strong> - API port (default 8728)</li>
           <li><strong>Credentials</strong> - Select from saved credentials or enter manually</li>
+          <li><strong>Site</strong> - Assign to a site for organization (optional)</li>
           <li><strong>Connection Mode</strong> - Direct, MQTT, or Container</li>
           <li><strong>Use SSL</strong> - Enable encrypted connections</li>
         </ul>

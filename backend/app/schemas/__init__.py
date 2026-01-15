@@ -31,6 +31,12 @@ from app.schemas.credential import (
     CredentialSetResponse,
     CredentialSetListResponse,
 )
+from app.schemas.site import (
+    SiteCreate,
+    SiteUpdate,
+    SiteResponse,
+    SiteListResponse,
+)
 
 __all__ = [
     "DeviceCreate",
@@ -59,4 +65,8 @@ __all__ = [
     "CredentialSetCreate",
     "CredentialSetResponse",
     "CredentialSetListResponse",
+    "SiteCreate",
+    "SiteUpdate",
+    "SiteResponse",
+    "SiteListResponse",
 ]

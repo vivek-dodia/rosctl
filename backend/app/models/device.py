@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Integer, DateTime, Text, ARRAY, func, JSON
+from sqlalchemy import String, Integer, DateTime, Text, ARRAY, func, JSON, ForeignKey
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -11,6 +11,7 @@ from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.backup import DeviceBackup
+    from app.models.site import Site
 
 
 class ConnectionMode(str, Enum):
@@ -57,7 +58,8 @@ class Device(Base):
     # Organizational
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tags: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True)
-    group: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    group: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Deprecated, use site_id
+    site_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("sites.id", ondelete="SET NULL"), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # State
@@ -79,6 +81,7 @@ class Device(Base):
     backups: Mapped[list["DeviceBackup"]] = relationship(
         back_populates="device", cascade="all, delete-orphan"
     )
+    site: Mapped["Site | None"] = relationship(back_populates="devices")
 
 
 class PendingDevice(Base):

@@ -1,20 +1,21 @@
 "use client"
 
 import { useState } from "react"
-import { Search, RotateCw, Download, Upload, Plus } from "lucide-react"
+import { Search, RotateCw, Download, Upload, Plus, Building2 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { AddDeviceDialog } from "@/components/add-device-dialog"
 import { useAuth } from "@/contexts/auth-context"
+import { Site } from "@/lib/api"
 
 interface DevicesToolbarProps {
   searchQuery: string
   onSearchChange: (query: string) => void
   statusFilter: string
   onStatusChange: (status: string) => void
-  groupFilter: string
-  onGroupChange: (group: string) => void
-  groups: string[]
+  siteFilter: number | null
+  onSiteChange: (siteId: number | null) => void
+  sites: Site[]
   selectedCount: number
   onBulkAction: (action: string) => void
   onDeviceAdded?: () => void
@@ -25,9 +26,9 @@ export function DevicesToolbar({
   onSearchChange,
   statusFilter,
   onStatusChange,
-  groupFilter,
-  onGroupChange,
-  groups,
+  siteFilter,
+  onSiteChange,
+  sites,
   selectedCount,
   onBulkAction,
   onDeviceAdded,
@@ -55,63 +56,65 @@ export function DevicesToolbar({
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
-              className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
+              className="bg-secondary border-border text-foreground hover:bg-secondary/80"
             >
               Status: {statusFilter === "all" ? "All" : statusFilter}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="bg-[#0D0D0D] border-[#333]">
+          <DropdownMenuContent className="bg-popover border-border">
             <DropdownMenuItem
               onClick={() => onStatusChange("all")}
-              className="text-white focus:bg-[#1A1A1A] focus:text-white"
+              className="text-foreground focus:bg-accent focus:text-accent-foreground"
             >
               All
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => onStatusChange("online")}
-              className="text-[#4ADE80] focus:bg-[#1A1A1A] focus:text-[#4ADE80]"
+              className="text-green-500 focus:bg-accent focus:text-green-500"
             >
               Online
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => onStatusChange("offline")}
-              className="text-[#EF4444] focus:bg-[#1A1A1A] focus:text-[#EF4444]"
+              className="text-red-500 focus:bg-accent focus:text-red-500"
             >
               Offline
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => onStatusChange("warning")}
-              className="text-[#F59E0B] focus:bg-[#1A1A1A] focus:text-[#F59E0B]"
+              className="text-yellow-500 focus:bg-accent focus:text-yellow-500"
             >
               Warning
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {/* Group Filter */}
+        {/* Site Filter */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
-              className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
+              className="bg-secondary border-border text-foreground hover:bg-secondary/80"
             >
-              Group: {groupFilter === "all" ? "All" : groupFilter}
+              <Building2 className="h-4 w-4 mr-1.5" />
+              {siteFilter === null ? "All Sites" : sites.find(s => s.id === siteFilter)?.name || "Unknown"}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="bg-[#0D0D0D] border-[#333]">
+          <DropdownMenuContent className="bg-popover border-border">
             <DropdownMenuItem
-              onClick={() => onGroupChange("all")}
-              className="text-white focus:bg-[#1A1A1A] focus:text-white"
+              onClick={() => onSiteChange(null)}
+              className="text-foreground focus:bg-accent focus:text-accent-foreground"
             >
-              All Groups
+              All Sites
             </DropdownMenuItem>
-            {groups.map((group) => (
+            {sites.map((site) => (
               <DropdownMenuItem
-                key={group}
-                onClick={() => onGroupChange(group)}
-                className="text-white focus:bg-[#1A1A1A] focus:text-white"
+                key={site.id}
+                onClick={() => onSiteChange(site.id)}
+                className="text-foreground focus:bg-accent focus:text-accent-foreground"
               >
-                {group}
+                <span className="flex-1">{site.name}</span>
+                <span className="text-muted-foreground text-xs ml-2">{site.device_count}</span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -127,7 +130,7 @@ export function DevicesToolbar({
               variant="outline"
               size="sm"
               onClick={() => onBulkAction("reboot")}
-              className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
+              className="bg-secondary border-border text-foreground hover:bg-secondary/80"
             >
               <RotateCw className="h-4 w-4 mr-1" />
               Reboot
@@ -136,7 +139,7 @@ export function DevicesToolbar({
               variant="outline"
               size="sm"
               onClick={() => onBulkAction("backup")}
-              className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
+              className="bg-secondary border-border text-foreground hover:bg-secondary/80"
             >
               <Download className="h-4 w-4 mr-1" />
               Backup
@@ -145,7 +148,7 @@ export function DevicesToolbar({
               variant="outline"
               size="sm"
               onClick={() => onBulkAction("update")}
-              className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
+              className="bg-secondary border-border text-foreground hover:bg-secondary/80"
             >
               <Upload className="h-4 w-4 mr-1" />
               Update

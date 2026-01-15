@@ -153,6 +153,7 @@ class ApiClient {
     limit?: number;
     status_filter?: string;
     group?: string;
+    site_id?: number;
     search?: string;
   }): Promise<DeviceList> {
     const searchParams = new URLSearchParams();
@@ -160,6 +161,7 @@ class ApiClient {
     if (params?.limit) searchParams.set("limit", params.limit.toString());
     if (params?.status_filter) searchParams.set("status_filter", params.status_filter);
     if (params?.group) searchParams.set("group", params.group);
+    if (params?.site_id !== undefined) searchParams.set("site_id", params.site_id.toString());
     if (params?.search) searchParams.set("search", params.search);
 
     const query = searchParams.toString();
@@ -395,6 +397,35 @@ class ApiClient {
       method: "DELETE",
     });
   }
+
+  // Sites
+  async getSites(): Promise<SiteListResponse> {
+    return this.request<SiteListResponse>("/sites");
+  }
+
+  async getSite(id: number): Promise<Site> {
+    return this.request<Site>(`/sites/${id}`);
+  }
+
+  async createSite(data: SiteCreate): Promise<Site> {
+    return this.request<Site>("/sites", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateSite(id: number, data: SiteUpdate): Promise<Site> {
+    return this.request<Site>(`/sites/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteSite(id: number): Promise<void> {
+    return this.request<void>(`/sites/${id}`, {
+      method: "DELETE",
+    });
+  }
 }
 
 // Types
@@ -476,6 +507,8 @@ export interface Device {
   name: string | null;
   tags: string[] | null;
   group: string | null;
+  site_id: number | null;
+  site_name: string | null;
   notes: string | null;
   identity: string | null;
   board: string | null;
@@ -508,6 +541,7 @@ export interface DeviceCreate {
   name?: string;
   tags?: string[];
   group?: string;
+  site_id?: number;
   notes?: string;
   api_credential_id?: number;
   ssh_credential_id?: number;
@@ -525,6 +559,7 @@ export interface DeviceUpdate {
   name?: string;
   tags?: string[];
   group?: string;
+  site_id?: number | null;
   notes?: string;
 }
 
@@ -722,6 +757,34 @@ export interface CredentialSetCreate {
 
 export interface CredentialSetListResponse {
   credentials: CredentialSet[];
+  total: number;
+}
+
+// Site types
+export interface Site {
+  id: number;
+  name: string;
+  description: string | null;
+  location: string | null;
+  device_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SiteCreate {
+  name: string;
+  description?: string;
+  location?: string;
+}
+
+export interface SiteUpdate {
+  name?: string;
+  description?: string;
+  location?: string;
+}
+
+export interface SiteListResponse {
+  sites: Site[];
   total: number;
 }
 
