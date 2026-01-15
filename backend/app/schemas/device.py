@@ -12,7 +12,8 @@ class DeviceBase(BaseModel):
     ssh_user: str | None = Field(default=None, max_length=100, description="SSH username (uses API user if not set)")
     name: str | None = Field(default=None, max_length=255)
     tags: list[str] | None = None
-    group: str | None = Field(default=None, max_length=100)
+    group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
+    site_id: int | None = Field(default=None, description="Site ID for grouping devices")
     notes: str | None = None
 
 
@@ -34,7 +35,8 @@ class DeviceUpdate(BaseModel):
     ssh_password: str | None = None
     name: str | None = Field(default=None, max_length=255)
     tags: list[str] | None = None
-    group: str | None = Field(default=None, max_length=100)
+    group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
+    site_id: int | None = Field(default=None, description="Site ID for grouping devices")
     notes: str | None = None
 
 
@@ -54,6 +56,7 @@ class DeviceResponse(DeviceBase):
     terminal_enabled: bool = False
     org_id: str | None = None
     agent_metrics: dict | None = None  # For agent mode: cached metrics from heartbeat
+    site_name: str | None = None  # Populated from site relationship
 
     model_config = {"from_attributes": True}
 

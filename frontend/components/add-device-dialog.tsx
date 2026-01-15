@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { api, DeviceCreate, EnrollmentKey, PublicSettings, CredentialSet } from "@/lib/api"
+import { api, DeviceCreate, EnrollmentKey, PublicSettings, CredentialSet, Site } from "@/lib/api"
 import Link from "next/link"
 
 interface AddDeviceDialogProps {
@@ -49,7 +49,9 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [sshUser, setSshUser] = useState("")
   const [sshPassword, setSshPassword] = useState("")
   const [name, setName] = useState("")
-  const [group, setGroup] = useState("")
+  const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
+  const [sites, setSites] = useState<Site[]>([])
+  const [sitesLoaded, setSitesLoaded] = useState(false)
 
   // MQTT mode state
   const [settings, setSettings] = useState<PublicSettings | null>(null)
@@ -106,6 +108,20 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     }
   }, [open, activeTab, credentialsLoaded])
 
+  // Load sites when dialog opens
+  useEffect(() => {
+    if (open && !sitesLoaded) {
+      api.getSites()
+        .then((result) => {
+          setSites(result.sites)
+          setSitesLoaded(true)
+        })
+        .catch(() => {
+          setSitesLoaded(true)
+        })
+    }
+  }, [open, sitesLoaded])
+
   const resetForm = () => {
     setHost("")
     setApiPort("8728")
@@ -117,7 +133,8 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     setSshUser("")
     setSshPassword("")
     setName("")
-    setGroup("")
+    setSelectedSiteId(null)
+    setSitesLoaded(false)
     setError(null)
     setTestResult(null)
     setCopied(false)
@@ -173,7 +190,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         ssh_user: enableTerminal && !selectedSshCredentialId ? (sshUser.trim() || undefined) : undefined,
         ssh_password: effectiveSshPassword,
         name: name.trim() || undefined,
-        group: group.trim() || undefined,
+        site_id: selectedSiteId || undefined,
       }
 
       const device = await api.createDevice(deviceData)
@@ -938,20 +955,29 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 <p className="text-xs text-muted-foreground">Optional display name</p>
               </div>
 
-              {/* Group (optional) */}
+              {/* Site (optional) */}
               <div className="grid gap-2">
-                <Label htmlFor="group">
-                  Group
+                <Label htmlFor="site">
+                  Site
                 </Label>
-                <Input
-                  id="group"
-                  placeholder="e.g., Production"
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
-                  className="bg-background border-border"
+                <Select
+                  value={selectedSiteId?.toString() || "none"}
+                  onValueChange={(v) => setSelectedSiteId(v === "none" ? null : parseInt(v))}
                   disabled={loading}
-                />
-                <p className="text-xs text-muted-foreground">Optional group for organization</p>
+                >
+                  <SelectTrigger className="bg-background border-border">
+                    <SelectValue placeholder="Select a site" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No site</SelectItem>
+                    {sites.map((site) => (
+                      <SelectItem key={site.id} value={site.id.toString()}>
+                        {site.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Optional site for organization</p>
               </div>
 
               {/* Error message */}

@@ -13,7 +13,14 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { api, Device, DeviceUpdate } from "@/lib/api"
+import { api, Device, DeviceUpdate, Site } from "@/lib/api"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface EditDeviceDialogProps {
   device: Device | null
@@ -39,22 +46,38 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
   const [sshUser, setSshUser] = useState("")
   const [sshPassword, setSshPassword] = useState("")
   const [name, setName] = useState("")
-  const [group, setGroup] = useState("")
+  const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
+  const [sites, setSites] = useState<Site[]>([])
+  const [sitesLoaded, setSitesLoaded] = useState(false)
+
+  // Load sites when dialog opens
+  useEffect(() => {
+    if (open && !sitesLoaded) {
+      api.getSites()
+        .then((result) => {
+          setSites(result.sites)
+          setSitesLoaded(true)
+        })
+        .catch(() => {
+          setSitesLoaded(true)
+        })
+    }
+  }, [open, sitesLoaded])
 
   // Load device data when dialog opens
   useEffect(() => {
     if (device && open) {
-      setHost(device.host)
+      setHost(device.host || "")
       setApiPort(device.api_port.toString())
       setApiSsl(device.api_ssl)
-      setApiUser(device.api_user)
+      setApiUser(device.api_user || "")
       setApiPassword("") // Don't show existing password
       setEnableTerminal(device.terminal_enabled)
       setSshPort(device.ssh_port.toString())
       setSshUser(device.ssh_user || "")
       setSshPassword("") // Don't show existing password
       setName(device.name || "")
-      setGroup(device.group || "")
+      setSelectedSiteId(device.site_id)
       setError(null)
       setTestResult(null)
     }
@@ -88,10 +111,10 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       if (host.trim() !== device.host) updateData.host = host.trim()
       if (parseInt(apiPort) !== device.api_port) updateData.api_port = parseInt(apiPort) || 8728
       if (apiSsl !== device.api_ssl) updateData.api_ssl = apiSsl
-      if (apiUser.trim() !== device.api_user) updateData.api_user = apiUser.trim()
+      if (apiUser.trim() !== (device.api_user || "")) updateData.api_user = apiUser.trim()
       if (apiPassword) updateData.api_password = apiPassword
       if (name.trim() !== (device.name || "")) updateData.name = name.trim() || undefined
-      if (group.trim() !== (device.group || "")) updateData.group = group.trim() || undefined
+      if (selectedSiteId !== device.site_id) updateData.site_id = selectedSiteId
 
       // Handle SSH settings
       const newSshPort = parseInt(sshPort) || 22
@@ -152,10 +175,10 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="bg-[#0D0D0D] border-[#333] sm:max-w-[425px] max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="bg-background border-border sm:max-w-[425px] max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
-          <DialogTitle className="text-white">Edit Device</DialogTitle>
-          <DialogDescription className="text-gray-400">
+          <DialogTitle className="text-foreground">Edit Device</DialogTitle>
+          <DialogDescription className="text-muted-foreground">
             Update device settings. Leave password fields empty to keep existing passwords.
           </DialogDescription>
         </DialogHeader>
@@ -164,15 +187,15 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
           <div className="grid gap-4 py-4 overflow-y-auto pr-2">
             {/* Host/IP */}
             <div className="grid gap-2">
-              <Label htmlFor="edit-host" className="text-white">
-                Host / IP Address <span className="text-red-500">*</span>
+              <Label htmlFor="edit-host" className="text-foreground">
+                Host / IP Address <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="edit-host"
                 placeholder="192.168.1.1 or router.example.com"
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
-                className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                 disabled={loading}
               />
             </div>
@@ -180,7 +203,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
             {/* API Port and SSL */}
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-2">
-                <Label htmlFor="edit-apiPort" className="text-white">
+                <Label htmlFor="edit-apiPort" className="text-foreground">
                   API Port
                 </Label>
                 <Input
@@ -189,12 +212,12 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                   placeholder="8728"
                   value={apiPort}
                   onChange={(e) => setApiPort(e.target.value)}
-                  className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                  className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                   disabled={loading}
                 />
               </div>
               <div className="grid gap-2">
-                <Label className="text-white">SSL</Label>
+                <Label className="text-foreground">SSL</Label>
                 <button
                   type="button"
                   onClick={() => {
@@ -203,8 +226,8 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                   }}
                   className={`h-10 px-4 rounded-md border transition-colors ${
                     apiSsl
-                      ? "bg-foreground/20 border-foreground text-foreground"
-                      : "bg-[#1A1A1A] border-[#333] text-gray-400"
+                      ? "bg-primary/10 border-primary text-primary"
+                      : "bg-background border-border text-muted-foreground hover:bg-secondary/50"
                   }`}
                   disabled={loading}
                 >
@@ -215,22 +238,22 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
 
             {/* Username */}
             <div className="grid gap-2">
-              <Label htmlFor="edit-apiUser" className="text-white">
-                API Username <span className="text-red-500">*</span>
+              <Label htmlFor="edit-apiUser" className="text-foreground">
+                API Username <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="edit-apiUser"
                 placeholder="admin"
                 value={apiUser}
                 onChange={(e) => setApiUser(e.target.value)}
-                className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                 disabled={loading}
               />
             </div>
 
             {/* Password */}
             <div className="grid gap-2">
-              <Label htmlFor="edit-apiPassword" className="text-white">
+              <Label htmlFor="edit-apiPassword" className="text-foreground">
                 API Password
               </Label>
               <Input
@@ -239,20 +262,20 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                 placeholder="Leave empty to keep current"
                 value={apiPassword}
                 onChange={(e) => setApiPassword(e.target.value)}
-                className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                 disabled={loading}
               />
             </div>
 
             {/* Enable Terminal Toggle */}
-            <div className="grid gap-2 pt-2 border-t border-[#333]">
+            <div className="grid gap-2 pt-2 border-t border-border">
               <button
                 type="button"
                 onClick={() => setEnableTerminal(!enableTerminal)}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
                   enableTerminal
-                    ? "bg-foreground/10 border-foreground text-foreground"
-                    : "bg-[#1A1A1A] border-[#333] text-gray-400 hover:border-[#444]"
+                    ? "bg-primary/10 border-primary text-foreground"
+                    : "bg-background border-border text-muted-foreground hover:border-muted-foreground/30"
                 }`}
                 disabled={loading}
               >
@@ -261,17 +284,17 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                   <div className="font-medium">Enable SSH Terminal</div>
                   <div className="text-xs opacity-70">Allow full terminal access via SSH</div>
                 </div>
-                <div className={`w-10 h-6 rounded-full transition-colors ${enableTerminal ? "bg-foreground" : "bg-[#333]"}`}>
-                  <div className={`w-5 h-5 rounded-full bg-white mt-0.5 transition-transform ${enableTerminal ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                <div className={`w-10 h-6 rounded-full transition-colors ${enableTerminal ? "bg-primary" : "bg-border"}`}>
+                  <div className={`w-5 h-5 rounded-full bg-background mt-0.5 transition-transform ${enableTerminal ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                 </div>
               </button>
             </div>
 
             {/* SSH Settings (shown when terminal enabled) */}
             {enableTerminal && (
-              <div className="grid gap-4 p-4 bg-[#1A1A1A]/50 rounded-lg border border-[#333]">
+              <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
                 <div className="grid gap-2">
-                  <Label htmlFor="edit-sshUser" className="text-white">
+                  <Label htmlFor="edit-sshUser" className="text-foreground">
                     SSH Username
                   </Label>
                   <Input
@@ -279,13 +302,13 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                     placeholder="Leave empty to use API username"
                     value={sshUser}
                     onChange={(e) => setSshUser(e.target.value)}
-                    className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                     disabled={loading}
                   />
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="edit-sshPassword" className="text-white">
+                  <Label htmlFor="edit-sshPassword" className="text-foreground">
                     SSH Password
                   </Label>
                   <Input
@@ -294,13 +317,13 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                     placeholder={device.terminal_enabled ? "Leave empty to keep current" : "Leave empty to use API password"}
                     value={sshPassword}
                     onChange={(e) => setSshPassword(e.target.value)}
-                    className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                     disabled={loading}
                   />
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="edit-sshPort" className="text-white">
+                  <Label htmlFor="edit-sshPort" className="text-foreground">
                     SSH Port
                   </Label>
                   <Input
@@ -309,7 +332,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                     placeholder="22"
                     value={sshPort}
                     onChange={(e) => setSshPort(e.target.value)}
-                    className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                     disabled={loading}
                   />
                 </div>
@@ -318,7 +341,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
 
             {/* Device Name (optional) */}
             <div className="grid gap-2">
-              <Label htmlFor="edit-name" className="text-white">
+              <Label htmlFor="edit-name" className="text-foreground">
                 Device Name
               </Label>
               <Input
@@ -326,29 +349,38 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                 placeholder="e.g., Core Router 1"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                 disabled={loading}
               />
             </div>
 
-            {/* Group (optional) */}
+            {/* Site (optional) */}
             <div className="grid gap-2">
-              <Label htmlFor="edit-group" className="text-white">
-                Group
+              <Label htmlFor="edit-site" className="text-foreground">
+                Site
               </Label>
-              <Input
-                id="edit-group"
-                placeholder="e.g., Production"
-                value={group}
-                onChange={(e) => setGroup(e.target.value)}
-                className="bg-[#1A1A1A] border-[#333] text-white placeholder:text-gray-500"
+              <Select
+                value={selectedSiteId?.toString() || "none"}
+                onValueChange={(v) => setSelectedSiteId(v === "none" ? null : parseInt(v))}
                 disabled={loading}
-              />
+              >
+                <SelectTrigger className="bg-background border-border text-foreground">
+                  <SelectValue placeholder="Select a site" />
+                </SelectTrigger>
+                <SelectContent className="bg-popover border-border">
+                  <SelectItem value="none">No site</SelectItem>
+                  {sites.map((site) => (
+                    <SelectItem key={site.id} value={site.id.toString()}>
+                      {site.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Error message */}
             {error && (
-              <div className="text-red-500 text-sm bg-red-500/10 p-3 rounded-lg">
+              <div className="text-destructive text-sm bg-destructive/10 p-3 rounded-lg">
                 {error}
               </div>
             )}
@@ -388,14 +420,12 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
               variant="outline"
               onClick={handleClose}
               disabled={loading || testing}
-              className="bg-[#1A1A1A] border-[#333] text-white hover:bg-[#252525] hover:text-white"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={loading || testing || testResult?.success}
-              className="bg-foreground text-white hover:bg-[#00A0CC]"
             >
               {loading ? (
                 <>

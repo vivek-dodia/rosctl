@@ -6,7 +6,7 @@ import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { DevicesTable } from "@/components/devices-table"
 import { DevicesToolbar } from "@/components/devices-toolbar"
-import { api, Device } from "@/lib/api"
+import { api, Device, Site } from "@/lib/api"
 import { Loader2, RefreshCw } from "lucide-react"
 
 function DevicesContent() {
@@ -19,7 +19,8 @@ function DevicesContent() {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("status") || "all")
-  const [groupFilter, setGroupFilter] = useState<string>("all")
+  const [siteFilter, setSiteFilter] = useState<number | null>(null)
+  const [sites, setSites] = useState<Site[]>([])
   const [selectedDevices, setSelectedDevices] = useState<number[]>([])
 
   const fetchDevices = useCallback(async (showLoading = true) => {
@@ -28,7 +29,7 @@ function DevicesContent() {
       setError(null)
       const result = await api.getDevices({
         status_filter: statusFilter !== "all" ? statusFilter : undefined,
-        group: groupFilter !== "all" ? groupFilter : undefined,
+        site_id: siteFilter ?? undefined,
         search: searchQuery || undefined,
       })
       setDevices(result.devices)
@@ -37,7 +38,16 @@ function DevicesContent() {
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, groupFilter, searchQuery])
+  }, [statusFilter, siteFilter, searchQuery])
+
+  const fetchSites = useCallback(async () => {
+    try {
+      const result = await api.getSites()
+      setSites(result.sites)
+    } catch (err) {
+      console.error("Failed to fetch sites:", err)
+    }
+  }, [])
 
   const checkStatus = useCallback(async () => {
     if (isCheckingStatus || devices.length === 0) return
@@ -65,7 +75,8 @@ function DevicesContent() {
 
   useEffect(() => {
     fetchDevices()
-  }, [fetchDevices])
+    fetchSites()
+  }, [fetchDevices, fetchSites])
 
   // Start status polling after initial load
   useEffect(() => {
@@ -84,8 +95,6 @@ function DevicesContent() {
     }
   }, [loading, devices.length, checkStatus])
 
-  // Get unique groups from devices
-  const groups = Array.from(new Set(devices.map((d) => d.group).filter(Boolean))) as string[]
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -120,12 +129,12 @@ function DevicesContent() {
               onSearchChange={setSearchQuery}
               statusFilter={statusFilter}
               onStatusChange={setStatusFilter}
-              groupFilter={groupFilter}
-              onGroupChange={setGroupFilter}
-              groups={groups}
+              siteFilter={siteFilter}
+              onSiteChange={setSiteFilter}
+              sites={sites}
               selectedCount={selectedDevices.length}
               onBulkAction={(action) => console.log(action, selectedDevices)}
-              onDeviceAdded={fetchDevices}
+              onDeviceAdded={() => { fetchDevices(); fetchSites(); }}
             />
 
             {loading ? (

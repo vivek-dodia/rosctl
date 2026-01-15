@@ -3,12 +3,13 @@ import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 import routeros_api
 
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import encrypt_credential, decrypt_credential
 from app.core.mqtt_client import mqtt_client
-from app.models import Device, UserRole, DeviceCommand, CommandStatus
+from app.models import Device, UserRole, DeviceCommand, CommandStatus, Site
 from app.models.credential import CredentialSet
 from app.schemas import (
     DeviceCreate,
@@ -65,13 +66,17 @@ class RouterOSResponse(BaseModel):
 router = APIRouter()
 
 
-def device_to_response(device: Device) -> DeviceResponse:
+def device_to_response(device: Device, site_name: str | None = None) -> DeviceResponse:
     """Convert a Device model to a DeviceResponse with computed fields."""
     # Terminal is enabled only if SSH password is explicitly set
     # This means the user explicitly enabled SSH terminal for this device
     # For agent mode devices, terminal is always enabled via command queue
     is_agent_mode = device.connection_mode == "agent"
     terminal_enabled = is_agent_mode or bool(device.ssh_password)
+
+    # Get site_name from relationship if not provided
+    if site_name is None and device.site:
+        site_name = device.site.name
 
     return DeviceResponse(
         id=device.id,
@@ -86,6 +91,7 @@ def device_to_response(device: Device) -> DeviceResponse:
         name=device.name,
         tags=device.tags,
         group=device.group,
+        site_id=device.site_id,
         notes=device.notes,
         identity=device.identity,
         board=device.board,
@@ -99,6 +105,7 @@ def device_to_response(device: Device) -> DeviceResponse:
         terminal_enabled=terminal_enabled,
         org_id=device.org_id,
         agent_metrics=device.agent_metrics,
+        site_name=site_name,
     )
 
 
@@ -126,15 +133,18 @@ async def list_devices(
     limit: int = 100,
     status_filter: str | None = None,
     group: str | None = None,
+    site_id: int | None = None,
     search: str | None = None,
 ):
     """List all devices with optional filtering."""
-    query = select(Device)
+    query = select(Device).options(selectinload(Device.site))
 
     if status_filter:
         query = query.where(Device.status == status_filter)
     if group:
         query = query.where(Device.group == group)
+    if site_id is not None:
+        query = query.where(Device.site_id == site_id)
     if search:
         search_pattern = f"%{search}%"
         query = query.where(
@@ -201,6 +211,15 @@ async def create_device(device_data: DeviceCreate, db: DB, current_user: Current
         ssh_user = ssh_cred.username
         ssh_password = decrypt_credential(ssh_cred.encrypted_password)
 
+    # Validate site_id if provided
+    if device_data.site_id:
+        site_result = await db.execute(select(Site).where(Site.id == device_data.site_id))
+        if not site_result.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Site not found",
+            )
+
     device = Device(
         host=device_data.host,
         api_port=device_data.api_port,
@@ -213,6 +232,7 @@ async def create_device(device_data: DeviceCreate, db: DB, current_user: Current
         name=device_data.name,
         tags=device_data.tags,
         group=device_data.group,
+        site_id=device_data.site_id,
         notes=device_data.notes,
     )
 
@@ -226,7 +246,9 @@ async def create_device(device_data: DeviceCreate, db: DB, current_user: Current
 @router.get("/{device_id}", response_model=DeviceResponse)
 async def get_device(device_id: int, db: DB, current_user: CurrentUser):
     """Get a specific device by ID."""
-    result = await db.execute(select(Device).where(Device.id == device_id))
+    result = await db.execute(
+        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
+    )
     device = result.scalar_one_or_none()
 
     if device is None:
@@ -243,7 +265,9 @@ async def update_device(
     device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentAdmin
 ):
     """Update a device. Requires admin or superuser role."""
-    result = await db.execute(select(Device).where(Device.id == device_id))
+    result = await db.execute(
+        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
+    )
     device = result.scalar_one_or_none()
 
     if device is None:
@@ -253,6 +277,15 @@ async def update_device(
         )
 
     update_data = device_data.model_dump(exclude_unset=True)
+
+    # Validate site_id if provided
+    if "site_id" in update_data and update_data["site_id"] is not None:
+        site_result = await db.execute(select(Site).where(Site.id == update_data["site_id"]))
+        if not site_result.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Site not found",
+            )
 
     # Encrypt credentials if provided, or set to None if empty string (to clear)
     if "api_password" in update_data:
@@ -273,6 +306,12 @@ async def update_device(
 
     await db.commit()
     await db.refresh(device)
+
+    # Re-load with site relationship
+    result = await db.execute(
+        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
+    )
+    device = result.scalar_one_or_none()
 
     return device_to_response(device)
 
