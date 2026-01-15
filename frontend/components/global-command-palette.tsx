@@ -7,6 +7,8 @@ import {
   Zap,
   Settings,
   UserPlus,
+  Building2,
+  Router,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -18,7 +20,7 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command"
-import { api, Device } from "@/lib/api"
+import { api, Device, Site } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 
 interface GlobalCommandPaletteProps {
@@ -29,6 +31,7 @@ interface GlobalCommandPaletteProps {
 export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteProps) {
   const [open, setOpen] = useState(false)
   const [devices, setDevices] = useState<Device[]>([])
+  const [sites, setSites] = useState<Site[]>([])
   const [loading, setLoading] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
@@ -37,16 +40,20 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
   // Don't render on device detail pages (they have their own command palette)
   const isDeviceDetailPage = pathname?.startsWith("/devices/") && pathname !== "/devices"
 
-  // Fetch devices when palette opens
+  // Fetch devices and sites when palette opens
   useEffect(() => {
     if (open && isAuthenticated && !isDeviceDetailPage) {
       setLoading(true)
-      api.getDevices({})
-        .then((result) => {
-          setDevices(result.devices)
+      Promise.all([
+        api.getDevices({}),
+        api.getSites(),
+      ])
+        .then(([devicesResult, sitesResult]) => {
+          setDevices(devicesResult.devices)
+          setSites(sitesResult.sites)
         })
         .catch((err) => {
-          console.error("Failed to fetch devices:", err)
+          console.error("Failed to fetch data:", err)
         })
         .finally(() => {
           setLoading(false)
@@ -113,6 +120,9 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
 
   const handleSelectAction = useCallback((action: string) => {
     switch (action) {
+      case "devices":
+        router.push("/devices")
+        break
       case "settings":
         router.push("/settings")
         break
@@ -123,19 +133,19 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
     setOpen(false)
   }, [router])
 
-  // Don't render if on device detail page or not authenticated
-  if (isDeviceDetailPage || !isAuthenticated) {
-    return null
-  }
+  const handleSelectSite = useCallback((siteId: number) => {
+    router.push(`/devices?site=${siteId}`)
+    setOpen(false)
+  }, [router])
 
   // Get display name for device
   const getDeviceName = (device: Device) => device.identity || device.name || device.host || "Unknown"
 
-  // Build search value for device (includes name, group, tags for searching)
+  // Build search value for device (includes name, site, tags for searching)
   const getDeviceSearchValue = (device: Device) => {
     const parts = [
       getDeviceName(device),
-      device.group || '',
+      device.site_name || '',
       device.host || '',
       device.board || '',
       ...(device.tags || []),
@@ -143,20 +153,32 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
     return parts.join(' ')
   }
 
+  // Don't render if on device detail page or not authenticated
+  if (isDeviceDetailPage || !isAuthenticated) {
+    return null
+  }
+
   return (
     <CommandDialog open={open} onOpenChange={setOpen} filter={customFilter}>
-      <CommandInput placeholder="Search devices by name, group, or tag..." />
+      <CommandInput placeholder="Search devices, sites, or actions..." />
       <CommandList>
         <CommandEmpty>
           <div className="flex flex-col items-center gap-2">
             <Zap className="h-10 w-10 text-muted-foreground/30" />
-            <p>No devices found.</p>
+            <p>No results found.</p>
             <p className="text-xs text-muted-foreground/50">Try a different search term</p>
           </div>
         </CommandEmpty>
 
         {/* Quick Actions */}
         <CommandGroup heading="Quick Actions">
+          <CommandItem
+            value="devices all routers list"
+            onSelect={() => handleSelectAction("devices")}
+          >
+            <Router className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">All Devices</span>
+          </CommandItem>
           <CommandItem
             value="settings preferences configuration"
             onSelect={() => handleSelectAction("settings")}
@@ -174,14 +196,41 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
         </CommandGroup>
 
         {loading ? (
-          <CommandGroup heading="Devices">
+          <CommandGroup heading="Loading...">
             <div className="py-6 text-center text-sm text-muted-foreground">
-              Loading devices...
+              Loading devices and sites...
             </div>
           </CommandGroup>
         ) : (
           <>
-            {/* All Devices */}
+            {/* Sites */}
+            {sites.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={`Sites (${sites.length})`}>
+                  {sites.map((site) => (
+                    <CommandItem
+                      key={site.id}
+                      value={`site ${site.name} ${site.location || ''}`}
+                      onSelect={() => handleSelectSite(site.id)}
+                    >
+                      <Building2 className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <span className="font-medium truncate">{site.name}</span>
+                        {site.location && (
+                          <span className="text-xs text-muted-foreground/60">{site.location}</span>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground/50">
+                        {site.device_count} {site.device_count === 1 ? 'device' : 'devices'}
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {/* Devices grouped by site */}
             {devices.length > 0 && (
               <>
                 <CommandSeparator />
@@ -199,10 +248,10 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
                         </div>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
                           {device.host && <span>{device.host}</span>}
-                          {device.group && (
+                          {device.site_name && (
                             <>
                               <span>•</span>
-                              <span>{device.group}</span>
+                              <span>{device.site_name}</span>
                             </>
                           )}
                           {device.tags && device.tags.length > 0 && (
@@ -248,7 +297,7 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
           </span>
         </div>
         <span className="text-muted-foreground/40">
-          {devices.length} devices
+          {sites.length} sites • {devices.length} devices
         </span>
       </div>
     </CommandDialog>
