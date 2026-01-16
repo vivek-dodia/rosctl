@@ -4,10 +4,12 @@ import { Suspense, useEffect, useState, useCallback, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
-import { DevicesTable } from "@/components/devices-table"
+import { DevicesTable, ColumnId, DEFAULT_VISIBLE_COLUMNS } from "@/components/devices-table"
 import { DevicesToolbar } from "@/components/devices-toolbar"
 import { api, Device, Site } from "@/lib/api"
 import { Loader2, RefreshCw } from "lucide-react"
+
+const COLUMNS_STORAGE_KEY = "rosctl_devices_columns"
 
 function DevicesContent() {
   const searchParams = useSearchParams()
@@ -23,6 +25,26 @@ function DevicesContent() {
   const [siteFilter, setSiteFilter] = useState<number | null>(siteParam ? parseInt(siteParam) : null)
   const [sites, setSites] = useState<Site[]>([])
   const [selectedDevices, setSelectedDevices] = useState<number[]>([])
+
+  // Column visibility with localStorage persistence
+  const [visibleColumns, setVisibleColumns] = useState<ColumnId[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(COLUMNS_STORAGE_KEY)
+      if (saved) {
+        try {
+          return JSON.parse(saved) as ColumnId[]
+        } catch {
+          return DEFAULT_VISIBLE_COLUMNS
+        }
+      }
+    }
+    return DEFAULT_VISIBLE_COLUMNS
+  })
+
+  const handleColumnsChange = useCallback((columns: ColumnId[]) => {
+    setVisibleColumns(columns)
+    localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(columns))
+  }, [])
 
   const fetchDevices = useCallback(async (showLoading = true) => {
     try {
@@ -136,6 +158,8 @@ function DevicesContent() {
               selectedCount={selectedDevices.length}
               onBulkAction={(action) => console.log(action, selectedDevices)}
               onDeviceAdded={() => { fetchDevices(); fetchSites(); }}
+              visibleColumns={visibleColumns}
+              onColumnsChange={handleColumnsChange}
             />
 
             {loading ? (
@@ -164,6 +188,7 @@ function DevicesContent() {
                 devices={devices}
                 selectedDevices={selectedDevices}
                 onSelectionChange={setSelectedDevices}
+                visibleColumns={visibleColumns}
               />
             )}
           </div>

@@ -1,17 +1,43 @@
 "use client"
 
-import { ChevronsUpDown, ChevronRight } from "lucide-react"
+import { ChevronRight } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { Status } from "@/components/ui/status"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+
+// Column definitions for the devices table
+export type ColumnId = "status" | "name" | "model" | "ip" | "version" | "lastSeen" | "site" | "tags"
+
+export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
+  { id: "status", label: "Status" },
+  { id: "name", label: "Name" },
+  { id: "model", label: "Model" },
+  { id: "ip", label: "IP / Serial" },
+  { id: "version", label: "ROS Version" },
+  { id: "lastSeen", label: "Last Seen" },
+  { id: "site", label: "Site" },
+  { id: "tags", label: "Tags" },
+]
+
+export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "ip", "version", "lastSeen", "site"]
 
 interface DevicesTableProps {
   devices: Device[]
   selectedDevices: number[]
   onSelectionChange: (ids: number[]) => void
+  visibleColumns: ColumnId[]
 }
 
-export function DevicesTable({ devices, selectedDevices, onSelectionChange }: DevicesTableProps) {
+export function DevicesTable({ devices, selectedDevices, onSelectionChange, visibleColumns }: DevicesTableProps) {
   const allSelected = devices.length > 0 && selectedDevices.length === devices.length
 
   const toggleAll = () => {
@@ -35,159 +61,155 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange }: De
     return device.identity || device.name || device.host
   }
 
-  return (
-    <div className="bg-card rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full table-fixed">
-          <thead>
-            <tr className="text-muted-foreground text-sm border-b border-border">
-              <th className="px-3 py-2 text-left w-[40px]">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={toggleAll}
-                  className="rounded border-border bg-secondary text-foreground focus:ring-foreground"
-                />
-              </th>
-              <th className="px-3 py-2 text-left font-medium w-[90px]">
-                <div className="flex items-center gap-1 cursor-pointer hover:text-foreground">
-                  Status
-                  <ChevronsUpDown className="h-3 w-3" />
-                </div>
-              </th>
-              <th className="px-3 py-2 text-left font-medium w-[15%]">
-                <div className="flex items-center gap-1 cursor-pointer hover:text-foreground">
-                  Name
-                  <ChevronsUpDown className="h-3 w-3" />
-                </div>
-              </th>
-              <th className="px-3 py-2 text-left font-medium w-[12%]">Model</th>
-              <th className="px-3 py-2 text-left font-medium w-[12%]">IP / Serial</th>
-              <th className="px-3 py-2 text-left font-medium w-[10%]">ROS Version</th>
-              <th className="px-3 py-2 text-left font-medium w-[15%]">Last Seen</th>
-              <th className="px-3 py-2 text-left font-medium w-[8%]">Site</th>
-              <th className="px-3 py-2 text-left font-medium w-[10%]">Tags</th>
-              <th className="px-3 py-2 w-[40px]"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {devices.map((device) => {
-              const isSelected = selectedDevices.includes(device.id)
-              const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
+  // Helper to check if column is visible
+  const isVisible = (columnId: ColumnId) => visibleColumns.includes(columnId)
 
-              return (
-                <tr
-                  key={device.id}
-                  className={`border-b border-border last:border-0 transition-colors ${
-                    isSelected ? "bg-foreground/5" : "hover:bg-secondary"
-                  }`}
-                >
-                  <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleOne(device.id)}
-                      className="rounded border-border bg-secondary text-foreground focus:ring-foreground"
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <Status
-                      status={statusType}
-                      showLabel
-                    />
-                  </td>
-                  <td className="px-3 py-2">
+  return (
+    <div className="rounded-lg border border-border/40 bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[40px]">
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={toggleAll}
+                aria-label="Select all"
+              />
+            </TableHead>
+            {isVisible("status") && <TableHead>Status</TableHead>}
+            {isVisible("name") && <TableHead>Name</TableHead>}
+            {isVisible("model") && <TableHead>Model</TableHead>}
+            {isVisible("ip") && <TableHead>IP / Serial</TableHead>}
+            {isVisible("version") && <TableHead>ROS Version</TableHead>}
+            {isVisible("lastSeen") && <TableHead>Last Seen</TableHead>}
+            {isVisible("site") && <TableHead>Site</TableHead>}
+            {isVisible("tags") && <TableHead>Tags</TableHead>}
+            <TableHead className="w-[40px]"></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {devices.map((device) => {
+            const isSelected = selectedDevices.includes(device.id)
+            const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
+
+            return (
+              <TableRow
+                key={device.id}
+                data-state={isSelected ? "selected" : undefined}
+              >
+                <TableCell>
+                  <Checkbox
+                    checked={isSelected}
+                    onCheckedChange={() => toggleOne(device.id)}
+                    aria-label={`Select ${getDisplayName(device)}`}
+                  />
+                </TableCell>
+                {isVisible("status") && (
+                  <TableCell>
+                    <Status status={statusType} showLabel />
+                  </TableCell>
+                )}
+                {isVisible("name") && (
+                  <TableCell>
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-foreground">{getDisplayName(device)}</span>
+                      <span className="font-medium">{getDisplayName(device)}</span>
                       {device.connection_mode === "agent" ? (
                         device.agent_metrics?.connection_type === "websocket" ? (
-                          <span className="text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full" title="Connected via Container Agent">
+                          <span className="text-[10px] px-1.5 py-0.5 bg-muted text-muted-foreground rounded-full" title="Connected via Container Agent">
                             Container
                           </span>
                         ) : (
-                          <span className="text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full" title="Connected via MQTT Agent">
+                          <span className="text-[10px] px-1.5 py-0.5 bg-muted text-muted-foreground rounded-full" title="Connected via MQTT Agent">
                             MQTT
                           </span>
                         )
                       ) : (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full" title="Connected via Direct API">
+                        <span className="text-[10px] px-1.5 py-0.5 bg-muted text-muted-foreground rounded-full" title="Connected via Direct API">
                           API
                         </span>
                       )}
                     </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="text-sm text-muted-foreground truncate block" title={device.board || undefined}>
-                      {device.board || "-"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2">
+                  </TableCell>
+                )}
+                {isVisible("model") && (
+                  <TableCell className="text-muted-foreground">
+                    {device.board || "-"}
+                  </TableCell>
+                )}
+                {isVisible("ip") && (
+                  <TableCell>
                     {device.connection_mode === "agent" ? (
-                      <span className="text-sm text-muted-foreground italic">
+                      <span className="text-muted-foreground italic">
                         {device.serial || "Agent"}
                       </span>
                     ) : (
-                      <code className="text-sm text-foreground bg-foreground/10 px-1.5 py-0.5 rounded">
+                      <code className="bg-muted px-1.5 py-0.5 rounded text-sm">
                         {device.host}
                       </code>
                     )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="text-sm text-muted-foreground">{device.version || "-"}</span>
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="text-sm text-muted-foreground">
-                      {device.last_seen
-                        ? new Date(device.last_seen).toLocaleString()
-                        : "Never"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2">
+                  </TableCell>
+                )}
+                {isVisible("version") && (
+                  <TableCell className="text-muted-foreground">
+                    {device.version || "-"}
+                  </TableCell>
+                )}
+                {isVisible("lastSeen") && (
+                  <TableCell className="text-muted-foreground">
+                    {device.last_seen
+                      ? new Date(device.last_seen).toLocaleString()
+                      : "Never"}
+                  </TableCell>
+                )}
+                {isVisible("site") && (
+                  <TableCell>
                     {device.site_name ? (
-                      <span className="text-xs px-1.5 py-0.5 bg-foreground/10 text-foreground rounded-full">
+                      <span className="text-xs px-1.5 py-0.5 bg-muted text-foreground rounded-full">
                         {device.site_name}
                       </span>
                     ) : (
-                      <span className="text-sm text-muted-foreground">-</span>
+                      <span className="text-muted-foreground">-</span>
                     )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
+                  </TableCell>
+                )}
+                {isVisible("tags") && (
+                  <TableCell>
+                    <div className="flex gap-1">
                       {device.tags && device.tags.length > 0 ? (
                         <>
                           {device.tags.slice(0, 2).map((tag) => (
                             <span
                               key={tag}
-                              className="text-xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full"
+                              className="text-xs px-1.5 py-0.5 bg-muted text-muted-foreground rounded-full"
                             >
                               {tag}
                             </span>
                           ))}
                           {device.tags.length > 2 && (
-                            <span className="text-xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded-full">
+                            <span className="text-xs px-1.5 py-0.5 bg-muted text-muted-foreground rounded-full">
                               +{device.tags.length - 2}
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="text-sm text-muted-foreground">-</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <Link
-                      href={`/devices/${device.id}`}
-                      className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-md transition-colors inline-block"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Link>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+                  </TableCell>
+                )}
+                <TableCell>
+                  <Link
+                    href={`/devices/${device.id}`}
+                    className="p-1 text-muted-foreground hover:text-foreground rounded-md transition-colors inline-flex"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Link>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
     </div>
   )
 }
