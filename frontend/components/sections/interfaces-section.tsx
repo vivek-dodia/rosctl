@@ -21,6 +21,19 @@ interface InterfaceData {
   last_link_up_time?: string
   last_link_down_time?: string
   link_downs?: string
+  // Enriched from bridge port data
+  bridge?: string
+  pvid?: string
+  frame_types?: string
+}
+
+interface BridgePortData {
+  interface?: string
+  bridge?: string
+  pvid?: string
+  frame_types?: string
+  ingress_filtering?: string
+  hw?: string
 }
 
 interface InterfacesSectionProps {
@@ -44,7 +57,9 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
       iface.default_name?.toLowerCase().includes(query) ||
       iface.type?.toLowerCase().includes(query) ||
       iface.mac_address?.toLowerCase().includes(query) ||
-      iface.comment?.toLowerCase().includes(query)
+      iface.comment?.toLowerCase().includes(query) ||
+      iface.bridge?.toLowerCase().includes(query) ||
+      iface.pvid?.toLowerCase().includes(query)
     )
   })
 
@@ -52,11 +67,43 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     if (showLoading) setLoading(true)
     setError(null)
     try {
-      const result = await api.executeCommand(deviceId, "/interface/print detail")
-      if (result.success && result.data) {
-        setInterfaces(result.data as InterfaceData[])
+      // Fetch interfaces and bridge ports in parallel
+      const [interfacesResult, bridgePortsResult] = await Promise.all([
+        api.executeCommand(deviceId, "/interface/print detail"),
+        api.executeCommand(deviceId, "/interface/bridge/port/print detail")
+      ])
+
+      if (interfacesResult.success && interfacesResult.data) {
+        const interfacesData = interfacesResult.data as InterfaceData[]
+
+        // Create a map of interface name -> bridge port data
+        const bridgePortMap = new Map<string, BridgePortData>()
+        if (bridgePortsResult.success && bridgePortsResult.data) {
+          const bridgePorts = bridgePortsResult.data as BridgePortData[]
+          bridgePorts.forEach(port => {
+            if (port.interface) {
+              bridgePortMap.set(port.interface, port)
+            }
+          })
+        }
+
+        // Enrich interface data with bridge port info
+        const enrichedInterfaces = interfacesData.map(iface => {
+          const bridgePort = iface.name ? bridgePortMap.get(iface.name) : undefined
+          if (bridgePort) {
+            return {
+              ...iface,
+              bridge: bridgePort.bridge,
+              pvid: bridgePort.pvid,
+              frame_types: bridgePort.frame_types
+            }
+          }
+          return iface
+        })
+
+        setInterfaces(enrichedInterfaces)
       } else {
-        setError(result.error || "Failed to fetch interfaces")
+        setError(interfacesResult.error || "Failed to fetch interfaces")
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch interfaces")
@@ -113,8 +160,8 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
-        <p className="text-red-500 mb-4">{error}</p>
+      <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-6 text-center">
+        <p className="text-destructive mb-4">{error}</p>
         <Button variant="outline" size="sm" onClick={() => fetchInterfaces(true)}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
@@ -166,10 +213,11 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
               </th>
               <th className="p-4 text-left font-medium">Type</th>
               <th className="p-4 text-left font-medium">Status</th>
+              <th className="p-4 text-left font-medium">Bridge</th>
+              <th className="p-4 text-left font-medium">PVID</th>
               <th className="p-4 text-left font-medium">MAC Address</th>
               <th className="p-4 text-left font-medium">MTU</th>
               <th className="p-4 text-left font-medium">Link Downs</th>
-              <th className="p-4 text-left font-medium">Last Link Up</th>
               <th className="p-4 text-left font-medium w-20">Traffic</th>
             </tr>
           </thead>
@@ -213,6 +261,18 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                       </span>
                     </td>
                     <td className="p-4">
+                      <span className="text-sm text-muted-foreground">{iface.bridge || "-"}</span>
+                    </td>
+                    <td className="p-4">
+                      {iface.pvid ? (
+                        <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
+                          {iface.pvid}
+                        </span>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">-</span>
+                      )}
+                    </td>
+                    <td className="p-4">
                       <code className="text-sm text-muted-foreground">{iface.mac_address || "-"}</code>
                     </td>
                     <td className="p-4">
@@ -220,9 +280,6 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                     </td>
                     <td className="p-4">
                       <span className="text-sm text-muted-foreground">{iface.link_downs || "0"}</span>
-                    </td>
-                    <td className="p-4">
-                      <span className="text-sm text-muted-foreground">{iface.last_link_up_time || "-"}</span>
                     </td>
                     <td className="p-4">
                       {canExpand && (
@@ -247,7 +304,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                   {/* Expanded traffic chart row */}
                   {isExpanded && iface.name && (
                     <tr>
-                      <td colSpan={8} className="p-0">
+                      <td colSpan={9} className="p-0">
                         <InterfaceTrafficInline
                           deviceId={deviceId}
                           interfaceName={iface.name}
