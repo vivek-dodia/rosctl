@@ -21,6 +21,13 @@ DEFAULT_SETTINGS = {
     "github_enabled": "false",
     "github_token": "",
     "github_repo": "",
+    # SNMP Health Check settings
+    "snmp_enabled": "false",
+    "snmp_version": "v2c",
+    "snmp_community": "",
+    "snmp_port": "161",
+    "health_check_interval": "5",  # minutes
+    "agent_timeout_threshold": "2",  # minutes
 }
 
 
@@ -35,6 +42,13 @@ class SettingsResponse(BaseModel):
     github_enabled: bool
     github_repo: str
     github_token_set: bool  # Don't expose actual token
+    # SNMP settings
+    snmp_enabled: bool
+    snmp_version: str
+    snmp_community_set: bool  # Don't expose actual community string
+    snmp_port: str
+    health_check_interval: str
+    agent_timeout_threshold: str
 
 
 class SettingsUpdate(BaseModel):
@@ -43,6 +57,13 @@ class SettingsUpdate(BaseModel):
     github_enabled: bool | None = None
     github_token: str | None = None
     github_repo: str | None = None
+    # SNMP settings
+    snmp_enabled: bool | None = None
+    snmp_version: str | None = None
+    snmp_community: str | None = None
+    snmp_port: str | None = None
+    health_check_interval: str | None = None
+    agent_timeout_threshold: str | None = None
 
 
 async def get_setting(db: AsyncSession, key: str, default: str = "") -> str:
@@ -94,12 +115,26 @@ async def get_settings(
     github_token = await get_setting(db, "github_token", DEFAULT_SETTINGS["github_token"])
     github_repo = await get_setting(db, "github_repo", DEFAULT_SETTINGS["github_repo"])
 
+    # SNMP settings
+    snmp_enabled = await get_setting(db, "snmp_enabled", DEFAULT_SETTINGS["snmp_enabled"])
+    snmp_version = await get_setting(db, "snmp_version", DEFAULT_SETTINGS["snmp_version"])
+    snmp_community = await get_setting(db, "snmp_community", DEFAULT_SETTINGS["snmp_community"])
+    snmp_port = await get_setting(db, "snmp_port", DEFAULT_SETTINGS["snmp_port"])
+    health_check_interval = await get_setting(db, "health_check_interval", DEFAULT_SETTINGS["health_check_interval"])
+    agent_timeout_threshold = await get_setting(db, "agent_timeout_threshold", DEFAULT_SETTINGS["agent_timeout_threshold"])
+
     return SettingsResponse(
         mqtt_public_host=mqtt_host,
         mqtt_public_port=mqtt_port,
         github_enabled=github_enabled == "true",
         github_repo=github_repo,
         github_token_set=bool(github_token),
+        snmp_enabled=snmp_enabled == "true",
+        snmp_version=snmp_version,
+        snmp_community_set=bool(snmp_community),
+        snmp_port=snmp_port,
+        health_check_interval=health_check_interval,
+        agent_timeout_threshold=agent_timeout_threshold,
     )
 
 
@@ -129,6 +164,29 @@ async def update_settings(
     if data.github_repo is not None:
         await set_setting(db, "github_repo", data.github_repo)
 
+    # SNMP settings
+    if data.snmp_enabled is not None:
+        await set_setting(db, "snmp_enabled", "true" if data.snmp_enabled else "false")
+
+    if data.snmp_version is not None:
+        await set_setting(db, "snmp_version", data.snmp_version)
+
+    if data.snmp_community is not None:
+        # Encrypt community string before storing
+        if data.snmp_community:
+            await set_setting(db, "snmp_community", encrypt_credential(data.snmp_community))
+        else:
+            await set_setting(db, "snmp_community", "")
+
+    if data.snmp_port is not None:
+        await set_setting(db, "snmp_port", data.snmp_port)
+
+    if data.health_check_interval is not None:
+        await set_setting(db, "health_check_interval", data.health_check_interval)
+
+    if data.agent_timeout_threshold is not None:
+        await set_setting(db, "agent_timeout_threshold", data.agent_timeout_threshold)
+
     await db.commit()
 
     # Return updated settings
@@ -138,12 +196,26 @@ async def update_settings(
     github_token = await get_setting(db, "github_token", DEFAULT_SETTINGS["github_token"])
     github_repo = await get_setting(db, "github_repo", DEFAULT_SETTINGS["github_repo"])
 
+    # SNMP settings
+    snmp_enabled = await get_setting(db, "snmp_enabled", DEFAULT_SETTINGS["snmp_enabled"])
+    snmp_version = await get_setting(db, "snmp_version", DEFAULT_SETTINGS["snmp_version"])
+    snmp_community = await get_setting(db, "snmp_community", DEFAULT_SETTINGS["snmp_community"])
+    snmp_port = await get_setting(db, "snmp_port", DEFAULT_SETTINGS["snmp_port"])
+    health_check_interval = await get_setting(db, "health_check_interval", DEFAULT_SETTINGS["health_check_interval"])
+    agent_timeout_threshold = await get_setting(db, "agent_timeout_threshold", DEFAULT_SETTINGS["agent_timeout_threshold"])
+
     return SettingsResponse(
         mqtt_public_host=mqtt_host,
         mqtt_public_port=mqtt_port,
         github_enabled=github_enabled == "true",
         github_repo=github_repo,
         github_token_set=bool(github_token),
+        snmp_enabled=snmp_enabled == "true",
+        snmp_version=snmp_version,
+        snmp_community_set=bool(snmp_community),
+        snmp_port=snmp_port,
+        health_check_interval=health_check_interval,
+        agent_timeout_threshold=agent_timeout_threshold,
     )
 
 

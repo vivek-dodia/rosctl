@@ -13,7 +13,9 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **SSH Terminal** - Browser-based terminal via xterm.js (Direct mode and Container Agent mode)
 - **Configuration Backups** - Export RouterOS configs with database storage and optional GitHub sync
 - **Firmware Version Tracking** - Check latest RouterOS versions and see which devices need updates
-- **Real-time Status** - See which devices are online/offline
+- **Real-time Status** - See which devices are online/offline with live "Updated Xs ago" indicator
+- **Background Health Checks** - SNMP-based monitoring for direct-mode devices, agent timeout detection
+- **Sites** - Organize devices by physical location or logical grouping
 - **RouterOS API Integration** - Execute commands and view device info
 - **Neighbors Topology** - Interactive network topology view showing discovered LLDP/CDP neighbors with React Flow
 - **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
@@ -30,6 +32,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Sanitized Error Messages** - API errors are sanitized to prevent credential leakage in error responses
 - **Role-Based Access** - Viewers cannot access terminal or modify devices
 - **JWT Authentication** - Secure token-based auth with configurable expiry
+- **Rate Limiting** - API endpoints are rate-limited to prevent abuse (login: 5/min, register: 3/min, commands: 30/min)
 
 ## Architecture
 
@@ -269,8 +272,8 @@ Then use the generated script from the "Add Device" → "Container Agent" dialog
 rosctl/
 ├── backend/              # FastAPI backend
 │   ├── app/
-│   │   ├── api/          # REST endpoints (devices, auth, firmware, terminal, etc.)
-│   │   ├── core/         # Security, SSH manager, MQTT client, Agent manager
+│   │   ├── api/          # REST endpoints (devices, auth, firmware, terminal, sites, etc.)
+│   │   ├── core/         # Security, SSH manager, MQTT client, Agent manager, SNMP client, Health scheduler
 │   │   ├── models/       # SQLAlchemy models
 │   │   └── schemas/      # Pydantic schemas
 │   └── alembic/          # Database migrations
@@ -334,6 +337,11 @@ Once the backend is running:
 | GET | `/api/v1/credentials` | List saved credential sets (admin+) |
 | POST | `/api/v1/credentials` | Create credential set (admin+) |
 | DELETE | `/api/v1/credentials/{id}` | Delete credential set (admin+) |
+| GET | `/api/v1/sites` | List all sites |
+| POST | `/api/v1/sites` | Create site (admin+) |
+| PUT | `/api/v1/sites/{id}` | Update site (admin+) |
+| DELETE | `/api/v1/sites/{id}` | Delete site (admin+) |
+| GET | `/api/v1/devices/status` | Get device statuses (lightweight, DB only) |
 
 ## Development
 
@@ -409,6 +417,8 @@ docker compose logs -f frontend
 - SQLAlchemy 2.0 (async)
 - asyncssh for SSH terminal
 - aiomqtt for MQTT client
+- pysnmp for SNMP health checks
+- slowapi for rate limiting
 - Pydantic v2
 
 ### Frontend

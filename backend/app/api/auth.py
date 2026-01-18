@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select
 
 from app.api.deps import DB
 from app.core.security import verify_password, get_password_hash, create_access_token
+from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models import User
 from app.schemas import LoginRequest, LoginResponse, UserCreate, UserResponse
 
@@ -10,12 +11,13 @@ router = APIRouter()
 
 
 @router.post("/login", response_model=LoginResponse)
-async def login(request: LoginRequest, db: DB):
+@limiter.limit(RATE_LIMITS["login"])
+async def login(request: Request, login_request: LoginRequest, db: DB):
     """Authenticate user and return JWT token with user info."""
-    result = await db.execute(select(User).where(User.username == request.username))
+    result = await db.execute(select(User).where(User.username == login_request.username))
     user = result.scalar_one_or_none()
 
-    if user is None or not verify_password(request.password, user.password_hash):
+    if user is None or not verify_password(login_request.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -37,7 +39,8 @@ async def login(request: LoginRequest, db: DB):
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def register(user_data: UserCreate, db: DB):
+@limiter.limit(RATE_LIMITS["register"])
+async def register(request: Request, user_data: UserCreate, db: DB):
     """Register a new user. First user becomes admin."""
     # Check if username exists
     result = await db.execute(select(User).where(User.username == user_data.username))

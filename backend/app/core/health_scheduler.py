@@ -1,0 +1,300 @@
+"""Background health check scheduler for device monitoring."""
+import asyncio
+import logging
+import platform
+from datetime import datetime, timezone, timedelta
+
+from sqlalchemy import select
+
+from app.database import async_session_maker
+from app.models import Device
+from app.core.snmp_client import snmp_check
+from app.core.security import decrypt_credential
+
+logger = logging.getLogger(__name__)
+
+
+async def ping_check(host: str, timeout: float = 3.0) -> bool:
+    """
+    Perform a simple ping check on a host.
+
+    Args:
+        host: Target hostname or IP
+        timeout: Timeout in seconds
+
+    Returns:
+        True if host responds to ping, False otherwise
+    """
+    try:
+        # Platform-specific ping command
+        if platform.system().lower() == "windows":
+            cmd = ["ping", "-n", "1", "-w", str(int(timeout * 1000)), host]
+        else:
+            cmd = ["ping", "-c", "1", "-W", str(int(timeout)), host]
+
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=timeout + 1)
+            return proc.returncode == 0
+        except asyncio.TimeoutError:
+            proc.kill()
+            return False
+
+    except Exception as e:
+        logger.debug(f"Ping check failed for {host}: {e}")
+        return False
+
+
+# Default settings (also defined in settings.py, but needed here for fallback)
+DEFAULT_HEALTH_CHECK_INTERVAL = 5  # minutes (for SNMP checks)
+DEFAULT_AGENT_TIMEOUT = 2  # minutes
+PING_CHECK_INTERVAL = 10  # seconds (fast ping checks for real-time status)
+
+
+async def get_setting_value(session, key: str, default: str = "") -> str:
+    """Get a setting value from the database."""
+    from app.models import SystemSettings
+    result = await session.execute(
+        select(SystemSettings).where(SystemSettings.key == key)
+    )
+    setting = result.scalar_one_or_none()
+    return setting.value if setting else default
+
+
+class HealthCheckScheduler:
+    """Background scheduler for periodic device health checks."""
+
+    def __init__(self):
+        self._task: asyncio.Task | None = None
+        self._running = False
+        self._snmp_check_counter = 0  # Track iterations for SNMP checks
+
+    async def start(self):
+        """Start the background health check loop."""
+        if self._running:
+            logger.warning("Health check scheduler already running")
+            return
+
+        self._running = True
+        self._task = asyncio.create_task(self._run_loop())
+        logger.info("Health check scheduler started")
+
+    async def stop(self):
+        """Stop the health check loop."""
+        self._running = False
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        logger.info("Health check scheduler stopped")
+
+    async def _run_loop(self):
+        """Main loop - runs ping checks every 10 seconds, SNMP at configured interval."""
+        # Initial delay to let the app fully start
+        await asyncio.sleep(10)
+
+        while self._running:
+            try:
+                # Get SNMP interval from settings
+                snmp_interval_minutes = DEFAULT_HEALTH_CHECK_INTERVAL
+                try:
+                    async with async_session_maker() as session:
+                        interval_str = await get_setting_value(
+                            session, "health_check_interval", str(DEFAULT_HEALTH_CHECK_INTERVAL)
+                        )
+                        snmp_interval_minutes = int(interval_str) if interval_str.isdigit() else DEFAULT_HEALTH_CHECK_INTERVAL
+                except Exception:
+                    pass
+
+                # Calculate how many ping iterations before running SNMP
+                # e.g., 5 minutes / 10 seconds = 30 iterations
+                snmp_iteration_threshold = (snmp_interval_minutes * 60) // PING_CHECK_INTERVAL
+
+                # Check if this iteration should include SNMP checks
+                run_snmp = self._snmp_check_counter >= snmp_iteration_threshold
+                if run_snmp:
+                    self._snmp_check_counter = 0
+
+                await self._perform_health_checks(include_snmp=run_snmp)
+                self._snmp_check_counter += 1
+
+            except Exception as e:
+                logger.exception(f"Health check error: {e}")
+
+            await asyncio.sleep(PING_CHECK_INTERVAL)
+
+    async def _perform_health_checks(self, include_snmp: bool = False):
+        """Check all devices and update their status.
+
+        Args:
+            include_snmp: If True, run SNMP checks for devices with SNMP enabled.
+                         If False, only run ping checks (faster, every 10 seconds).
+        """
+        async with async_session_maker() as session:
+            # Get global SNMP settings (only needed if include_snmp)
+            snmp_enabled = False
+            global_version = "v2c"
+            global_community = "public"
+            global_port = 161
+
+            if include_snmp:
+                snmp_enabled = await get_setting_value(session, "snmp_enabled", "false") == "true"
+                if snmp_enabled:
+                    global_version = await get_setting_value(session, "snmp_version", "v2c")
+                    global_community_enc = await get_setting_value(session, "snmp_community", "")
+                    global_community = decrypt_credential(global_community_enc) if global_community_enc else "public"
+                    global_port_str = await get_setting_value(session, "snmp_port", "161")
+                    global_port = int(global_port_str) if global_port_str.isdigit() else 161
+
+            agent_timeout_str = await get_setting_value(
+                session, "agent_timeout_threshold", str(DEFAULT_AGENT_TIMEOUT)
+            )
+            agent_timeout_minutes = int(agent_timeout_str) if agent_timeout_str.isdigit() else DEFAULT_AGENT_TIMEOUT
+
+            # Get all devices
+            result = await session.execute(select(Device))
+            devices = result.scalars().all()
+
+            checked_count = 0
+            online_count = 0
+            offline_count = 0
+
+            for device in devices:
+                try:
+                    if device.connection_mode == "agent":
+                        # For agent mode: check last_seen timestamp
+                        was_online = await self._check_agent_device(device, agent_timeout_minutes)
+                    else:
+                        # For direct mode devices
+                        if not device.host:
+                            continue  # Skip devices without host
+
+                        # Use SNMP only if include_snmp=True and device has SNMP enabled
+                        if include_snmp and snmp_enabled and device.snmp_enabled:
+                            was_online = await self._check_direct_device_snmp(
+                                device,
+                                global_version,
+                                global_community,
+                                global_port
+                            )
+                        else:
+                            # Default: use ping check (runs every 10 seconds)
+                            was_online = await self._check_direct_device_ping(device)
+
+                    checked_count += 1
+                    if was_online:
+                        online_count += 1
+                    else:
+                        offline_count += 1
+
+                except Exception as e:
+                    logger.warning(f"Health check failed for device {device.id}: {e}")
+                    device.status = "unknown"
+
+            await session.commit()
+
+            # Only log when there are devices to check (avoid spam)
+            if checked_count > 0 and (include_snmp or offline_count > 0 or logger.isEnabledFor(logging.DEBUG)):
+                log_msg = f"Health check: {online_count}/{checked_count} online"
+                if include_snmp:
+                    log_msg += " (with SNMP)"
+                logger.debug(log_msg)
+
+    async def _check_agent_device(self, device: Device, timeout_minutes: int) -> bool:
+        """
+        Check agent device by last_seen timestamp.
+
+        Returns True if device is online.
+        """
+        if device.last_seen:
+            threshold = datetime.now(timezone.utc) - timedelta(minutes=timeout_minutes)
+            if device.last_seen < threshold:
+                if device.status != "offline":
+                    logger.debug(f"Device {device.id} ({device.identity or device.serial}) marked offline (stale heartbeat)")
+                device.status = "offline"
+                return False
+            else:
+                device.status = "online"
+                return True
+        else:
+            device.status = "unknown"
+            return False
+
+    async def _check_direct_device_ping(self, device: Device) -> bool:
+        """
+        Check direct device via ping.
+
+        Returns True if device is online.
+        """
+        if not device.host:
+            return False
+
+        is_online = await ping_check(device.host, timeout=3.0)
+
+        if is_online:
+            device.status = "online"
+            device.last_seen = datetime.now(timezone.utc)
+            logger.debug(f"Device {device.id} ({device.identity or device.host}) ping: online")
+            return True
+        else:
+            if device.status != "offline":
+                logger.debug(f"Device {device.id} ({device.identity or device.host}) ping: offline")
+            device.status = "offline"
+            return False
+
+    async def _check_direct_device_snmp(
+        self,
+        device: Device,
+        global_version: str,
+        global_community: str,
+        global_port: int
+    ) -> bool:
+        """
+        Check direct device via SNMP.
+
+        Returns True if device is online.
+        """
+        if not device.host:
+            return False
+
+        # Determine SNMP settings (device-specific or global)
+        if device.snmp_use_custom:
+            version = device.snmp_version or global_version
+            community = decrypt_credential(device.snmp_community) if device.snmp_community else global_community
+            port = device.snmp_port or global_port
+        else:
+            version = global_version
+            community = global_community
+            port = global_port
+
+        # Perform SNMP check
+        result = await snmp_check(
+            host=device.host,
+            port=port,
+            community=community,
+            version=version,
+            timeout=5.0,
+            retries=1,
+        )
+
+        if result.success:
+            device.status = "online"
+            device.last_seen = datetime.now(timezone.utc)
+            logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP check: online")
+            return True
+        else:
+            if device.status != "offline":
+                logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP check failed: {result.error}")
+            device.status = "offline"
+            return False
+
+
+# Singleton instance
+health_scheduler = HealthCheckScheduler()

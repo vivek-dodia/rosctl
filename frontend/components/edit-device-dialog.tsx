@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2, CheckCircle2, Terminal } from "lucide-react"
+import { Loader2, CheckCircle2, Terminal, Activity } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { api, Device, DeviceUpdate, Site } from "@/lib/api"
+import { api, Device, DeviceUpdate, Site, CredentialSet } from "@/lib/api"
 import {
   Select,
   SelectContent,
@@ -50,6 +50,20 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
   const [sites, setSites] = useState<Site[]>([])
   const [sitesLoaded, setSitesLoaded] = useState(false)
 
+  // Credential sets state
+  const [apiCredentialSets, setApiCredentialSets] = useState<CredentialSet[]>([])
+  const [sshCredentialSets, setSshCredentialSets] = useState<CredentialSet[]>([])
+  const [selectedApiCredentialId, setSelectedApiCredentialId] = useState<number | null>(null)
+  const [selectedSshCredentialId, setSelectedSshCredentialId] = useState<number | null>(null)
+  const [credentialsLoaded, setCredentialsLoaded] = useState(false)
+
+  // SNMP monitoring state
+  const [enableSnmp, setEnableSnmp] = useState(false)
+  const [snmpUseCustom, setSnmpUseCustom] = useState(false)
+  const [snmpVersion, setSnmpVersion] = useState("v2c")
+  const [snmpCommunity, setSnmpCommunity] = useState("")
+  const [snmpPort, setSnmpPort] = useState("161")
+
   // Load sites when dialog opens
   useEffect(() => {
     if (open && !sitesLoaded) {
@@ -63,6 +77,25 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
         })
     }
   }, [open, sitesLoaded])
+
+  // Load credential sets when dialog opens
+  useEffect(() => {
+    if (open && !credentialsLoaded) {
+      Promise.all([
+        api.getCredentialSets("api"),
+        api.getCredentialSets("ssh"),
+      ])
+        .then(([apiCreds, sshCreds]) => {
+          setApiCredentialSets(apiCreds.credentials)
+          setSshCredentialSets(sshCreds.credentials)
+          setCredentialsLoaded(true)
+        })
+        .catch(() => {
+          // Silently fail - credentials are optional (user may not be admin)
+          setCredentialsLoaded(true)
+        })
+    }
+  }, [open, credentialsLoaded])
 
   // Load device data when dialog opens
   useEffect(() => {
@@ -78,6 +111,15 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       setSshPassword("") // Don't show existing password
       setName(device.name || "")
       setSelectedSiteId(device.site_id)
+      // Reset credential set selections (start with manual entry)
+      setSelectedApiCredentialId(null)
+      setSelectedSshCredentialId(null)
+      // SNMP settings
+      setEnableSnmp(device.snmp_enabled)
+      setSnmpUseCustom(device.snmp_use_custom)
+      setSnmpVersion(device.snmp_version || "v2c")
+      setSnmpCommunity("") // Don't show existing community
+      setSnmpPort(device.snmp_port?.toString() || "161")
       setError(null)
       setTestResult(null)
     }
@@ -101,7 +143,8 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       if (!host.trim()) {
         throw new Error("Host/IP is required")
       }
-      if (!apiUser.trim()) {
+      // Only require username if not using saved credential set
+      if (!selectedApiCredentialId && !apiUser.trim()) {
         throw new Error("Username is required")
       }
 
@@ -111,31 +154,54 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       if (host.trim() !== device.host) updateData.host = host.trim()
       if (parseInt(apiPort) !== device.api_port) updateData.api_port = parseInt(apiPort) || 8728
       if (apiSsl !== device.api_ssl) updateData.api_ssl = apiSsl
-      if (apiUser.trim() !== (device.api_user || "")) updateData.api_user = apiUser.trim()
-      if (apiPassword) updateData.api_password = apiPassword
+
+      // Handle API credentials - either use credential set or manual entry
+      if (selectedApiCredentialId) {
+        updateData.api_credential_id = selectedApiCredentialId
+      } else {
+        if (apiUser.trim() !== (device.api_user || "")) updateData.api_user = apiUser.trim()
+        if (apiPassword) updateData.api_password = apiPassword
+      }
+
       if (name.trim() !== (device.name || "")) updateData.name = name.trim() || undefined
       if (selectedSiteId !== device.site_id) updateData.site_id = selectedSiteId
 
       // Handle SSH settings
       const newSshPort = parseInt(sshPort) || 22
       if (newSshPort !== device.ssh_port) updateData.ssh_port = newSshPort
-      if (sshUser.trim() !== (device.ssh_user || "")) updateData.ssh_user = sshUser.trim() || undefined
 
-      // Handle SSH password changes
+      // Handle SSH credentials - either use credential set or manual entry
       if (enableTerminal) {
-        // If enabling terminal, set SSH password (use provided or fall back to API password)
-        if (sshPassword) {
-          updateData.ssh_password = sshPassword
-        } else if (!device.terminal_enabled && apiPassword) {
-          // Newly enabling terminal, use API password if no SSH password provided
-          updateData.ssh_password = apiPassword
-        } else if (!device.terminal_enabled) {
-          // Newly enabling terminal but no password - need one
-          throw new Error("Password is required to enable SSH Terminal")
+        if (selectedSshCredentialId) {
+          updateData.ssh_credential_id = selectedSshCredentialId
+        } else {
+          if (sshUser.trim() !== (device.ssh_user || "")) updateData.ssh_user = sshUser.trim() || undefined
+          // If enabling terminal, set SSH password (use provided or fall back to API password)
+          if (sshPassword) {
+            updateData.ssh_password = sshPassword
+          } else if (!device.terminal_enabled && apiPassword) {
+            // Newly enabling terminal, use API password if no SSH password provided
+            updateData.ssh_password = apiPassword
+          } else if (!device.terminal_enabled) {
+            // Newly enabling terminal but no password - need one
+            throw new Error("Password is required to enable SSH Terminal")
+          }
         }
       } else if (device.terminal_enabled) {
         // Disabling terminal - clear SSH password
         updateData.ssh_password = ""
+      }
+
+      // Handle SNMP settings
+      if (enableSnmp !== device.snmp_enabled) updateData.snmp_enabled = enableSnmp
+      if (enableSnmp) {
+        if (snmpUseCustom !== device.snmp_use_custom) updateData.snmp_use_custom = snmpUseCustom
+        if (snmpUseCustom) {
+          if (snmpVersion !== device.snmp_version) updateData.snmp_version = snmpVersion
+          const newSnmpPort = parseInt(snmpPort) || 161
+          if (newSnmpPort !== device.snmp_port) updateData.snmp_port = newSnmpPort
+          if (snmpCommunity) updateData.snmp_community = snmpCommunity
+        }
       }
 
       await api.updateDevice(device.id, updateData)
@@ -236,35 +302,85 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
               </div>
             </div>
 
-            {/* Username */}
-            <div className="grid gap-2">
-              <Label htmlFor="edit-apiUser" className="text-foreground">
-                API Username <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="edit-apiUser"
-                placeholder="admin"
-                value={apiUser}
-                onChange={(e) => setApiUser(e.target.value)}
-                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
-                disabled={loading}
-              />
-            </div>
+            {/* API Credentials Section */}
+            <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
+              {/* Saved API Credentials Dropdown */}
+              {apiCredentialSets.length > 0 && (
+                <div className="grid gap-2">
+                  <Label>Use Saved Credentials</Label>
+                  <Select
+                    value={selectedApiCredentialId?.toString() || "manual"}
+                    onValueChange={(v) => {
+                      if (v === "manual") {
+                        setSelectedApiCredentialId(null)
+                      } else {
+                        setSelectedApiCredentialId(parseInt(v))
+                        const cred = apiCredentialSets.find(c => c.id === parseInt(v))
+                        if (cred) setApiUser(cred.username)
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="bg-background border-border">
+                      <SelectValue placeholder="Select saved credentials or enter manually" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-popover border-border">
+                      <SelectItem value="manual">Enter credentials manually</SelectItem>
+                      {apiCredentialSets.map((cred) => (
+                        <SelectItem key={cred.id} value={cred.id.toString()}>
+                          {cred.name} ({cred.username})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
-            {/* Password */}
-            <div className="grid gap-2">
-              <Label htmlFor="edit-apiPassword" className="text-foreground">
-                API Password
-              </Label>
-              <Input
-                id="edit-apiPassword"
-                type="password"
-                placeholder="Leave empty to keep current"
-                value={apiPassword}
-                onChange={(e) => setApiPassword(e.target.value)}
-                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
-                disabled={loading}
-              />
+              {/* Show selected API credential info */}
+              {selectedApiCredentialId && (
+                <div className="p-3 bg-background/50 rounded-lg border border-border">
+                  <p className="text-sm text-muted-foreground">
+                    Using saved credentials: <span className="font-medium text-foreground">
+                      {apiCredentialSets.find(c => c.id === selectedApiCredentialId)?.name}
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              {/* Manual API Entry - shown when no credential set selected */}
+              {!selectedApiCredentialId && (
+                <>
+                  {/* Username */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-apiUser" className="text-foreground">
+                      API Username <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="edit-apiUser"
+                      placeholder="admin"
+                      value={apiUser}
+                      onChange={(e) => setApiUser(e.target.value)}
+                      className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                      disabled={loading}
+                    />
+                  </div>
+
+                  {/* Password */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-apiPassword" className="text-foreground">
+                      API Password
+                    </Label>
+                    <Input
+                      id="edit-apiPassword"
+                      type="password"
+                      placeholder="Leave empty to keep current"
+                      value={apiPassword}
+                      onChange={(e) => setApiPassword(e.target.value)}
+                      className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                      disabled={loading}
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Enable Terminal Toggle */}
@@ -293,34 +409,82 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
             {/* SSH Settings (shown when terminal enabled) */}
             {enableTerminal && (
               <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-sshUser" className="text-foreground">
-                    SSH Username
-                  </Label>
-                  <Input
-                    id="edit-sshUser"
-                    placeholder="Leave empty to use API username"
-                    value={sshUser}
-                    onChange={(e) => setSshUser(e.target.value)}
-                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
-                    disabled={loading}
-                  />
-                </div>
+                {/* Saved SSH Credentials Dropdown */}
+                {sshCredentialSets.length > 0 && (
+                  <div className="grid gap-2">
+                    <Label>Use Saved SSH Credentials</Label>
+                    <Select
+                      value={selectedSshCredentialId?.toString() || "manual"}
+                      onValueChange={(v) => {
+                        if (v === "manual") {
+                          setSelectedSshCredentialId(null)
+                          setSshUser("")
+                        } else {
+                          setSelectedSshCredentialId(parseInt(v))
+                          const cred = sshCredentialSets.find(c => c.id === parseInt(v))
+                          if (cred) setSshUser(cred.username)
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="bg-background border-border">
+                        <SelectValue placeholder="Select saved credentials or enter manually" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-popover border-border">
+                        <SelectItem value="manual">Enter credentials manually</SelectItem>
+                        {sshCredentialSets.map((cred) => (
+                          <SelectItem key={cred.id} value={cred.id.toString()}>
+                            {cred.name} ({cred.username})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-sshPassword" className="text-foreground">
-                    SSH Password
-                  </Label>
-                  <Input
-                    id="edit-sshPassword"
-                    type="password"
-                    placeholder={device.terminal_enabled ? "Leave empty to keep current" : "Leave empty to use API password"}
-                    value={sshPassword}
-                    onChange={(e) => setSshPassword(e.target.value)}
-                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
-                    disabled={loading}
-                  />
-                </div>
+                {/* Show selected SSH credential info */}
+                {selectedSshCredentialId && (
+                  <div className="p-3 bg-background/50 rounded-lg border border-border">
+                    <p className="text-sm text-muted-foreground">
+                      Using saved SSH credentials: <span className="font-medium text-foreground">
+                        {sshCredentialSets.find(c => c.id === selectedSshCredentialId)?.name}
+                      </span>
+                    </p>
+                  </div>
+                )}
+
+                {/* Manual SSH Entry - shown when no credential set selected */}
+                {!selectedSshCredentialId && (
+                  <>
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit-sshUser" className="text-foreground">
+                        SSH Username
+                      </Label>
+                      <Input
+                        id="edit-sshUser"
+                        placeholder="Leave empty to use API username"
+                        value={sshUser}
+                        onChange={(e) => setSshUser(e.target.value)}
+                        className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                        disabled={loading}
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit-sshPassword" className="text-foreground">
+                        SSH Password
+                      </Label>
+                      <Input
+                        id="edit-sshPassword"
+                        type="password"
+                        placeholder={device.terminal_enabled ? "Leave empty to keep current" : "Leave empty to use API password"}
+                        value={sshPassword}
+                        onChange={(e) => setSshPassword(e.target.value)}
+                        className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                        disabled={loading}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className="grid gap-2">
                   <Label htmlFor="edit-sshPort" className="text-foreground">
@@ -336,6 +500,96 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                     disabled={loading}
                   />
                 </div>
+              </div>
+            )}
+
+            {/* Enable SNMP Monitoring Toggle */}
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => setEnableSnmp(!enableSnmp)}
+                className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
+                  enableSnmp
+                    ? "bg-primary/10 border-primary text-foreground"
+                    : "bg-background border-border text-muted-foreground hover:border-muted-foreground/30"
+                }`}
+                disabled={loading}
+              >
+                <Activity className="h-5 w-5" />
+                <div className="flex-1 text-left">
+                  <div className="font-medium">Enable SNMP Monitoring</div>
+                  <div className="text-xs opacity-70">Background health checks via SNMP</div>
+                </div>
+                <div className={`w-10 h-6 rounded-full transition-colors ${enableSnmp ? "bg-primary" : "bg-border"}`}>
+                  <div className={`w-5 h-5 rounded-full bg-background mt-0.5 transition-transform ${enableSnmp ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                </div>
+              </button>
+            </div>
+
+            {/* SNMP Settings (shown when SNMP enabled) */}
+            {enableSnmp && (
+              <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
+                {/* Use Custom Settings Checkbox */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="edit-snmpUseCustom"
+                    checked={snmpUseCustom}
+                    onChange={(e) => setSnmpUseCustom(e.target.checked)}
+                    className="h-4 w-4"
+                    disabled={loading}
+                  />
+                  <Label htmlFor="edit-snmpUseCustom" className="text-sm font-normal cursor-pointer">
+                    Use custom SNMP settings
+                  </Label>
+                </div>
+
+                {snmpUseCustom ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="grid gap-2">
+                        <Label htmlFor="edit-snmpVersion">SNMP Version</Label>
+                        <Select value={snmpVersion} onValueChange={setSnmpVersion} disabled={loading}>
+                          <SelectTrigger className="bg-background border-border">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="v1">SNMPv1</SelectItem>
+                            <SelectItem value="v2c">SNMPv2c</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="edit-snmpPort">SNMP Port</Label>
+                        <Input
+                          id="edit-snmpPort"
+                          type="number"
+                          placeholder="161"
+                          value={snmpPort}
+                          onChange={(e) => setSnmpPort(e.target.value)}
+                          className="bg-background border-border"
+                          disabled={loading}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="edit-snmpCommunity">Community String</Label>
+                      <Input
+                        id="edit-snmpCommunity"
+                        type="password"
+                        placeholder={device?.snmp_community_set ? "Leave empty to keep current" : "e.g., public"}
+                        value={snmpCommunity}
+                        onChange={(e) => setSnmpCommunity(e.target.value)}
+                        className="bg-background border-border"
+                        disabled={loading}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Using global SNMP defaults from Settings
+                  </p>
+                )}
               </div>
             )}
 

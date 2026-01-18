@@ -109,23 +109,6 @@ async def get_current_admin_or_above(
     return current_user
 
 
-# Backwards compatibility alias
-async def get_current_active_admin(
-    current_user: Annotated[User | None, Depends(get_current_user)],
-) -> User | None:
-    """Backwards compatible admin check - now checks for admin or superuser."""
-    settings = get_settings()
-    if settings.auth_disabled:
-        return None
-
-    if current_user is None or not current_user.can_manage_devices:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
-    return current_user
-
-
 # Type aliases for cleaner dependency injection
 CurrentUser = Annotated[User | None, Depends(get_current_user)]
 CurrentSuperuser = Annotated[User | None, Depends(get_current_superuser)]

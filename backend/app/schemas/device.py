@@ -15,6 +15,11 @@ class DeviceBase(BaseModel):
     group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
     site_id: int | None = Field(default=None, description="Site ID for grouping devices")
     notes: str | None = None
+    # SNMP Monitoring
+    snmp_enabled: bool = Field(default=False, description="Enable SNMP health monitoring")
+    snmp_use_custom: bool = Field(default=False, description="Use custom SNMP settings (otherwise use global)")
+    snmp_version: str | None = Field(default=None, description="SNMP version: v1 or v2c")
+    snmp_port: int | None = Field(default=None, ge=1, le=65535, description="SNMP port (default 161)")
 
 
 class DeviceCreate(DeviceBase):
@@ -22,6 +27,7 @@ class DeviceCreate(DeviceBase):
     ssh_password: str | None = Field(default=None, description="SSH password (uses API password if not set)")
     api_credential_id: int | None = Field(default=None, description="Use saved API credential set instead of manual entry")
     ssh_credential_id: int | None = Field(default=None, description="Use saved SSH credential set instead of manual entry")
+    snmp_community: str | None = Field(default=None, description="SNMP community string (will be encrypted)")
 
 
 class DeviceUpdate(BaseModel):
@@ -30,14 +36,22 @@ class DeviceUpdate(BaseModel):
     api_ssl: bool | None = None
     api_user: str | None = Field(default=None, min_length=1, max_length=100)
     api_password: str | None = None
+    api_credential_id: int | None = Field(default=None, description="Use saved API credential set")
     ssh_port: int | None = Field(default=None, ge=1, le=65535)
     ssh_user: str | None = Field(default=None, max_length=100)
     ssh_password: str | None = None
+    ssh_credential_id: int | None = Field(default=None, description="Use saved SSH credential set")
     name: str | None = Field(default=None, max_length=255)
     tags: list[str] | None = None
     group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
     site_id: int | None = Field(default=None, description="Site ID for grouping devices")
     notes: str | None = None
+    # SNMP Monitoring
+    snmp_enabled: bool | None = None
+    snmp_use_custom: bool | None = None
+    snmp_version: str | None = None
+    snmp_community: str | None = None
+    snmp_port: int | None = Field(default=None, ge=1, le=65535)
 
 
 class DeviceResponse(DeviceBase):
@@ -57,6 +71,7 @@ class DeviceResponse(DeviceBase):
     org_id: str | None = None
     agent_metrics: dict | None = None  # For agent mode: cached metrics from heartbeat
     site_name: str | None = None  # Populated from site relationship
+    snmp_community_set: bool = False  # Indicates if SNMP community is configured
 
     model_config = {"from_attributes": True}
 

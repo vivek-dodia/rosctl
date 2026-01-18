@@ -207,15 +207,19 @@ class ApiClient {
   }
 
   // Execute any RouterOS command (full terminal access)
-  // bypassRestrictions: when true, allows dangerous commands to be executed
-  async terminalExecute(deviceId: number, command: string, bypassRestrictions: boolean = false): Promise<TerminalResponse> {
+  async terminalExecute(deviceId: number, command: string): Promise<TerminalResponse> {
     return this.request<TerminalResponse>(`/devices/${deviceId}/terminal`, {
       method: "POST",
-      body: JSON.stringify({ command, bypass_restrictions: bypassRestrictions }),
+      body: JSON.stringify({ command }),
     });
   }
 
-  // Check status of all devices
+  // Get current status of all devices (fast, reads from DB)
+  async getDevicesStatus(): Promise<BulkStatusResponse> {
+    return this.request<BulkStatusResponse>("/devices/status");
+  }
+
+  // Force a live status check of all devices (slow, makes API connections)
   async checkDevicesStatus(): Promise<BulkStatusResponse> {
     return this.request<BulkStatusResponse>("/devices/status/check", {
       method: "POST",
@@ -523,6 +527,12 @@ export interface Device {
   terminal_enabled: boolean;
   org_id: string | null;
   agent_metrics: AgentMetrics | null;
+  // SNMP fields
+  snmp_enabled: boolean;
+  snmp_use_custom: boolean;
+  snmp_version: string | null;
+  snmp_port: number | null;
+  snmp_community_set: boolean;
 }
 
 export interface DeviceList {
@@ -546,6 +556,12 @@ export interface DeviceCreate {
   notes?: string;
   api_credential_id?: number;
   ssh_credential_id?: number;
+  // SNMP fields
+  snmp_enabled?: boolean;
+  snmp_use_custom?: boolean;
+  snmp_version?: string;
+  snmp_port?: number;
+  snmp_community?: string;
 }
 
 export interface DeviceUpdate {
@@ -554,14 +570,22 @@ export interface DeviceUpdate {
   api_ssl?: boolean;
   api_user?: string;
   api_password?: string;
+  api_credential_id?: number;
   ssh_port?: number;
   ssh_user?: string;
   ssh_password?: string;
+  ssh_credential_id?: number;
   name?: string;
   tags?: string[];
   group?: string;
   site_id?: number | null;
   notes?: string;
+  // SNMP fields
+  snmp_enabled?: boolean;
+  snmp_use_custom?: boolean;
+  snmp_version?: string;
+  snmp_port?: number;
+  snmp_community?: string;
 }
 
 export interface DeviceTestResult {
@@ -673,6 +697,13 @@ export interface Settings {
   github_enabled: boolean;
   github_repo: string;
   github_token_set: boolean;
+  // SNMP Health Check settings
+  snmp_enabled: boolean;
+  snmp_version: string;
+  snmp_community_set: boolean;
+  snmp_port: string;
+  health_check_interval: string;
+  agent_timeout_threshold: string;
 }
 
 export interface SettingsUpdate {
@@ -681,6 +712,13 @@ export interface SettingsUpdate {
   github_enabled?: boolean;
   github_token?: string;
   github_repo?: string;
+  // SNMP Health Check settings
+  snmp_enabled?: boolean;
+  snmp_version?: string;
+  snmp_community?: string;
+  snmp_port?: string;
+  health_check_interval?: string;
+  agent_timeout_threshold?: string;
 }
 
 export interface GitHubTestResponse {

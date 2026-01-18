@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useState, useCallback, useRef } from "react"
+import { Suspense, useEffect, useState, useCallback, useRef, useMemo } from "react"
 import { useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -17,6 +17,8 @@ function DevicesContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
+  const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null)
+  const [, forceUpdate] = useState(0) // For re-rendering relative time
   const statusCheckInterval = useRef<NodeJS.Timeout | null>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
@@ -76,7 +78,8 @@ function DevicesContent() {
     if (isCheckingStatus || devices.length === 0) return
     setIsCheckingStatus(true)
     try {
-      const result = await api.checkDevicesStatus()
+      // Use fast GET endpoint that reads from DB (updated by background health scheduler)
+      const result = await api.getDevicesStatus()
       // Update device statuses in place
       setDevices(prev => prev.map(device => {
         const statusUpdate = result.statuses.find(s => s.id === device.id)
@@ -89,12 +92,31 @@ function DevicesContent() {
         }
         return device
       }))
+      setLastStatusCheck(new Date())
     } catch (err) {
       console.error("Failed to check device status:", err)
     } finally {
       setIsCheckingStatus(false)
     }
   }, [devices.length, isCheckingStatus])
+
+  // Format relative time for last status check
+  const formatRelativeTime = useCallback((date: Date) => {
+    const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
+    if (seconds < 5) return "just now"
+    if (seconds < 60) return `${seconds}s ago`
+    const minutes = Math.floor(seconds / 60)
+    if (minutes < 60) return `${minutes}m ago`
+    const hours = Math.floor(minutes / 60)
+    return `${hours}h ago`
+  }, [])
+
+  // Update relative time display every second
+  useEffect(() => {
+    if (!lastStatusCheck) return
+    const interval = setInterval(() => forceUpdate(n => n + 1), 1000)
+    return () => clearInterval(interval)
+  }, [lastStatusCheck])
 
   useEffect(() => {
     fetchDevices()
@@ -108,8 +130,8 @@ function DevicesContent() {
     // Check status immediately on first load
     checkStatus()
 
-    // Then poll every 15 seconds
-    statusCheckInterval.current = setInterval(checkStatus, 15000)
+    // Poll every 5 seconds (fast since it just reads from DB)
+    statusCheckInterval.current = setInterval(checkStatus, 5000)
 
     return () => {
       if (statusCheckInterval.current) {
@@ -143,6 +165,9 @@ function DevicesContent() {
                 </div>
                 <p className="text-sm font-medium text-muted-foreground">
                   {devices.length} router{devices.length !== 1 ? "s" : ""} managed
+                  {lastStatusCheck && (
+                    <span className="text-muted-foreground/60"> · Updated {formatRelativeTime(lastStatusCheck)}</span>
+                  )}
                 </p>
               </div>
             </div>
