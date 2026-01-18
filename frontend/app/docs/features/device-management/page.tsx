@@ -42,6 +42,21 @@ export default function DeviceManagementPage() {
           <li><strong>Site</strong> - Assign to a site for organization (optional)</li>
           <li><strong>Connection Mode</strong> - Direct, MQTT, or Container</li>
           <li><strong>Use SSL</strong> - Enable encrypted connections</li>
+          <li><strong>SNMP Monitoring</strong> - Enable SNMP health checks (direct mode only)</li>
+        </ul>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">SNMP Settings</h2>
+        <p className="text-muted-foreground leading-7">
+          For direct-mode devices, enable SNMP monitoring for background health checks.
+          Global SNMP defaults are configured in Settings, but you can override them per-device.
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>Enable SNMP Monitoring</strong> - Turn on SNMP health checks for this device</li>
+          <li><strong>Use Custom Settings</strong> - Override global SNMP version, community, and port</li>
+          <li><strong>SNMP Version</strong> - v1 or v2c (v2c recommended for most devices)</li>
+          <li><strong>Community String</strong> - SNMP read community (encrypted at rest)</li>
         </ul>
       </div>
 

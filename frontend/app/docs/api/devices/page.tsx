@@ -104,6 +104,46 @@ export default function ApiDevicesPage() {
           <p className="text-sm text-muted-foreground">Remove a device from rosctl.</p>
         </div>
       </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Get Device Statuses</h2>
+        <div className="p-4 border border-border rounded-lg">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <code className="text-sm font-mono">/api/v1/devices/status</code>
+          </div>
+          <p className="text-sm text-muted-foreground mb-3">
+            Lightweight endpoint that returns device statuses from the database (no live API calls).
+            Used for fast polling in the UI.
+          </p>
+          <div>
+            <div className="text-sm font-medium mb-1">Response</div>
+            <pre className="bg-secondary p-3 rounded text-sm font-mono overflow-x-auto">{`{
+  "statuses": [
+    {
+      "id": 1,
+      "status": "online",
+      "last_seen": "2024-01-15T10:30:00Z"
+    }
+  ]
+}`}</pre>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Rate Limiting</h2>
+        <p className="text-muted-foreground">
+          API endpoints are rate-limited to prevent abuse:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>Login</strong> - 5 requests/minute</li>
+          <li><strong>Register</strong> - 3 requests/minute</li>
+          <li><strong>Device Create</strong> - 10 requests/minute</li>
+          <li><strong>Device Test</strong> - 10 requests/minute</li>
+          <li><strong>Device Command</strong> - 30 requests/minute</li>
+        </ul>
+      </div>
     </div>
   )
 }

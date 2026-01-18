@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Header } from "@/components/header"
 import { DeviceSidebar } from "@/components/device-sidebar"
@@ -169,6 +169,38 @@ export default function DevicePage() {
       fetchDevice()
     }
   }, [id])
+
+  // Poll for status updates every 5 seconds
+  const statusPollInterval = useRef<NodeJS.Timeout | null>(null)
+
+  useEffect(() => {
+    if (!device || loading) return
+
+    const pollStatus = async () => {
+      try {
+        const result = await api.getDevicesStatus()
+        const statusUpdate = result.statuses.find(s => s.id === device.id)
+        if (statusUpdate && (statusUpdate.status !== device.status || statusUpdate.last_seen !== device.last_seen)) {
+          setDevice(prev => prev ? {
+            ...prev,
+            status: statusUpdate.status,
+            last_seen: statusUpdate.last_seen,
+          } : null)
+        }
+      } catch (err) {
+        // Silent fail for status polling
+      }
+    }
+
+    // Poll every 5 seconds
+    statusPollInterval.current = setInterval(pollStatus, 5000)
+
+    return () => {
+      if (statusPollInterval.current) {
+        clearInterval(statusPollInterval.current)
+      }
+    }
+  }, [device?.id, loading])
 
   // Keyboard shortcut for command palette
   useEffect(() => {

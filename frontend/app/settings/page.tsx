@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
 import { api, User, UserRole, Settings, CredentialSet } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key } from "lucide-react"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -78,6 +78,18 @@ export default function SettingsPage() {
   const [githubTesting, setGithubTesting] = useState(false)
   const [githubTestResult, setGithubTestResult] = useState<{ success: boolean; message: string } | null>(null)
 
+  // SNMP Health Check settings state
+  const [snmpEnabled, setSnmpEnabled] = useState(false)
+  const [snmpVersion, setSnmpVersion] = useState("v2c")
+  const [snmpCommunity, setSnmpCommunity] = useState("")
+  const [snmpCommunitySet, setSnmpCommunitySet] = useState(false)
+  const [snmpPort, setSnmpPort] = useState("161")
+  const [healthCheckInterval, setHealthCheckInterval] = useState("5")
+  const [agentTimeoutThreshold, setAgentTimeoutThreshold] = useState("2")
+  const [snmpSaving, setSnmpSaving] = useState(false)
+  const [snmpError, setSnmpError] = useState<string | null>(null)
+  const [snmpSaved, setSnmpSaved] = useState(false)
+
   // Credential sets state
   const [credentialSets, setCredentialSets] = useState<CredentialSet[]>([])
   const [credentialsLoading, setCredentialsLoading] = useState(true)
@@ -117,6 +129,13 @@ export default function SettingsPage() {
       setGithubEnabled(settings.github_enabled)
       setGithubRepo(settings.github_repo)
       setGithubTokenSet(settings.github_token_set)
+      // SNMP settings
+      setSnmpEnabled(settings.snmp_enabled)
+      setSnmpVersion(settings.snmp_version)
+      setSnmpCommunitySet(settings.snmp_community_set)
+      setSnmpPort(settings.snmp_port)
+      setHealthCheckInterval(settings.health_check_interval)
+      setAgentTimeoutThreshold(settings.agent_timeout_threshold)
     } catch (err) {
       setSettingsError(err instanceof Error ? err.message : "Failed to fetch settings")
     } finally {
@@ -184,6 +203,37 @@ export default function SettingsPage() {
       })
     } finally {
       setGithubTesting(false)
+    }
+  }
+
+  const saveSnmpSettings = async () => {
+    try {
+      setSnmpSaving(true)
+      setSnmpError(null)
+      setSnmpSaved(false)
+
+      const updateData: any = {
+        snmp_enabled: snmpEnabled,
+        snmp_version: snmpVersion,
+        snmp_port: snmpPort,
+        health_check_interval: healthCheckInterval,
+        agent_timeout_threshold: agentTimeoutThreshold,
+      }
+
+      // Only update community string if a new one was entered
+      if (snmpCommunity) {
+        updateData.snmp_community = snmpCommunity
+      }
+
+      await api.updateSettings(updateData)
+      setSnmpSaved(true)
+      setSnmpCommunity("") // Clear community input after save
+      setSnmpCommunitySet(!!snmpCommunity || snmpCommunitySet) // Update community set status
+      setTimeout(() => setSnmpSaved(false), 3000)
+    } catch (err) {
+      setSnmpError(err instanceof Error ? err.message : "Failed to save SNMP settings")
+    } finally {
+      setSnmpSaving(false)
     }
   }
 
@@ -553,6 +603,142 @@ export default function SettingsPage() {
                       </Button>
                     )}
                     {githubSaved && (
+                      <span className="text-sm text-green-500">Settings saved successfully</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SNMP Health Check Section */}
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-medium">SNMP Health Checks</h2>
+                <p className="text-sm text-muted-foreground">
+                  Configure background health monitoring for direct-mode devices
+                </p>
+              </div>
+
+              {settingsLoading ? (
+                <div className="flex items-center justify-center h-20">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="bg-card rounded-lg border border-border p-4 space-y-4">
+                  {/* Enable toggle */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Activity className="h-5 w-5 text-muted-foreground" />
+                      <div>
+                        <Label htmlFor="snmp-enabled" className="text-sm font-medium">
+                          Enable SNMP Health Checks
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Periodically check device status via SNMP
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      id="snmp-enabled"
+                      type="checkbox"
+                      checked={snmpEnabled}
+                      onChange={(e) => setSnmpEnabled(e.target.checked)}
+                      className="h-5 w-5"
+                    />
+                  </div>
+
+                  {snmpEnabled && (
+                    <div className="space-y-4 pt-2 border-t border-border">
+                      {/* SNMP Version and Community */}
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="snmp-version">SNMP Version</Label>
+                          <Select value={snmpVersion} onValueChange={setSnmpVersion}>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="v1">SNMPv1</SelectItem>
+                              <SelectItem value="v2c">SNMPv2c</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="snmp-community">Community String</Label>
+                          <Input
+                            id="snmp-community"
+                            type="password"
+                            value={snmpCommunity}
+                            onChange={(e) => setSnmpCommunity(e.target.value)}
+                            placeholder={snmpCommunitySet ? "Community set (enter new to change)" : "e.g., public"}
+                            className="max-w-md"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Port and Intervals */}
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="snmp-port">SNMP Port</Label>
+                          <Input
+                            id="snmp-port"
+                            value={snmpPort}
+                            onChange={(e) => setSnmpPort(e.target.value)}
+                            placeholder="161"
+                            className="w-24"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="health-interval">Health Check Interval</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              id="health-interval"
+                              value={healthCheckInterval}
+                              onChange={(e) => setHealthCheckInterval(e.target.value)}
+                              placeholder="5"
+                              className="w-20"
+                            />
+                            <span className="text-sm text-muted-foreground">minutes</span>
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="agent-timeout">Agent Timeout</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              id="agent-timeout"
+                              value={agentTimeoutThreshold}
+                              onChange={(e) => setAgentTimeoutThreshold(e.target.value)}
+                              placeholder="2"
+                              className="w-20"
+                            />
+                            <span className="text-sm text-muted-foreground">minutes</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Mark agent devices offline if no heartbeat
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground">
+                        Devices with &quot;Use custom SNMP settings&quot; will override these defaults.
+                      </p>
+                    </div>
+                  )}
+
+                  {snmpError && (
+                    <p className="text-sm text-red-500">{snmpError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3">
+                    <Button onClick={saveSnmpSettings} disabled={snmpSaving} size="sm">
+                      {snmpSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : snmpSaved ? (
+                        <Check className="h-4 w-4 mr-2" />
+                      ) : null}
+                      {snmpSaved ? "Saved" : "Save SNMP Settings"}
+                    </Button>
+                    {snmpSaved && (
                       <span className="text-sm text-green-500">Settings saved successfully</span>
                     )}
                   </div>

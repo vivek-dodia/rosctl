@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react"
 import { useTheme } from "next-themes"
 import { api } from "@/lib/api"
-import { AlertCircle, RefreshCw, Maximize2, Minimize2, Copy, AlertTriangle, Shield } from "lucide-react"
+import { AlertCircle, RefreshCw, Maximize2, Minimize2, Copy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Status } from "@/components/ui/status"
 import { cn } from "@/lib/utils"
@@ -83,19 +83,6 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
   const [error, setError] = useState<string | null>(null)
   const [hasConnectedOnce, setHasConnectedOnce] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [safeMode, setSafeMode] = useState(false)  // Safe mode OFF by default
-
-  // Handle Ctrl+X to toggle safe mode
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key === "x") {
-        e.preventDefault()
-        setSafeMode(prev => !prev)
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [])
 
   const connect = useCallback(async (isManualReconnect = false) => {
     // Prevent multiple simultaneous connections
@@ -393,23 +380,6 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
         className
       )}
     >
-      {/* Caution banner */}
-      {!safeMode ? (
-        <div className="flex items-center gap-3 px-4 py-3 bg-amber-500/10 border-b border-amber-500/30">
-          <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
-          <span className="text-sm text-amber-500">
-            <strong>Caution:</strong> Before making important changes (WAN, IP, VLANs), enable Safe Mode with <kbd className="px-2 py-1 bg-amber-500/20 rounded text-xs font-mono">Ctrl+X</kbd>
-          </span>
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 px-4 py-3 bg-green-500/10 border-b border-green-500/30">
-          <Shield className="h-5 w-5 text-green-500 shrink-0" />
-          <span className="text-sm text-green-500">
-            <strong>Safe Mode Enabled</strong> — Press <kbd className="px-2 py-1 bg-green-500/20 rounded text-xs font-mono">Ctrl+X</kbd> to disable
-          </span>
-        </div>
-      )}
-
       {/* Title bar */}
       <div className={cn("flex items-center justify-between px-4 py-3 border-b", bgTitleBar, borderColor)}>
         {/* Status indicator */}

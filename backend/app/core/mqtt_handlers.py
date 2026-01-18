@@ -2,6 +2,7 @@
 MQTT message handlers for rosctl.
 Processes incoming messages from agents.
 """
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_maker
 from app.models import Device, PendingDevice, EnrollmentKey, DeviceCommand, CommandStatus
+from app.core.mqtt_client import mqtt_client
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +86,19 @@ async def handle_pending_registration(topic: str, data: dict):
                 if system_info:
                     adopted.agent_metrics = system_info
                 logger.info(f"Already adopted device {serial} re-registered, updating status")
-                # TODO: Publish adoption confirmation so agent knows
+
+                # Publish adoption confirmation so agent knows it's still adopted
+                adoption_topic = f"rosctl/{adopted.org_id}/devices/{serial}/adoption"
+                adoption_payload = json.dumps({
+                    "device_id": str(adopted.uuid),
+                    "adopted": True,
+                    "name": adopted.name,
+                })
+                try:
+                    await mqtt_client.publish(adoption_topic, adoption_payload, qos=1)
+                    logger.debug(f"Published re-adoption confirmation to {adoption_topic}")
+                except Exception as e:
+                    logger.warning(f"Failed to publish re-adoption confirmation: {e}")
             else:
                 # Create new pending device
                 pending = PendingDevice(

@@ -2,7 +2,10 @@ from contextlib import asynccontextmanager
 import logging
 import sys
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 # Configure logging
 logging.basicConfig(
@@ -22,6 +25,8 @@ from app.models import User, UserRole
 from app.core.security import get_password_hash
 from app.core.mqtt_client import mqtt_client
 from app.core.mqtt_handlers import register_handlers
+from app.core.health_scheduler import health_scheduler
+from app.core.rate_limiter import limiter
 
 config = get_settings()
 logger = logging.getLogger(__name__)
@@ -56,9 +61,15 @@ async def lifespan(app: FastAPI):
     await mqtt_client.start()
     logger.info("MQTT client started")
 
+    # Start health check scheduler
+    await health_scheduler.start()
+    logger.info("Health check scheduler started")
+
     yield
 
     # Shutdown
+    await health_scheduler.stop()
+    logger.info("Health check scheduler stopped")
     await mqtt_client.stop()
     logger.info("MQTT client stopped")
     await engine.dispose()
@@ -70,6 +81,10 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# Rate limiting
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # CORS middleware
 app.add_middleware(

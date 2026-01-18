@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2, CheckCircle2, Terminal, Copy, Check, ExternalLink, AlertCircle, Download } from "lucide-react"
+import { Loader2, CheckCircle2, Terminal, Copy, Check, ExternalLink, AlertCircle, Download, Activity } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -52,6 +52,13 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
   const [sites, setSites] = useState<Site[]>([])
   const [sitesLoaded, setSitesLoaded] = useState(false)
+
+  // SNMP monitoring state
+  const [enableSnmp, setEnableSnmp] = useState(false)
+  const [snmpUseCustom, setSnmpUseCustom] = useState(false)
+  const [snmpVersion, setSnmpVersion] = useState("v2c")
+  const [snmpCommunity, setSnmpCommunity] = useState("")
+  const [snmpPort, setSnmpPort] = useState("161")
 
   // MQTT mode state
   const [settings, setSettings] = useState<PublicSettings | null>(null)
@@ -145,6 +152,12 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     setSelectedApiCredentialId(null)
     setSelectedSshCredentialId(null)
     setCredentialsLoaded(false)
+    // Reset SNMP fields
+    setEnableSnmp(false)
+    setSnmpUseCustom(false)
+    setSnmpVersion("v2c")
+    setSnmpCommunity("")
+    setSnmpPort("161")
   }
 
   const handleClose = () => {
@@ -191,6 +204,12 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         ssh_password: effectiveSshPassword,
         name: name.trim() || undefined,
         site_id: selectedSiteId || undefined,
+        // SNMP monitoring
+        snmp_enabled: enableSnmp,
+        snmp_use_custom: enableSnmp && snmpUseCustom,
+        snmp_version: enableSnmp && snmpUseCustom ? snmpVersion : undefined,
+        snmp_port: enableSnmp && snmpUseCustom ? (parseInt(snmpPort) || 161) : undefined,
+        snmp_community: enableSnmp && snmpUseCustom && snmpCommunity ? snmpCommunity : undefined,
       }
 
       const device = await api.createDevice(deviceData)
@@ -936,6 +955,96 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                       disabled={loading}
                     />
                   </div>
+                </div>
+              )}
+
+              {/* Enable SNMP Monitoring Toggle */}
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEnableSnmp(!enableSnmp)}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
+                    enableSnmp
+                      ? "bg-primary/10 border-primary text-foreground"
+                      : "bg-background border-border text-muted-foreground hover:border-muted-foreground/30"
+                  }`}
+                  disabled={loading}
+                >
+                  <Activity className="h-5 w-5" />
+                  <div className="flex-1 text-left">
+                    <div className="font-medium">Enable SNMP Monitoring</div>
+                    <div className="text-xs opacity-70">Background health checks via SNMP</div>
+                  </div>
+                  <div className={`w-10 h-6 rounded-full transition-colors ${enableSnmp ? "bg-primary" : "bg-border"}`}>
+                    <div className={`w-5 h-5 rounded-full bg-background mt-0.5 transition-transform ${enableSnmp ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                  </div>
+                </button>
+              </div>
+
+              {/* SNMP Settings (shown when SNMP enabled) */}
+              {enableSnmp && (
+                <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
+                  {/* Use Custom Settings Checkbox */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="snmpUseCustom"
+                      checked={snmpUseCustom}
+                      onChange={(e) => setSnmpUseCustom(e.target.checked)}
+                      className="h-4 w-4"
+                      disabled={loading}
+                    />
+                    <Label htmlFor="snmpUseCustom" className="text-sm font-normal cursor-pointer">
+                      Use custom SNMP settings
+                    </Label>
+                  </div>
+
+                  {snmpUseCustom ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="grid gap-2">
+                          <Label htmlFor="snmpVersion">SNMP Version</Label>
+                          <Select value={snmpVersion} onValueChange={setSnmpVersion} disabled={loading}>
+                            <SelectTrigger className="bg-background border-border">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="v1">SNMPv1</SelectItem>
+                              <SelectItem value="v2c">SNMPv2c</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="snmpPort">SNMP Port</Label>
+                          <Input
+                            id="snmpPort"
+                            type="number"
+                            placeholder="161"
+                            value={snmpPort}
+                            onChange={(e) => setSnmpPort(e.target.value)}
+                            className="bg-background border-border"
+                            disabled={loading}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="snmpCommunity">Community String</Label>
+                        <Input
+                          id="snmpCommunity"
+                          type="password"
+                          placeholder="e.g., public"
+                          value={snmpCommunity}
+                          onChange={(e) => setSnmpCommunity(e.target.value)}
+                          className="bg-background border-border"
+                          disabled={loading}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Using global SNMP defaults from Settings
+                    </p>
+                  )}
                 </div>
               )}
 

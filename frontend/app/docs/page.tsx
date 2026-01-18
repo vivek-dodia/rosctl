@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Rocket, Wifi, Server, Code } from "lucide-react"
+import { ArrowRight, Rocket, Wifi, Server, Code, Activity } from "lucide-react"
 
 export default function DocsPage() {
   return (
@@ -37,7 +37,15 @@ export default function DocsPage() {
           </li>
           <li className="flex items-start gap-3">
             <span className="text-foreground font-medium">Real-time monitoring</span>
-            - Track device status, resource usage, and network metrics
+            - Track device status, resource usage, and network metrics with live updates
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="text-foreground font-medium">Background health checks</span>
+            - SNMP-based monitoring for direct-mode devices, agent timeout detection
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="text-foreground font-medium">Sites</span>
+            - Organize devices by physical location or logical grouping
           </li>
           <li className="flex items-start gap-3">
             <span className="text-foreground font-medium">Remote terminal</span>
@@ -115,6 +123,20 @@ export default function DocsPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               Integrate with the rosctl REST API
+            </p>
+          </Link>
+
+          <Link
+            href="/docs/features/monitoring"
+            className="group flex flex-col gap-2 p-4 border border-border rounded-lg hover:border-foreground/20 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <Activity className="h-5 w-5" />
+              <span className="font-medium">Monitoring</span>
+              <ArrowRight className="h-4 w-4 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Configure SNMP health checks and agent monitoring
             </p>
           </Link>
         </div>

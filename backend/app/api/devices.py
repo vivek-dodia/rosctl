@@ -1,15 +1,16 @@
 import asyncio
+import json
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 import routeros_api
 
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import encrypt_credential, decrypt_credential
-from app.core.mqtt_client import mqtt_client
-from app.models import Device, UserRole, DeviceCommand, CommandStatus, Site
+from app.core.rate_limiter import limiter, RATE_LIMITS
+from app.models import Device, DeviceCommand, CommandStatus, Site
 from app.models.credential import CredentialSet
 from app.schemas import (
     DeviceCreate,
@@ -23,49 +24,8 @@ import re
 
 
 import logging
-from socket import timeout as SocketTimeout
-from ssl import SSLError
 
 logger = logging.getLogger(__name__)
-
-
-# Dangerous commands that should be blocked or require extra confirmation
-DANGEROUS_COMMAND_PATTERNS = [
-    # User/password management - could lock out access
-    r"/user\s+add",
-    r"/user\s+set.*password",
-    r"/user\s+remove",
-    r"/password",
-    # System reset/wipe
-    r"/system\s+reset-configuration",
-    r"/system\s+reset",
-    r"/file\s+remove",  # Could delete critical files
-    # Certificate/key management
-    r"/certificate\s+remove",
-    r"/certificate\s+import",
-    # Dangerous network changes
-    r"/ip\s+address\s+remove",  # Could cut off access
-    r"/ip\s+route\s+remove",
-    r"/interface\s+disable",
-    r"/interface\s+remove",
-    # API/SSH service changes
-    r"/ip\s+service\s+set.*disabled=yes",
-    r"/ip\s+service\s+disable",
-]
-
-
-def is_dangerous_command(command: str) -> tuple[bool, str | None]:
-    """
-    Check if a command matches dangerous patterns.
-    Returns (is_dangerous, reason) tuple.
-    """
-    command_lower = command.lower().strip()
-
-    for pattern in DANGEROUS_COMMAND_PATTERNS:
-        if re.search(pattern, command_lower):
-            return True, f"Command matches dangerous pattern: {pattern}"
-
-    return False, None
 
 
 def sanitize_error_message(error: str) -> str:
@@ -152,6 +112,12 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
         org_id=device.org_id,
         agent_metrics=device.agent_metrics,
         site_name=site_name,
+        # SNMP fields
+        snmp_enabled=device.snmp_enabled,
+        snmp_use_custom=device.snmp_use_custom,
+        snmp_version=device.snmp_version,
+        snmp_port=device.snmp_port,
+        snmp_community_set=bool(device.snmp_community),
     )
 
 
@@ -213,7 +179,8 @@ async def list_devices(
 
 
 @router.post("", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED)
-async def create_device(device_data: DeviceCreate, db: DB, current_user: CurrentAdmin):
+@limiter.limit(RATE_LIMITS["device_create"])
+async def create_device(request: Request, device_data: DeviceCreate, db: DB, current_user: CurrentAdmin):
     """Add a new device. Requires admin or superuser role."""
     # Check if device with same host already exists
     result = await db.execute(select(Device).where(Device.host == device_data.host))
@@ -280,6 +247,12 @@ async def create_device(device_data: DeviceCreate, db: DB, current_user: Current
         group=device_data.group,
         site_id=device_data.site_id,
         notes=device_data.notes,
+        # SNMP fields
+        snmp_enabled=device_data.snmp_enabled,
+        snmp_use_custom=device_data.snmp_use_custom,
+        snmp_version=device_data.snmp_version,
+        snmp_port=device_data.snmp_port,
+        snmp_community=encrypt_credential(device_data.snmp_community) if device_data.snmp_community else None,
     )
 
     db.add(device)
@@ -289,94 +262,7 @@ async def create_device(device_data: DeviceCreate, db: DB, current_user: Current
     return device_to_response(device)
 
 
-@router.get("/{device_id}", response_model=DeviceResponse)
-async def get_device(device_id: int, db: DB, current_user: CurrentUser):
-    """Get a specific device by ID."""
-    result = await db.execute(
-        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
-    )
-    device = result.scalar_one_or_none()
-
-    if device is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Device not found",
-        )
-
-    return device_to_response(device)
-
-
-@router.put("/{device_id}", response_model=DeviceResponse)
-async def update_device(
-    device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentAdmin
-):
-    """Update a device. Requires admin or superuser role."""
-    result = await db.execute(
-        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
-    )
-    device = result.scalar_one_or_none()
-
-    if device is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Device not found",
-        )
-
-    update_data = device_data.model_dump(exclude_unset=True)
-
-    # Validate site_id if provided
-    if "site_id" in update_data and update_data["site_id"] is not None:
-        site_result = await db.execute(select(Site).where(Site.id == update_data["site_id"]))
-        if not site_result.scalar_one_or_none():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Site not found",
-            )
-
-    # Encrypt credentials if provided, or set to None if empty string (to clear)
-    if "api_password" in update_data:
-        if update_data["api_password"]:
-            update_data["api_password"] = encrypt_credential(update_data["api_password"])
-        else:
-            update_data["api_password"] = None
-
-    # Encrypt SSH password if provided, or set to None if empty string (to disable terminal)
-    if "ssh_password" in update_data:
-        if update_data["ssh_password"]:
-            update_data["ssh_password"] = encrypt_credential(update_data["ssh_password"])
-        else:
-            update_data["ssh_password"] = None
-
-    for field, value in update_data.items():
-        setattr(device, field, value)
-
-    await db.commit()
-    await db.refresh(device)
-
-    # Re-load with site relationship
-    result = await db.execute(
-        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
-    )
-    device = result.scalar_one_or_none()
-
-    return device_to_response(device)
-
-
-@router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_device(device_id: int, db: DB, current_user: CurrentAdmin):
-    """Delete a device. Requires admin or superuser role."""
-    result = await db.execute(select(Device).where(Device.id == device_id))
-    device = result.scalar_one_or_none()
-
-    if device is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Device not found",
-        )
-
-    await db.delete(device)
-    await db.commit()
-
+# ============== Status Routes (must be before /{device_id} routes) ==============
 
 class DeviceStatusResponse(BaseModel):
     id: int
@@ -388,11 +274,34 @@ class BulkStatusResponse(BaseModel):
     statuses: list[DeviceStatusResponse]
 
 
+@router.get("/status", response_model=BulkStatusResponse)
+async def get_devices_status(db: DB, current_user: CurrentUser):
+    """
+    Get current status of all devices from database.
+    This is a fast read-only endpoint - statuses are updated by the background health scheduler.
+    Use this for frequent polling (e.g., every 5 seconds).
+    """
+    result = await db.execute(select(Device))
+    devices = result.scalars().all()
+
+    statuses = [
+        DeviceStatusResponse(
+            id=device.id,
+            status=device.status,
+            last_seen=device.last_seen,
+        )
+        for device in devices
+    ]
+
+    return BulkStatusResponse(statuses=statuses)
+
+
 @router.post("/status/check", response_model=BulkStatusResponse)
 async def check_devices_status(db: DB, current_user: CurrentUser):
     """
-    Quick status check for all devices.
+    Force a live status check for all devices.
     Uses a lightweight ping (system identity) to check connectivity.
+    NOTE: This is slower as it makes live connections. For frequent polling, use GET /status instead.
     """
     result = await db.execute(select(Device))
     devices = result.scalars().all()
@@ -458,8 +367,145 @@ async def check_devices_status(db: DB, current_user: CurrentUser):
     return BulkStatusResponse(statuses=statuses)
 
 
+# ============== Device-specific Routes ==============
+
+@router.get("/{device_id}", response_model=DeviceResponse)
+async def get_device(device_id: int, db: DB, current_user: CurrentUser):
+    """Get a specific device by ID."""
+    result = await db.execute(
+        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
+    )
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    return device_to_response(device)
+
+
+@router.put("/{device_id}", response_model=DeviceResponse)
+async def update_device(
+    device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentAdmin
+):
+    """Update a device. Requires admin or superuser role."""
+    result = await db.execute(
+        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
+    )
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    update_data = device_data.model_dump(exclude_unset=True)
+
+    # Validate site_id if provided
+    if "site_id" in update_data and update_data["site_id"] is not None:
+        site_result = await db.execute(select(Site).where(Site.id == update_data["site_id"]))
+        if not site_result.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Site not found",
+            )
+
+    # Handle API credential set
+    if "api_credential_id" in update_data:
+        cred_id = update_data.pop("api_credential_id")
+        if cred_id:
+            cred_result = await db.execute(
+                select(CredentialSet).where(
+                    CredentialSet.id == cred_id,
+                    CredentialSet.credential_type == "api"
+                )
+            )
+            cred = cred_result.scalar_one_or_none()
+            if not cred:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="API credential set not found",
+                )
+            update_data["api_user"] = cred.username
+            update_data["api_password"] = cred.password  # Already encrypted
+
+    # Handle SSH credential set
+    if "ssh_credential_id" in update_data:
+        cred_id = update_data.pop("ssh_credential_id")
+        if cred_id:
+            cred_result = await db.execute(
+                select(CredentialSet).where(
+                    CredentialSet.id == cred_id,
+                    CredentialSet.credential_type == "ssh"
+                )
+            )
+            cred = cred_result.scalar_one_or_none()
+            if not cred:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="SSH credential set not found",
+                )
+            update_data["ssh_user"] = cred.username
+            update_data["ssh_password"] = cred.password  # Already encrypted
+
+    # Encrypt credentials if provided, or set to None if empty string (to clear)
+    if "api_password" in update_data:
+        if update_data["api_password"]:
+            update_data["api_password"] = encrypt_credential(update_data["api_password"])
+        else:
+            update_data["api_password"] = None
+
+    # Encrypt SSH password if provided, or set to None if empty string (to disable terminal)
+    if "ssh_password" in update_data:
+        if update_data["ssh_password"]:
+            update_data["ssh_password"] = encrypt_credential(update_data["ssh_password"])
+        else:
+            update_data["ssh_password"] = None
+
+    # Encrypt SNMP community if provided, or set to None if empty string
+    if "snmp_community" in update_data:
+        if update_data["snmp_community"]:
+            update_data["snmp_community"] = encrypt_credential(update_data["snmp_community"])
+        else:
+            update_data["snmp_community"] = None
+
+    for field, value in update_data.items():
+        setattr(device, field, value)
+
+    await db.commit()
+    await db.refresh(device)
+
+    # Re-load with site relationship
+    result = await db.execute(
+        select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
+    )
+    device = result.scalar_one_or_none()
+
+    return device_to_response(device)
+
+
+@router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_device(device_id: int, db: DB, current_user: CurrentAdmin):
+    """Delete a device. Requires admin or superuser role."""
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    await db.delete(device)
+    await db.commit()
+
+
 @router.post("/{device_id}/test", response_model=DeviceTestResult)
-async def test_device_connection(device_id: int, db: DB, current_user: CurrentUser):
+@limiter.limit(RATE_LIMITS["device_test"])
+async def test_device_connection(request: Request, device_id: int, db: DB, current_user: CurrentUser):
     """Test API connection to a device and fetch its identity."""
     result = await db.execute(select(Device).where(Device.id == device_id))
     device = result.scalar_one_or_none()
@@ -585,7 +631,9 @@ async def test_device_connection(device_id: int, db: DB, current_user: CurrentUs
 
 
 @router.post("/{device_id}/command", response_model=RouterOSResponse)
+@limiter.limit(RATE_LIMITS["device_command"])
 async def execute_command(
+    request: Request,
     device_id: int,
     cmd: RouterOSCommand,
     db: DB,
@@ -844,7 +892,6 @@ async def execute_command(
 
 class TerminalCommand(BaseModel):
     command: str
-    bypass_restrictions: bool = False  # When True, skip dangerous command checks
 
 
 class TerminalResponse(BaseModel):
@@ -996,6 +1043,76 @@ async def get_interface_traffic(
         )
 
 
+async def poll_agent_command(
+    device_command: DeviceCommand,
+    device: Device,
+    db,
+    timeout: float = 30.0,
+    poll_interval: float = 0.5
+) -> tuple[bool, str | None, str | None]:
+    """
+    Poll database for agent command completion.
+
+    Args:
+        device_command: The command record to poll
+        device: The device (for updating last_seen)
+        db: Database session
+        timeout: Maximum time to wait in seconds
+        poll_interval: Time between polls in seconds
+
+    Returns:
+        Tuple of (success, output, error)
+        - On success: (True, output_string, None)
+        - On failure: (False, None, error_string)
+    """
+    elapsed = 0.0
+
+    while elapsed < timeout:
+        await asyncio.sleep(poll_interval)
+        elapsed += poll_interval
+
+        # Refresh command from database
+        await db.refresh(device_command)
+
+        if device_command.status == CommandStatus.COMPLETED.value:
+            # Update device last seen
+            device.status = "online"
+            device.last_seen = datetime.now(timezone.utc)
+            await db.commit()
+            return True, device_command.output, None
+
+        elif device_command.status == CommandStatus.FAILED.value:
+            return False, None, device_command.error or "Command failed"
+
+        elif device_command.status == CommandStatus.TIMEOUT.value:
+            return False, None, "Command timed out waiting for agent response"
+
+    # Timeout reached - mark command as timed out
+    device_command.status = CommandStatus.TIMEOUT.value
+    await db.commit()
+    return False, None, "Command timed out. Device may be offline or not polling."
+
+
+def normalize_agent_data(data) -> list[dict]:
+    """Normalize agent response data by converting hyphenated keys to underscores."""
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except json.JSONDecodeError:
+            return [{"output": data}]
+
+    if not isinstance(data, list):
+        return [data] if data else []
+
+    normalized = []
+    for item in data:
+        if isinstance(item, dict):
+            normalized.append({k.replace("-", "_"): v for k, v in item.items()})
+        else:
+            normalized.append(item)
+    return normalized
+
+
 async def execute_agent_command(device: Device, command: str, db) -> TerminalResponse:
     """
     Execute a command on an agent-mode device using HTTP polling queue.
@@ -1003,12 +1120,9 @@ async def execute_agent_command(device: Device, command: str, db) -> TerminalRes
     Flow:
     1. Queue command in database with PENDING status
     2. Agent polls GET /api/v1/agent/poll/{serial} to receive command
-    3. Agent executes command and responds via:
-       - HTTP POST /api/v1/agent/response/{serial}, or
-       - MQTT rosctl/{org}/devices/{serial}/responses
+    3. Agent executes command and responds via HTTP or MQTT
     4. We poll the database until command completes or times out
     """
-    # Use serial as device identifier
     if not device.serial:
         return TerminalResponse(
             success=False,
@@ -1017,9 +1131,8 @@ async def execute_agent_command(device: Device, command: str, db) -> TerminalRes
 
     try:
         # Create command record in database
-        command_id = str(uuid.uuid4())
         device_command = DeviceCommand(
-            command_id=command_id,
+            command_id=str(uuid.uuid4()),
             device_id=device.id,
             serial=device.serial,
             command_type="cli",
@@ -1030,64 +1143,25 @@ async def execute_agent_command(device: Device, command: str, db) -> TerminalRes
         db.add(device_command)
         await db.commit()
 
-        # Poll database for command completion (max 30 seconds)
-        timeout = 30.0
-        poll_interval = 0.5
-        elapsed = 0.0
+        # Poll for completion using shared helper
+        success, output, error = await poll_agent_command(device_command, device, db)
 
-        while elapsed < timeout:
-            await asyncio.sleep(poll_interval)
-            elapsed += poll_interval
-
-            # Refresh command from database
-            await db.refresh(device_command)
-
-            if device_command.status == CommandStatus.COMPLETED.value:
-                # Update device last seen
-                device.status = "online"
-                device.last_seen = datetime.now(timezone.utc)
-                await db.commit()
-
-                return TerminalResponse(
-                    success=True,
-                    output=device_command.output or "Command executed successfully",
-                )
-
-            elif device_command.status == CommandStatus.FAILED.value:
-                return TerminalResponse(
-                    success=False,
-                    error=device_command.error or "Command failed",
-                )
-
-            elif device_command.status == CommandStatus.TIMEOUT.value:
-                return TerminalResponse(
-                    success=False,
-                    error="Command timed out waiting for agent response",
-                )
-
-        # Timeout reached - mark command as timed out
-        device_command.status = CommandStatus.TIMEOUT.value
-        await db.commit()
-
-        return TerminalResponse(
-            success=False,
-            error="Command timed out. Device may be offline or not polling.",
-        )
+        if success:
+            return TerminalResponse(
+                success=True,
+                output=output or "Command executed successfully",
+            )
+        else:
+            return TerminalResponse(success=False, error=error)
 
     except asyncio.CancelledError:
-        raise  # Don't catch cancellation
+        raise
     except (ConnectionError, TimeoutError) as e:
-        logger.debug(f"Agent command connection error for device {device.id}: {type(e).__name__}: {e}")
-        return TerminalResponse(
-            success=False,
-            error=f"Agent connection error: {type(e).__name__}",
-        )
+        logger.debug(f"Agent command error for device {device.id}: {type(e).__name__}")
+        return TerminalResponse(success=False, error=f"Agent connection error: {type(e).__name__}")
     except Exception as e:
-        logger.warning(f"Unexpected error executing agent command for device {device.id}: {type(e).__name__}: {e}")
-        return TerminalResponse(
-            success=False,
-            error=f"Failed to execute command via agent: {sanitize_error_message(str(e))}",
-        )
+        logger.warning(f"Agent command error for device {device.id}: {type(e).__name__}: {e}")
+        return TerminalResponse(success=False, error=f"Failed to execute: {sanitize_error_message(str(e))}")
 
 
 async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterOSResponse:
@@ -1097,73 +1171,40 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
     For WebSocket-connected agents, sends command directly via WebSocket.
     For MQTT agents, queues command for HTTP polling.
     """
-    import json
     from app.core.agent_manager import agent_manager
 
     if not device.serial:
-        return RouterOSResponse(
-            success=False,
-            error="Device has no serial number configured.",
-        )
+        return RouterOSResponse(success=False, error="Device has no serial number configured.")
 
     # Check if agent is connected via WebSocket
     if agent_manager.is_connected(device.serial):
-        # Send command directly via WebSocket
-        command_id = str(uuid.uuid4())
         result = await agent_manager.send_command(
             serial=device.serial,
-            command_id=command_id,
+            command_id=str(uuid.uuid4()),
             command_type="fetch",
             command=resource_path,
             timeout=30
         )
 
         if result is None:
-            return RouterOSResponse(
-                success=False,
-                error="Agent disconnected",
-            )
+            return RouterOSResponse(success=False, error="Agent disconnected")
 
         if not result.get("success", False):
-            return RouterOSResponse(
-                success=False,
-                error=result.get("error", "Fetch failed"),
-            )
+            return RouterOSResponse(success=False, error=result.get("error", "Fetch failed"))
 
         # Update device last seen
         device.status = "online"
         device.last_seen = datetime.now(timezone.utc)
         await db.commit()
 
-        # Parse and normalize data
+        # Normalize and return data
         data = result.get("data") or result.get("output") or []
-        if isinstance(data, str):
-            try:
-                data = json.loads(data)
-            except json.JSONDecodeError:
-                data = [{"output": data}]
-
-        if isinstance(data, list):
-            normalized_data = []
-            for item in data:
-                if isinstance(item, dict):
-                    normalized = {}
-                    for key, value in item.items():
-                        normalized_key = key.replace("-", "_")
-                        normalized[normalized_key] = value
-                    normalized_data.append(normalized)
-                else:
-                    normalized_data.append(item)
-            return RouterOSResponse(success=True, data=normalized_data)
-        else:
-            return RouterOSResponse(success=True, data=[data] if data else [])
+        return RouterOSResponse(success=True, data=normalize_agent_data(data))
 
     # Fall back to database polling for MQTT agents
     try:
-        # Create command record with type "fetch" and resource path as the command
-        command_id = str(uuid.uuid4())
         device_command = DeviceCommand(
-            command_id=command_id,
+            command_id=str(uuid.uuid4()),
             device_id=device.id,
             serial=device.serial,
             command_type="fetch",
@@ -1174,88 +1215,22 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
         db.add(device_command)
         await db.commit()
 
-        # Poll database for command completion (max 30 seconds)
-        timeout = 30.0
-        poll_interval = 0.5
-        elapsed = 0.0
+        # Poll for completion using shared helper
+        success, output, error = await poll_agent_command(device_command, device, db)
 
-        while elapsed < timeout:
-            await asyncio.sleep(poll_interval)
-            elapsed += poll_interval
-
-            # Refresh command from database
-            await db.refresh(device_command)
-
-            if device_command.status == CommandStatus.COMPLETED.value:
-                # Update device last seen
-                device.status = "online"
-                device.last_seen = datetime.now(timezone.utc)
-                await db.commit()
-
-                # Parse JSON output from agent
-                output = device_command.output or "[]"
-                try:
-                    data = json.loads(output)
-                    # Normalize keys (replace - with _)
-                    if isinstance(data, list):
-                        normalized_data = []
-                        for item in data:
-                            if isinstance(item, dict):
-                                normalized = {}
-                                for key, value in item.items():
-                                    normalized_key = key.replace("-", "_")
-                                    normalized[normalized_key] = value
-                                normalized_data.append(normalized)
-                            else:
-                                normalized_data.append(item)
-                        return RouterOSResponse(success=True, data=normalized_data)
-                    else:
-                        return RouterOSResponse(success=True, data=[data] if data else [])
-                except json.JSONDecodeError:
-                    # If not JSON, return as single item with raw output
-                    return RouterOSResponse(success=True, data=[{"output": output}])
-
-            elif device_command.status == CommandStatus.FAILED.value:
-                return RouterOSResponse(
-                    success=False,
-                    error=device_command.error or "Fetch failed",
-                )
-
-            elif device_command.status == CommandStatus.TIMEOUT.value:
-                return RouterOSResponse(
-                    success=False,
-                    error="Fetch timed out waiting for agent response",
-                )
-
-        # Timeout reached
-        device_command.status = CommandStatus.TIMEOUT.value
-        await db.commit()
-
-        return RouterOSResponse(
-            success=False,
-            error="Fetch timed out. Device may be offline or not polling.",
-        )
+        if success:
+            return RouterOSResponse(success=True, data=normalize_agent_data(output or "[]"))
+        else:
+            return RouterOSResponse(success=False, error=error)
 
     except asyncio.CancelledError:
-        raise  # Don't catch cancellation
-    except json.JSONDecodeError as e:
-        logger.warning(f"JSON decode error in agent fetch for device {device.id}: {e}")
-        return RouterOSResponse(
-            success=False,
-            error="Invalid JSON response from agent",
-        )
+        raise
     except (ConnectionError, TimeoutError) as e:
-        logger.debug(f"Agent fetch connection error for device {device.id}: {type(e).__name__}: {e}")
-        return RouterOSResponse(
-            success=False,
-            error=f"Agent connection error: {type(e).__name__}",
-        )
+        logger.debug(f"Agent fetch error for device {device.id}: {type(e).__name__}")
+        return RouterOSResponse(success=False, error=f"Agent connection error: {type(e).__name__}")
     except Exception as e:
-        logger.warning(f"Unexpected error fetching data via agent for device {device.id}: {type(e).__name__}: {e}")
-        return RouterOSResponse(
-            success=False,
-            error=f"Failed to fetch data via agent: {sanitize_error_message(str(e))}",
-        )
+        logger.warning(f"Agent fetch error for device {device.id}: {type(e).__name__}: {e}")
+        return RouterOSResponse(success=False, error=f"Failed to fetch: {sanitize_error_message(str(e))}")
 
 
 def parse_cli_to_api(command: str) -> tuple[str, dict]:
@@ -1334,18 +1309,6 @@ async def terminal_execute(
     command = cmd.command.strip()
     if not command:
         return TerminalResponse(success=False, error="Empty command")
-
-    # Check for dangerous commands (unless bypass is enabled)
-    if not cmd.bypass_restrictions:
-        is_dangerous, reason = is_dangerous_command(command)
-        if is_dangerous:
-            logger.warning(f"Blocked dangerous command from user: {command}")
-            return TerminalResponse(
-                success=False,
-                error=f"Command blocked for safety: {reason}. Disable 'Safe Mode' to run this command.",
-            )
-    else:
-        logger.info(f"Bypassing restrictions for command: {command}")
 
     # Check if device is in agent mode - use MQTT
     if device.connection_mode == "agent":

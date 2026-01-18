@@ -106,6 +106,8 @@ For full-featured agent support with persistent WebSocket connection:
 | SSH | asyncssh |
 | RouterOS API | librouteros |
 | MQTT | aiomqtt |
+| SNMP | pysnmp-lextudio |
+| Rate Limiting | slowapi |
 | Auth | JWT (PyJWT) |
 | Validation | Pydantic v2 |
 
@@ -215,6 +217,24 @@ Saved credentials allow admins to store reusable username/password pairs for qui
 GET    /api/v1/firmware                # Get latest RouterOS versions (stable + LTS)
 POST   /api/v1/firmware/check          # Check if update available for a version
 ```
+
+### Sites
+
+```
+GET    /api/v1/sites                   # List all sites
+POST   /api/v1/sites                   # Create site (admin+)
+GET    /api/v1/sites/{id}              # Get site details
+PUT    /api/v1/sites/{id}              # Update site (admin+)
+DELETE /api/v1/sites/{id}              # Delete site (admin+)
+```
+
+### Status (Lightweight)
+
+```
+GET    /api/v1/devices/status          # Get all device statuses from DB (no live API calls)
+```
+
+This endpoint is used for fast status polling in the UI (5-second interval). It reads cached status from the database rather than making live connections to devices.
 
 ### Terminal
 
@@ -466,6 +486,16 @@ CREATE TABLE devices (
     "group"         VARCHAR(100),
     notes           TEXT,
 
+    -- SNMP settings (optional per-device override)
+    snmp_enabled        BOOLEAN DEFAULT false,
+    snmp_use_custom     BOOLEAN DEFAULT false,  -- If false, use global settings
+    snmp_version        VARCHAR(10),            -- 'v1' or 'v2c'
+    snmp_community      VARCHAR(255),           -- Encrypted
+    snmp_port           INT DEFAULT 161,
+
+    -- Site assignment
+    site_id             INT REFERENCES sites(id),
+
     -- State
     status          VARCHAR(20) DEFAULT 'unknown',
     last_seen       TIMESTAMP,
@@ -476,6 +506,21 @@ CREATE TABLE devices (
     updated_at      TIMESTAMP DEFAULT NOW()
 );
 ```
+
+### Site
+
+```sql
+CREATE TABLE sites (
+    id              SERIAL PRIMARY KEY,
+    name            VARCHAR(100) UNIQUE NOT NULL,
+    description     VARCHAR(255),
+    address         VARCHAR(255),
+    created_at      TIMESTAMP DEFAULT NOW(),
+    updated_at      TIMESTAMP DEFAULT NOW()
+);
+```
+
+Sites allow organizing devices by physical location or logical grouping. Devices can be filtered by site in the device list.
 
 ### Enrollment Key
 
@@ -542,6 +587,15 @@ CREATE TABLE system_settings (
 Current settings:
 - `mqtt_public_host` - MQTT broker address for agent scripts
 - `mqtt_public_port` - MQTT broker port (default: 1883)
+- `github_enabled` - Enable GitHub backup sync
+- `github_repo` - GitHub repository (owner/repo format)
+- `github_token` - GitHub personal access token (encrypted)
+- `snmp_enabled` - Enable SNMP health checks globally
+- `snmp_version` - Default SNMP version (v1 or v2c)
+- `snmp_community` - Default community string (encrypted)
+- `snmp_port` - Default SNMP port (default: 161)
+- `health_check_interval` - Minutes between health checks (default: 5)
+- `agent_timeout_threshold` - Minutes before marking agent devices offline (default: 2)
 
 ### Credential Set
 
@@ -656,6 +710,61 @@ class SSHSessionManager:
         # Cancel read task, close SSH, notify WebSocket
 ```
 
+## Background Health Checks
+
+The `HealthScheduler` class runs periodic health checks on all devices:
+
+```python
+class HealthScheduler:
+    """
+    Background task that periodically checks device health.
+    - Direct mode: SNMP poll (if enabled) or API ping
+    - Agent mode: Check last_seen against timeout threshold
+    """
+
+    async def start():
+        # Start background task at configured interval (default 5 min)
+
+    async def check_all_devices():
+        # For each device:
+        # - Direct: SNMP get sysName/sysUpTime or API test
+        # - Agent: Compare last_seen with agent_timeout_threshold
+
+    async def stop():
+        # Cancel background task
+```
+
+### SNMP Health Checks
+
+For direct-mode devices with SNMP enabled:
+
+1. Global SNMP settings configurable in Settings page
+2. Per-device override via "Use custom SNMP settings" toggle
+3. Fetches sysName, sysDescr, sysUpTime to verify device is reachable
+4. Updates device status to online/offline based on response
+
+### Agent Timeout Detection
+
+For agent-mode devices (MQTT and Container):
+
+1. Checks `last_seen` timestamp against `agent_timeout_threshold` setting
+2. Marks device offline if no heartbeat received within threshold (default 2 min)
+3. Agent heartbeats reset `last_seen` timestamp
+
+## Rate Limiting
+
+API endpoints are protected with rate limiting using slowapi:
+
+```python
+RATE_LIMITS = {
+    "login": "5/minute",
+    "register": "3/minute",
+    "device_command": "30/minute",
+    "device_create": "10/minute",
+    "device_test": "10/minute",
+}
+```
+
 ## Security
 
 ### Credential Encryption
@@ -764,13 +873,17 @@ rosctl/
 │   │   │   ├── settings.py      # System settings
 │   │   │   ├── terminal.py      # WebSocket SSH proxy
 │   │   │   ├── users.py         # User management
+│   │   │   ├── sites.py         # Site management
 │   │   │   └── deps.py          # Dependencies
 │   │   ├── core/
 │   │   │   ├── security.py      # JWT, encryption
 │   │   │   ├── ssh_manager.py   # SSH sessions
 │   │   │   ├── mqtt_client.py   # MQTT connection
 │   │   │   ├── mqtt_handlers.py # Message handlers
-│   │   │   └── agent_manager.py # Container agent connections
+│   │   │   ├── agent_manager.py # Container agent connections
+│   │   │   ├── snmp_client.py   # SNMP health checks
+│   │   │   ├── health_scheduler.py # Background health monitoring
+│   │   │   └── rate_limiter.py  # API rate limiting config
 │   │   ├── models/              # SQLAlchemy models
 │   │   └── schemas/             # Pydantic schemas
 │   ├── Dockerfile

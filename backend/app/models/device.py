@@ -66,6 +66,13 @@ class Device(Base):
     status: Mapped[str] = mapped_column(String(20), default="unknown")
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # SNMP Monitoring
+    snmp_enabled: Mapped[bool] = mapped_column(default=False)
+    snmp_use_custom: Mapped[bool] = mapped_column(default=False)  # If False, use global settings
+    snmp_version: Mapped[str | None] = mapped_column(String(5), nullable=True)  # "v1" or "v2c"
+    snmp_community: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Encrypted
+    snmp_port: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Default 161
+
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
