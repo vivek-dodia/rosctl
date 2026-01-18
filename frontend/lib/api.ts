@@ -206,6 +206,14 @@ class ApiClient {
     });
   }
 
+  // Execute CRUD action on a RouterOS resource
+  async resourceAction(deviceId: number, request: ResourceActionRequest): Promise<ResourceActionResponse> {
+    return this.request<ResourceActionResponse>(`/devices/${deviceId}/resource`, {
+      method: "POST",
+      body: JSON.stringify(request),
+    });
+  }
+
   // Execute any RouterOS command (full terminal access)
   async terminalExecute(deviceId: number, command: string): Promise<TerminalResponse> {
     return this.request<TerminalResponse>(`/devices/${deviceId}/terminal`, {
@@ -611,6 +619,20 @@ export interface TerminalResponse {
   success: boolean;
   output?: string;
   data?: Record<string, any>[];
+  error?: string;
+}
+
+export interface ResourceActionRequest {
+  resource: string;
+  action: "add" | "set" | "remove" | "enable" | "disable";
+  id?: string;
+  data?: Record<string, any>;
+}
+
+export interface ResourceActionResponse {
+  success: boolean;
+  message?: string;
+  data?: Record<string, any>;
   error?: string;
 }
 

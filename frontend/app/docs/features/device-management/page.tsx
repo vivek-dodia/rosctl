@@ -111,6 +111,34 @@ export default function DeviceManagementPage() {
       </div>
 
       <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Configuration Management</h2>
+        <p className="text-muted-foreground leading-7">
+          Beyond viewing device information, rosctl allows you to modify RouterOS configuration directly.
+          CRUD operations (Create, Read, Update, Delete) are available for supported resources with built-in safety guards.
+        </p>
+        <div className="space-y-3">
+          <div className="font-medium">Supported Resources:</div>
+          <ul className="list-disc list-inside space-y-1 text-muted-foreground">
+            <li>VLANs - Create, edit, enable/disable, delete VLAN interfaces</li>
+            <li>Bridges - Manage bridge interfaces and ports</li>
+            <li>IP Addresses - Add, modify, remove IP assignments</li>
+            <li>Firewall Rules - Filter, NAT, mangle, address lists</li>
+            <li>DHCP - Servers, networks, static leases</li>
+            <li>Queues - Simple and tree queues</li>
+            <li>Scripts and Schedulers - Automation tasks</li>
+          </ul>
+        </div>
+        <div className="space-y-3">
+          <div className="font-medium">Safety Guards:</div>
+          <p className="text-muted-foreground leading-7">
+            Before any configuration change, rosctl verifies device identity by comparing the connected
+            device&apos;s serial number (or system identity for CHR/x86) with the database record.
+            If there&apos;s a mismatch, the operation is aborted to prevent accidental changes to the wrong device.
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Status Indicators</h2>
         <div className="space-y-3">
           <div className="flex items-center gap-3">

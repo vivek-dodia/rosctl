@@ -31,41 +31,32 @@ export default function DocsPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Key Features</h2>
         <ul className="space-y-3 text-muted-foreground">
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Multi-mode connectivity</span>
-            - Connect via Direct API, MQTT broker, or Container Agent
+          <li>
+            <span className="text-foreground font-medium">Multi-mode connectivity</span> — Connect via Direct API, MQTT broker, or Container Agent
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Real-time monitoring</span>
-            - Track device status, resource usage, and network metrics with live updates
+          <li>
+            <span className="text-foreground font-medium">Real-time monitoring</span> — Track device status, resource usage, and network metrics
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Background health checks</span>
-            - SNMP-based monitoring for direct-mode devices, agent timeout detection
+          <li>
+            <span className="text-foreground font-medium">Background health checks</span> — SNMP monitoring for direct-mode, agent timeout detection
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Sites</span>
-            - Organize devices by physical location or logical grouping
+          <li>
+            <span className="text-foreground font-medium">Sites</span> — Organize devices by physical location or logical grouping
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Remote terminal</span>
-            - Execute commands directly on any device
+          <li>
+            <span className="text-foreground font-medium">Remote terminal</span> — Execute commands directly on any device via SSH
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Backup management</span>
-            - Automated and manual configuration backups
+          <li>
+            <span className="text-foreground font-medium">Backup management</span> — Automated and manual configuration backups with GitHub sync
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Dashboard</span>
-            - Fleet overview with device counts, online/offline status, and firmware updates
+          <li>
+            <span className="text-foreground font-medium">Configuration management</span> — CRUD operations for VLANs, bridges, firewall rules with safety guards
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Fleet overview</span>
-            - Device list with status, health indicators, and firmware tracking
+          <li>
+            <span className="text-foreground font-medium">Dashboard</span> — Fleet overview with device counts, status, and firmware updates
           </li>
-          <li className="flex items-start gap-3">
-            <span className="text-foreground font-medium">Saved credentials</span>
-            - Store reusable credential sets for quick device onboarding
+          <li>
+            <span className="text-foreground font-medium">Saved credentials</span> — Store reusable credential sets for quick device onboarding
           </li>
         </ul>
       </div>

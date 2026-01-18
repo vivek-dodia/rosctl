@@ -159,6 +159,7 @@ PUT    /api/v1/devices/{id}            # Update device
 DELETE /api/v1/devices/{id}            # Remove device
 POST   /api/v1/devices/{id}/test       # Test connection (direct mode)
 POST   /api/v1/devices/{id}/command    # Execute RouterOS command
+POST   /api/v1/devices/{id}/resource   # CRUD operations on RouterOS resources
 POST   /api/v1/devices/{id}/terminal   # Execute terminal command
 POST   /api/v1/devices/{id}/system/reboot    # Reboot device (admin+)
 POST   /api/v1/devices/{id}/system/shutdown  # Shutdown device (admin+)
@@ -777,6 +778,95 @@ RATE_LIMITS = {
     "device_test": "10/minute",
 }
 ```
+
+## Configuration Management (CRUD)
+
+The resource endpoint (`POST /api/v1/devices/{id}/resource`) provides CRUD operations for RouterOS configuration with multiple safety layers.
+
+### Supported Actions
+
+| Action | Description | Required Fields |
+|--------|-------------|-----------------|
+| `add` | Create new resource | `resource`, `data` |
+| `set` | Update existing resource | `resource`, `id`, `data` |
+| `remove` | Delete resource | `resource`, `id` |
+| `enable` | Enable disabled resource | `resource`, `id` |
+| `disable` | Disable resource | `resource`, `id` |
+
+### Request Format
+
+```json
+{
+  "resource": "/interface/vlan",
+  "action": "add",
+  "id": "*1E",
+  "data": {
+    "name": "vlan100",
+    "vlan_id": "100",
+    "interface": "ether1"
+  }
+}
+```
+
+### Whitelisted Resources
+
+Only approved resources can be modified for security:
+
+```python
+WRITABLE_RESOURCES = [
+    "/interface/vlan",
+    "/interface/bridge",
+    "/interface/bridge/port",
+    "/interface/bridge/vlan",
+    "/interface/bonding",
+    "/interface/list",
+    "/interface/list/member",
+    "/ip/address",
+    "/ip/route",
+    "/ip/pool",
+    "/ip/firewall/filter",
+    "/ip/firewall/nat",
+    "/ip/firewall/mangle",
+    "/ip/firewall/raw",
+    "/ip/firewall/address-list",
+    "/ip/dns/static",
+    "/ip/dhcp-server",
+    "/ip/dhcp-server/network",
+    "/ip/dhcp-server/lease",
+    "/queue/simple",
+    "/queue/tree",
+    "/system/scheduler",
+    "/system/script",
+    "/ppp/secret",
+    "/ppp/profile",
+]
+```
+
+### Safety Guards
+
+Before executing any CRUD operation, the backend performs device identity verification:
+
+1. **Serial Number Check** - Query `/system/routerboard` and compare serial with database
+2. **Identity Check (fallback)** - Query `/system/identity` for CHR/x86 devices without routerboard
+3. **Abort on Mismatch** - If connected device doesn't match expected identity, operation is aborted
+
+```
+INFO: Resource action on device 2: add /interface/vlan
+INFO: Target device: Router1 (host=192.168.1.1, serial=ABC123)
+INFO: Device identity verified via serial: ABC123
+INFO: RouterOS add command: /interface/vlan with data: {'name': 'vlan100', 'vlan-id': '100', 'interface': 'ether1'}
+INFO: Resource action completed successfully: Resource created successfully
+```
+
+### Logging
+
+All CRUD operations are logged to `rosctl.log` with:
+- Device ID and name
+- Target host and serial
+- Action and resource path
+- Request data (sanitized)
+- Verification status
+- Success/failure result
 
 ## Security
 

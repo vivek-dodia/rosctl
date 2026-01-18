@@ -987,6 +987,248 @@ async def execute_command(
         return RouterOSResponse(success=False, error=f"Error: {sanitize_error_message(str(e))}")
 
 
+class ResourceAction(BaseModel):
+    """Request body for resource CRUD operations."""
+    resource: str  # e.g., "/interface/vlan"
+    action: str  # "add", "set", "remove", "enable", "disable"
+    id: str | None = None  # Required for set/remove/enable/disable (the .id field)
+    data: dict | None = None  # Data for add/set operations
+
+
+class ResourceActionResponse(BaseModel):
+    success: bool
+    message: str | None = None
+    data: dict | None = None  # For add, returns the created item
+    error: str | None = None
+
+
+# Resources that support write operations (CRUD)
+WRITABLE_RESOURCES = [
+    "/interface/vlan",
+    "/interface/bridge",
+    "/interface/bridge/port",
+    "/interface/bridge/vlan",
+    "/interface/bonding",
+    "/interface/list",
+    "/interface/list/member",
+    "/ip/address",
+    "/ip/route",
+    "/ip/pool",
+    "/ip/firewall/filter",
+    "/ip/firewall/nat",
+    "/ip/firewall/mangle",
+    "/ip/firewall/raw",
+    "/ip/firewall/address-list",
+    "/ip/dns/static",
+    "/ip/dhcp-server",
+    "/ip/dhcp-server/network",
+    "/ip/dhcp-server/lease",
+    "/queue/simple",
+    "/queue/tree",
+    "/system/scheduler",
+    "/system/script",
+    "/ppp/secret",
+    "/ppp/profile",
+]
+
+
+@router.post("/{device_id}/resource", response_model=ResourceActionResponse)
+@limiter.limit(RATE_LIMITS["device_command"])
+async def execute_resource_action(
+    request: Request,
+    device_id: int,
+    action_request: ResourceAction,
+    db: DB,
+    current_user: CurrentUser,
+):
+    """
+    Execute a CRUD action on a RouterOS resource.
+
+    Actions:
+    - add: Create a new item (requires data)
+    - set: Update an existing item (requires id and data)
+    - remove: Delete an item (requires id)
+    - enable: Enable an item (requires id)
+    - disable: Disable an item (requires id)
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found",
+        )
+
+    # Validate resource is writable
+    resource_path = action_request.resource.strip()
+    if resource_path not in WRITABLE_RESOURCES:
+        return ResourceActionResponse(
+            success=False,
+            error=f"Resource not writable: {resource_path}",
+        )
+
+    # Validate action
+    valid_actions = ["add", "set", "remove", "enable", "disable"]
+    if action_request.action not in valid_actions:
+        return ResourceActionResponse(
+            success=False,
+            error=f"Invalid action: {action_request.action}. Must be one of: {', '.join(valid_actions)}",
+        )
+
+    # Validate required fields based on action
+    if action_request.action == "add":
+        if not action_request.data:
+            return ResourceActionResponse(
+                success=False,
+                error="Data is required for add action",
+            )
+    elif action_request.action in ["set", "remove", "enable", "disable"]:
+        if not action_request.id:
+            return ResourceActionResponse(
+                success=False,
+                error=f"ID is required for {action_request.action} action",
+            )
+
+    # Agent mode not supported for write operations yet
+    if device.connection_mode == "agent":
+        return ResourceActionResponse(
+            success=False,
+            error="Write operations not yet supported for agent mode devices",
+        )
+
+    try:
+        logger.info(f"Resource action on device {device_id}: {action_request.action} {resource_path}")
+        logger.info(f"Target device: {device.name} (host={device.host}, serial={device.serial})")
+        if action_request.data:
+            logger.info(f"Request data: {action_request.data}")
+        if action_request.id:
+            logger.info(f"Target ID: {action_request.id}")
+
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # SAFETY GUARD: Verify we're connected to the correct device
+        # Check 1: Verify serial number matches (for hardware devices)
+        # Check 2: Verify identity matches (fallback for CHR/x86)
+        verified = False
+        connected_identity = None
+
+        if device.serial:
+            try:
+                routerboard = api.get_resource("/system/routerboard")
+                rb_info = routerboard.get()
+                if rb_info:
+                    connected_serial = rb_info[0].get("serial-number", "")
+                    if connected_serial and connected_serial != device.serial:
+                        connection.disconnect()
+                        logger.error(
+                            f"SAFETY ABORT: Serial mismatch! Expected {device.serial}, "
+                            f"got {connected_serial}. Aborting operation on device {device_id}."
+                        )
+                        return ResourceActionResponse(
+                            success=False,
+                            error=f"Device serial mismatch - expected {device.serial}, connected to {connected_serial}. Operation aborted for safety.",
+                        )
+                    logger.info(f"Device identity verified via serial: {connected_serial}")
+                    verified = True
+            except Exception as e:
+                # Routerboard not available (CHR/x86), try identity check
+                logger.debug(f"Routerboard check failed (may be CHR/x86): {e}")
+
+        # Fallback: verify via system identity if serial check didn't work
+        if not verified and device.identity:
+            try:
+                identity_resource = api.get_resource("/system/identity")
+                identity_info = identity_resource.get()
+                if identity_info:
+                    connected_identity = identity_info[0].get("name", "")
+                    if connected_identity and connected_identity != device.identity:
+                        connection.disconnect()
+                        logger.error(
+                            f"SAFETY ABORT: Identity mismatch! Expected {device.identity}, "
+                            f"got {connected_identity}. Aborting operation on device {device_id}."
+                        )
+                        return ResourceActionResponse(
+                            success=False,
+                            error=f"Device identity mismatch - expected {device.identity}, connected to {connected_identity}. Operation aborted for safety.",
+                        )
+                    logger.info(f"Device identity verified via name: {connected_identity}")
+                    verified = True
+            except Exception as e:
+                logger.warning(f"Could not verify device identity: {e}")
+
+        if not verified:
+            logger.warning(f"Could not verify device identity for device {device_id} - proceeding with caution")
+
+        resource = api.get_resource(resource_path)
+
+        result_data = None
+        message = None
+
+        if action_request.action == "add":
+            # Convert data keys from snake_case to kebab-case for RouterOS
+            ros_data = {}
+            for key, value in action_request.data.items():
+                ros_key = key.replace("_", "-")
+                ros_data[ros_key] = str(value) if value is not None else ""
+
+            logger.info(f"RouterOS add command: {resource_path} with data: {ros_data}")
+            # Add the resource
+            created = resource.add(**ros_data)
+            message = "Resource created successfully"
+            # Try to get the created item's ID if returned
+            if created:
+                result_data = {"id": created}
+
+        elif action_request.action == "set":
+            # Convert data keys from snake_case to kebab-case
+            ros_data = {}
+            for key, value in action_request.data.items():
+                ros_key = key.replace("_", "-")
+                ros_data[ros_key] = str(value) if value is not None else ""
+
+            logger.info(f"RouterOS set command: {resource_path} id={action_request.id} with data: {ros_data}")
+            resource.set(id=action_request.id, **ros_data)
+            message = "Resource updated successfully"
+
+        elif action_request.action == "remove":
+            logger.info(f"RouterOS remove command: {resource_path} id={action_request.id}")
+            resource.remove(id=action_request.id)
+            message = "Resource removed successfully"
+
+        elif action_request.action == "enable":
+            logger.info(f"RouterOS enable command: {resource_path} id={action_request.id}")
+            resource.set(id=action_request.id, disabled="false")
+            message = "Resource enabled successfully"
+
+        elif action_request.action == "disable":
+            logger.info(f"RouterOS disable command: {resource_path} id={action_request.id}")
+            resource.set(id=action_request.id, disabled="true")
+            message = "Resource disabled successfully"
+
+        connection.disconnect()
+
+        # Update last seen
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+        await db.commit()
+
+        logger.info(f"Resource action completed successfully: {message}")
+        return ResourceActionResponse(success=True, message=message, data=result_data)
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        return ResourceActionResponse(success=False, error=f"API connection error: {sanitize_error_message(str(e))}")
+    except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        return ResourceActionResponse(success=False, error=f"API error: {sanitize_error_message(str(e))}")
+    except (ConnectionError, TimeoutError, OSError) as e:
+        logger.debug(f"Device {device_id} resource action failed: {type(e).__name__}: {e}")
+        return ResourceActionResponse(success=False, error=f"Connection error: {type(e).__name__}")
+    except Exception as e:
+        logger.warning(f"Unexpected error executing resource action on device {device_id}: {type(e).__name__}: {e}")
+        return ResourceActionResponse(success=False, error=f"Error: {sanitize_error_message(str(e))}")
+
+
 class TerminalCommand(BaseModel):
     command: str
 

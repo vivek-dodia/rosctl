@@ -18,6 +18,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Background Health Checks** - SNMP-based monitoring for direct-mode devices, agent timeout detection
 - **Sites** - Organize devices by physical location or logical grouping
 - **RouterOS API Integration** - Execute commands and view device info
+- **Configuration Management** - CRUD operations for VLANs, bridges, IP addresses, firewall rules, and more with safety guards
 - **Neighbors Topology** - Interactive network topology view showing discovered LLDP/CDP neighbors with React Flow
 - **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
 - **Section Overviews** - Quick summary dashboards for Interfaces, IP, Firewall, Routing, VPN, Tools, Switch, and Hotspot menus
@@ -34,6 +35,9 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Role-Based Access** - Viewers cannot access terminal or modify devices
 - **JWT Authentication** - Secure token-based auth with configurable expiry
 - **Rate Limiting** - API endpoints are rate-limited to prevent abuse (login: 5/min, register: 3/min, commands: 30/min)
+- **CRUD Safety Guards** - Device identity verification (serial + hostname) before any configuration changes
+- **Resource Whitelist** - Only approved RouterOS resources can be modified via CRUD operations
+- **Audit Logging** - All CRUD operations are logged with device ID, action, and parameters
 
 ## Architecture
 
@@ -312,6 +316,7 @@ Once the backend is running:
 | DELETE | `/api/v1/devices/{id}` | Delete device |
 | POST | `/api/v1/devices/{id}/test` | Test API connection |
 | POST | `/api/v1/devices/{id}/command` | Execute RouterOS command |
+| POST | `/api/v1/devices/{id}/resource` | CRUD operations (add/set/remove/enable/disable) |
 | POST | `/api/v1/devices/{id}/system/reboot` | Reboot device (admin+) |
 | POST | `/api/v1/devices/{id}/system/shutdown` | Shutdown device (admin+) |
 | WS | `/api/v1/devices/{id}/terminal` | SSH terminal WebSocket |
