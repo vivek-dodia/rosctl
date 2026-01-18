@@ -114,15 +114,15 @@ export default function DeviceManagementPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Status Indicators</h2>
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <span className="w-3 h-3 bg-green-500 rounded-full"></span>
+            <span className="w-3 h-3 bg-foreground rounded-full"></span>
             <span className="text-muted-foreground">Online - Device is connected and responding</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-3 h-3 bg-yellow-500 rounded-full"></span>
+            <span className="w-3 h-3 bg-muted-foreground rounded-full"></span>
             <span className="text-muted-foreground">Reconnecting - Attempting to establish connection</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-3 h-3 bg-red-500 rounded-full"></span>
+            <span className="w-3 h-3 bg-border rounded-full"></span>
             <span className="text-muted-foreground">Offline - Unable to reach device</span>
           </div>
         </div>

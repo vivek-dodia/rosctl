@@ -139,13 +139,16 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
     setLoading(true)
 
     try {
-      // Validate required fields
-      if (!host.trim()) {
-        throw new Error("Host/IP is required")
-      }
-      // Only require username if not using saved credential set
-      if (!selectedApiCredentialId && !apiUser.trim()) {
-        throw new Error("Username is required")
+      // Validate required fields - only for direct mode devices
+      const isAgentMode = device.connection_mode === "agent"
+      if (!isAgentMode) {
+        if (!host.trim()) {
+          throw new Error("Host/IP is required")
+        }
+        // Only require username if not using saved credential set
+        if (!selectedApiCredentialId && !apiUser.trim()) {
+          throw new Error("Username is required")
+        }
       }
 
       // Build update data - only include changed fields
@@ -503,31 +506,33 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
               </div>
             )}
 
-            {/* Enable SNMP Monitoring Toggle */}
-            <div className="grid gap-2">
-              <button
-                type="button"
-                onClick={() => setEnableSnmp(!enableSnmp)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
-                  enableSnmp
-                    ? "bg-primary/10 border-primary text-foreground"
-                    : "bg-background border-border text-muted-foreground hover:border-muted-foreground/30"
-                }`}
-                disabled={loading}
-              >
-                <Activity className="h-5 w-5" />
-                <div className="flex-1 text-left">
-                  <div className="font-medium">Enable SNMP Monitoring</div>
-                  <div className="text-xs opacity-70">Background health checks via SNMP</div>
-                </div>
-                <div className={`w-10 h-6 rounded-full transition-colors ${enableSnmp ? "bg-primary" : "bg-border"}`}>
-                  <div className={`w-5 h-5 rounded-full bg-background mt-0.5 transition-transform ${enableSnmp ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                </div>
-              </button>
-            </div>
+            {/* Enable SNMP Monitoring Toggle - Only for direct mode devices */}
+            {device?.connection_mode !== "agent" && (
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEnableSnmp(!enableSnmp)}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors ${
+                    enableSnmp
+                      ? "bg-primary/10 border-primary text-foreground"
+                      : "bg-background border-border text-muted-foreground hover:border-muted-foreground/30"
+                  }`}
+                  disabled={loading}
+                >
+                  <Activity className="h-5 w-5" />
+                  <div className="flex-1 text-left">
+                    <div className="font-medium">Enable SNMP Monitoring</div>
+                    <div className="text-xs opacity-70">Background health checks via SNMP</div>
+                  </div>
+                  <div className={`w-10 h-6 rounded-full transition-colors ${enableSnmp ? "bg-primary" : "bg-border"}`}>
+                    <div className={`w-5 h-5 rounded-full bg-background mt-0.5 transition-transform ${enableSnmp ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                  </div>
+                </button>
+              </div>
+            )}
 
-            {/* SNMP Settings (shown when SNMP enabled) */}
-            {enableSnmp && (
+            {/* SNMP Settings (shown when SNMP enabled - only for direct mode devices) */}
+            {enableSnmp && device?.connection_mode !== "agent" && (
               <div className="grid gap-4 p-4 bg-secondary/30 rounded-lg border border-border">
                 {/* Use Custom Settings Checkbox */}
                 <div className="flex items-center gap-2">
@@ -644,8 +649,8 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
               <div
                 className={`text-sm p-3 rounded-lg ${
                   testResult.success
-                    ? "text-green-500 bg-green-500/10"
-                    : "text-yellow-500 bg-yellow-500/10"
+                    ? "text-foreground bg-secondary"
+                    : "text-muted-foreground bg-secondary"
                 }`}
               >
                 {testResult.success ? (

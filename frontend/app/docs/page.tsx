@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Rocket, Wifi, Server, Code, Activity } from "lucide-react"
+import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard } from "lucide-react"
 
 export default function DocsPage() {
   return (
@@ -56,6 +56,10 @@ export default function DocsPage() {
             - Automated and manual configuration backups
           </li>
           <li className="flex items-start gap-3">
+            <span className="text-foreground font-medium">Dashboard</span>
+            - Fleet overview with device counts, online/offline status, and firmware updates
+          </li>
+          <li className="flex items-start gap-3">
             <span className="text-foreground font-medium">Fleet overview</span>
             - Device list with status, health indicators, and firmware tracking
           </li>
@@ -81,6 +85,20 @@ export default function DocsPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               Set up rosctl using Docker Compose
+            </p>
+          </Link>
+
+          <Link
+            href="/dashboard"
+            className="group flex flex-col gap-2 p-4 border border-border rounded-lg hover:border-foreground/20 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <LayoutDashboard className="h-5 w-5" />
+              <span className="font-medium">Dashboard</span>
+              <ArrowRight className="h-4 w-4 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              View fleet overview, status, and firmware updates
             </p>
           </Link>
 

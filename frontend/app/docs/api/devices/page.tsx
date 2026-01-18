@@ -12,7 +12,7 @@ export default function ApiDevicesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">List Devices</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/v1/devices</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Returns all devices the user has access to.</p>
@@ -51,7 +51,7 @@ export default function ApiDevicesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Create Device</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
             <code className="text-sm font-mono">/api/v1/devices</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Add a new device to rosctl.</p>
@@ -76,7 +76,7 @@ export default function ApiDevicesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Get Device</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Get detailed information about a specific device.</p>
@@ -87,7 +87,7 @@ export default function ApiDevicesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Update Device</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-orange-500/20 text-orange-400 text-xs font-mono rounded">PUT</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">PUT</span>
             <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Update device configuration.</p>
@@ -98,7 +98,7 @@ export default function ApiDevicesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Delete Device</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs font-mono rounded">DELETE</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
             <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Remove a device from rosctl.</p>
@@ -109,7 +109,7 @@ export default function ApiDevicesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Get Device Statuses</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/v1/devices/status</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
@@ -124,6 +124,45 @@ export default function ApiDevicesPage() {
       "id": 1,
       "status": "online",
       "last_seen": "2024-01-15T10:30:00Z"
+    }
+  ]
+}`}</pre>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Get Dashboard Stats</h2>
+        <div className="p-4 border border-border rounded-lg">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+            <code className="text-sm font-mono">/api/v1/devices/dashboard</code>
+          </div>
+          <p className="text-sm text-muted-foreground mb-3">
+            Get aggregated fleet statistics including device counts, connection modes, and firmware update status.
+          </p>
+          <div>
+            <div className="text-sm font-medium mb-1">Response</div>
+            <pre className="bg-secondary p-3 rounded text-sm font-mono overflow-x-auto">{`{
+  "stats": {
+    "total_devices": 10,
+    "online_count": 8,
+    "offline_count": 2,
+    "unknown_count": 0,
+    "online_percentage": 80.0,
+    "direct_mode_count": 6,
+    "agent_mode_count": 4,
+    "devices_needing_update": 3,
+    "latest_stable_version": "7.16",
+    "latest_lts_version": "6.49.17"
+  },
+  "outdated_devices": [
+    {
+      "id": 1,
+      "name": "Router-1",
+      "identity": "MikroTik",
+      "current_version": "7.14",
+      "latest_version": "7.16"
     }
   ]
 }`}</pre>

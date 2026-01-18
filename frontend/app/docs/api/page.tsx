@@ -42,91 +42,91 @@ Content-Type: application/json
         <div className="space-y-3">
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/devices</code>
             </div>
             <p className="text-sm text-muted-foreground">List all devices</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/devices</code>
             </div>
             <p className="text-sm text-muted-foreground">Add a new device</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
             </div>
             <p className="text-sm text-muted-foreground">Get device details</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/devices/{`{id}`}/command</code>
             </div>
             <p className="text-sm text-muted-foreground">Execute a command on the device</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/devices/{`{id}`}/backups</code>
             </div>
             <p className="text-sm text-muted-foreground">List backups for a device</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/devices/{`{id}`}/backups</code>
             </div>
             <p className="text-sm text-muted-foreground">Create a new backup</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/backups/{`{id}`}</code>
             </div>
             <p className="text-sm text-muted-foreground">Get backup details with config content</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/backups/{`{id}`}/download</code>
             </div>
             <p className="text-sm text-muted-foreground">Download backup as .rsc file</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/backups/{`{id}`}/push-github</code>
             </div>
             <p className="text-sm text-muted-foreground">Push backup to GitHub repository</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs font-mono rounded">DELETE</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
               <code className="text-sm font-mono">/api/backups/{`{id}`}</code>
             </div>
             <p className="text-sm text-muted-foreground">Delete a backup</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/credentials</code>
             </div>
             <p className="text-sm text-muted-foreground">List saved credential sets (admin only)</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/credentials</code>
             </div>
             <p className="text-sm text-muted-foreground">Create a new credential set (admin only)</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs font-mono rounded">DELETE</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
               <code className="text-sm font-mono">/api/credentials/{`{id}`}</code>
             </div>
             <p className="text-sm text-muted-foreground">Delete a credential set (admin only)</p>

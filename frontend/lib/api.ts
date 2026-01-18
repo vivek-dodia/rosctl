@@ -226,6 +226,11 @@ class ApiClient {
     });
   }
 
+  // Get dashboard statistics
+  async getDashboard(): Promise<DashboardResponse> {
+    return this.request<DashboardResponse>("/devices/dashboard");
+  }
+
   // Terminal WebSocket URL for SSH connection (direct mode)
   getTerminalWebSocketUrl(deviceId: number): string {
     // Ensure token is loaded from localStorage
@@ -617,6 +622,33 @@ export interface DeviceStatusResponse {
 
 export interface BulkStatusResponse {
   statuses: DeviceStatusResponse[];
+}
+
+// Dashboard types
+export interface DashboardStats {
+  total_devices: number;
+  online_count: number;
+  offline_count: number;
+  unknown_count: number;
+  online_percentage: number;
+  direct_mode_count: number;
+  agent_mode_count: number;
+  devices_needing_update: number;
+  latest_stable_version: string | null;
+  latest_lts_version: string | null;
+}
+
+export interface DeviceUpdateInfo {
+  id: number;
+  name: string | null;
+  identity: string | null;
+  current_version: string | null;
+  latest_version: string | null;
+}
+
+export interface DashboardResponse {
+  stats: DashboardStats;
+  outdated_devices: DeviceUpdateInfo[];
 }
 
 export interface InterfaceTrafficData {

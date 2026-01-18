@@ -13,7 +13,7 @@ export default function BackupsApiPage() {
         <div className="space-y-3">
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/v1/devices/{`{device_id}`}/backups</code>
             </div>
             <p className="text-sm text-muted-foreground mb-3">List all backups for a device.</p>
@@ -24,7 +24,7 @@ export default function BackupsApiPage() {
 
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/v1/devices/{`{device_id}`}/backups</code>
             </div>
             <p className="text-sm text-muted-foreground mb-3">Create a new backup for a device.</p>
@@ -37,7 +37,7 @@ export default function BackupsApiPage() {
 
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/v1/backups/{`{backup_id}`}</code>
             </div>
             <p className="text-sm text-muted-foreground mb-3">Get backup details including full configuration content.</p>
@@ -48,7 +48,7 @@ export default function BackupsApiPage() {
 
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/v1/backups/{`{backup_id}`}/download</code>
             </div>
             <p className="text-sm text-muted-foreground mb-3">Download backup as a .rsc file.</p>
@@ -59,7 +59,7 @@ export default function BackupsApiPage() {
 
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
               <code className="text-sm font-mono">/api/v1/backups/{`{backup_id}`}/push-github</code>
             </div>
             <p className="text-sm text-muted-foreground mb-3">Push backup to configured GitHub repository.</p>
@@ -72,7 +72,7 @@ export default function BackupsApiPage() {
 
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs font-mono rounded">DELETE</span>
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
               <code className="text-sm font-mono">/api/v1/backups/{`{backup_id}`}</code>
             </div>
             <p className="text-sm text-muted-foreground mb-3">Delete a backup from the database.</p>

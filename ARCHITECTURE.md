@@ -236,6 +236,19 @@ GET    /api/v1/devices/status          # Get all device statuses from DB (no liv
 
 This endpoint is used for fast status polling in the UI (5-second interval). It reads cached status from the database rather than making live connections to devices.
 
+### Dashboard
+
+```
+GET    /api/v1/devices/dashboard       # Get fleet statistics and firmware status
+```
+
+Returns aggregated dashboard data:
+- Total device count with online/offline/unknown breakdown
+- Online percentage
+- Connection mode breakdown (direct vs agent)
+- Devices needing firmware updates (compared against latest stable/LTS)
+- List of outdated devices with current and latest versions
+
 ### Terminal
 
 ```

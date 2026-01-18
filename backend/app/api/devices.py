@@ -274,6 +274,103 @@ class BulkStatusResponse(BaseModel):
     statuses: list[DeviceStatusResponse]
 
 
+class DashboardStats(BaseModel):
+    total_devices: int
+    online_count: int
+    offline_count: int
+    unknown_count: int
+    online_percentage: float
+    direct_mode_count: int
+    agent_mode_count: int
+    devices_needing_update: int
+    latest_stable_version: str | None = None
+    latest_lts_version: str | None = None
+
+
+class DeviceUpdateInfo(BaseModel):
+    id: int
+    name: str | None
+    identity: str | None
+    current_version: str | None
+    latest_version: str | None
+
+
+class DashboardResponse(BaseModel):
+    stats: DashboardStats
+    outdated_devices: list[DeviceUpdateInfo]
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+async def get_dashboard_stats(db: DB, current_user: CurrentUser):
+    """
+    Get dashboard statistics including device counts, online/offline status,
+    connection modes, and firmware update status.
+    """
+    from app.api.firmware import fetch_latest_versions, compare_versions, clean_version
+
+    # Get all devices
+    result = await db.execute(select(Device))
+    devices = result.scalars().all()
+
+    total = len(devices)
+    online = sum(1 for d in devices if d.status == "online")
+    offline = sum(1 for d in devices if d.status == "offline")
+    unknown = total - online - offline
+    direct_mode = sum(1 for d in devices if d.connection_mode != "agent")
+    agent_mode = sum(1 for d in devices if d.connection_mode == "agent")
+
+    online_percentage = (online / total * 100) if total > 0 else 0.0
+
+    # Fetch latest firmware versions
+    firmware = await fetch_latest_versions()
+    latest_stable = firmware.stable.version if firmware.stable else None
+    latest_lts = firmware.long_term.version if firmware.long_term else None
+
+    # Check which devices need updates
+    outdated_devices = []
+    for device in devices:
+        if not device.version:
+            continue
+
+        current = clean_version(device.version)
+        major = current.split(".")[0] if current else "7"
+
+        # v6 compares to LTS, v7+ compares to stable
+        if major == "6" and latest_lts:
+            if compare_versions(current, latest_lts):
+                outdated_devices.append(DeviceUpdateInfo(
+                    id=device.id,
+                    name=device.name,
+                    identity=device.identity,
+                    current_version=current,
+                    latest_version=latest_lts,
+                ))
+        elif latest_stable:
+            if compare_versions(current, latest_stable):
+                outdated_devices.append(DeviceUpdateInfo(
+                    id=device.id,
+                    name=device.name,
+                    identity=device.identity,
+                    current_version=current,
+                    latest_version=latest_stable,
+                ))
+
+    stats = DashboardStats(
+        total_devices=total,
+        online_count=online,
+        offline_count=offline,
+        unknown_count=unknown,
+        online_percentage=round(online_percentage, 1),
+        direct_mode_count=direct_mode,
+        agent_mode_count=agent_mode,
+        devices_needing_update=len(outdated_devices),
+        latest_stable_version=latest_stable,
+        latest_lts_version=latest_lts,
+    )
+
+    return DashboardResponse(stats=stats, outdated_devices=outdated_devices)
+
+
 @router.get("/status", response_model=BulkStatusResponse)
 async def get_devices_status(db: DB, current_user: CurrentUser):
     """

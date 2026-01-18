@@ -450,9 +450,9 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
 
       {/* Error banner */}
       {error && (
-        <div className="px-4 py-2 bg-red-500/10 border-b border-red-500/20 flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-red-400" />
-          <span className="text-sm text-red-400">{error}</span>
+        <div className="px-4 py-2 bg-destructive/10 border-b border-destructive/20 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-destructive" />
+          <span className="text-sm text-destructive">{error}</span>
         </div>
       )}
 
@@ -463,7 +463,7 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
             <div className="flex flex-col items-center gap-4">
               <div className="relative">
                 <div className={cn("w-12 h-12 rounded-full border-2", isDark ? "border-neutral-700" : "border-neutral-300")} />
-                <div className="absolute inset-0 w-12 h-12 rounded-full border-2 border-transparent border-t-green-500 animate-spin" />
+                <div className="absolute inset-0 w-12 h-12 rounded-full border-2 border-transparent border-t-foreground animate-spin" />
               </div>
               <div className="flex flex-col items-center gap-1">
                 <span className={cn("text-sm", isDark ? "text-neutral-400" : "text-neutral-600")}>Establishing SSH connection...</span>

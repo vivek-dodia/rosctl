@@ -78,13 +78,13 @@ export function DevicesToolbar({
             <DropdownMenuItem onClick={() => onStatusChange("all")}>
               All
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onStatusChange("online")} className="text-green-500">
+            <DropdownMenuItem onClick={() => onStatusChange("online")}>
               Online
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onStatusChange("offline")} className="text-red-500">
+            <DropdownMenuItem onClick={() => onStatusChange("offline")}>
               Offline
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onStatusChange("warning")} className="text-yellow-500">
+            <DropdownMenuItem onClick={() => onStatusChange("warning")}>
               Warning
             </DropdownMenuItem>
           </DropdownMenuContent>

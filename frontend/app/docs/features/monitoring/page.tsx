@@ -102,15 +102,15 @@ export default function MonitoringPage() {
         </p>
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <span className="w-3 h-3 bg-green-500 rounded-full"></span>
+            <span className="w-3 h-3 bg-foreground rounded-full"></span>
             <span className="text-muted-foreground">Online - Device is reachable and responding</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-3 h-3 bg-yellow-500 rounded-full"></span>
+            <span className="w-3 h-3 bg-muted-foreground rounded-full"></span>
             <span className="text-muted-foreground">Unknown - Status hasn&apos;t been checked yet</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-3 h-3 bg-red-500 rounded-full"></span>
+            <span className="w-3 h-3 bg-border rounded-full"></span>
             <span className="text-muted-foreground">Offline - Unable to reach device or agent heartbeat timed out</span>
           </div>
         </div>

@@ -1101,8 +1101,8 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 <div
                   className={`text-sm p-3 rounded-lg ${
                     testResult.success
-                      ? "text-green-500 bg-green-500/10"
-                      : "text-yellow-500 bg-yellow-500/10"
+                      ? "text-foreground bg-secondary"
+                      : "text-muted-foreground bg-secondary"
                   }`}
                 >
                   {testResult.success ? (
@@ -1169,7 +1169,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 </div>
               ) : !brokerHost ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
                   <p className="text-foreground font-medium mb-2">MQTT Broker Not Configured</p>
                   <p className="text-muted-foreground text-sm mb-4">
                     Configure the MQTT broker address in Settings first.
@@ -1185,7 +1185,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 </div>
               ) : enrollmentKeys.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
                   <p className="text-foreground font-medium mb-2">No Enrollment Keys</p>
                   <p className="text-muted-foreground text-sm mb-4">
                     Create an enrollment key to register devices.
@@ -1246,7 +1246,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                       >
                         {copied ? (
                           <>
-                            <Check className="h-4 w-4 text-green-500" />
+                            <Check className="h-4 w-4 text-foreground" />
                             Copied to Clipboard
                           </>
                         ) : (
@@ -1290,7 +1290,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 </div>
               ) : !brokerHost ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
                   <p className="text-foreground font-medium mb-2">Server Address Not Configured</p>
                   <p className="text-muted-foreground text-sm mb-4">
                     Configure the public server address in Settings first.
@@ -1306,7 +1306,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 </div>
               ) : enrollmentKeys.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <AlertCircle className="h-10 w-10 text-yellow-500 mb-3" />
+                  <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
                   <p className="text-foreground font-medium mb-2">No Enrollment Keys</p>
                   <p className="text-muted-foreground text-sm mb-4">
                     Create an enrollment key to register devices.
@@ -1377,7 +1377,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                       >
                         {copied ? (
                           <>
-                            <Check className="h-4 w-4 text-green-500" />
+                            <Check className="h-4 w-4 text-foreground" />
                             Copied to Clipboard
                           </>
                         ) : (

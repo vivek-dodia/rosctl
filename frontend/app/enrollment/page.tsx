@@ -152,7 +152,7 @@ export default function EnrollmentPage() {
             </div>
 
             {error && (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-red-500 text-sm">
+              <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-destructive text-sm">
                 {error}
                 <button onClick={() => setError(null)} className="ml-2 underline">
                   Dismiss
@@ -252,7 +252,7 @@ export default function EnrollmentPage() {
                                 title="Copy key"
                               >
                                 {copiedKey === key.key ? (
-                                  <Check className="h-3.5 w-3.5 text-green-500" />
+                                  <Check className="h-3.5 w-3.5 text-foreground" />
                                 ) : (
                                   <Copy className="h-3.5 w-3.5" />
                                 )}
@@ -271,7 +271,7 @@ export default function EnrollmentPage() {
                           </div>
                           <button
                             onClick={() => handleDeleteKey(key.id)}
-                            className="p-2 text-muted-foreground hover:text-red-500 transition-colors"
+                            className="p-2 text-muted-foreground hover:text-destructive transition-colors"
                             title="Delete key"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -291,7 +291,7 @@ export default function EnrollmentPage() {
                       ({pendingDevices.length})
                     </span>
                     {pendingDevices.length > 0 && (
-                      <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 rounded-full">
+                      <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-muted text-muted-foreground rounded-full">
                         Waiting for adoption
                       </span>
                     )}
@@ -332,14 +332,14 @@ export default function EnrollmentPage() {
                                 setAdoptingSerial(device.serial)
                                 setAdoptName(device.identity || "")
                               }}
-                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-foreground text-background rounded-md hover:bg-foreground/90 transition-colors"
                             >
                               <Check className="h-4 w-4" />
                               Adopt
                             </button>
                             <button
                               onClick={() => handleReject(device.serial)}
-                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-border text-muted-foreground rounded-md hover:bg-red-500/10 hover:text-red-500 hover:border-red-500/50 transition-colors"
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-border text-muted-foreground rounded-md hover:bg-destructive/10 hover:text-destructive hover:border-destructive/50 transition-colors"
                             >
                               <X className="h-4 w-4" />
                               Reject
