@@ -465,7 +465,7 @@ export default function SettingsPage() {
                   </div>
 
                   {settingsError && (
-                    <p className="text-sm text-red-500">{settingsError}</p>
+                    <p className="text-sm text-destructive">{settingsError}</p>
                   )}
 
                   <div className="flex items-center gap-3">
@@ -478,7 +478,7 @@ export default function SettingsPage() {
                       {settingsSaved ? "Saved" : "Save Settings"}
                     </Button>
                     {settingsSaved && (
-                      <span className="text-sm text-green-500">Settings saved successfully</span>
+                      <span className="text-sm text-muted-foreground">Settings saved successfully</span>
                     )}
                   </div>
                 </div>
@@ -568,8 +568,8 @@ export default function SettingsPage() {
                         <div
                           className={`p-3 rounded-md text-sm ${
                             githubTestResult.success
-                              ? "bg-green-500/10 text-green-600 dark:text-green-400"
-                              : "bg-red-500/10 text-red-500"
+                              ? "bg-secondary text-foreground"
+                              : "bg-destructive/10 text-destructive"
                           }`}
                         >
                           {githubTestResult.message}
@@ -579,7 +579,7 @@ export default function SettingsPage() {
                   )}
 
                   {githubError && (
-                    <p className="text-sm text-red-500">{githubError}</p>
+                    <p className="text-sm text-destructive">{githubError}</p>
                   )}
 
                   <div className="flex items-center gap-3">
@@ -603,7 +603,7 @@ export default function SettingsPage() {
                       </Button>
                     )}
                     {githubSaved && (
-                      <span className="text-sm text-green-500">Settings saved successfully</span>
+                      <span className="text-sm text-muted-foreground">Settings saved successfully</span>
                     )}
                   </div>
                 </div>
@@ -726,7 +726,7 @@ export default function SettingsPage() {
                   )}
 
                   {snmpError && (
-                    <p className="text-sm text-red-500">{snmpError}</p>
+                    <p className="text-sm text-destructive">{snmpError}</p>
                   )}
 
                   <div className="flex items-center gap-3">
@@ -739,7 +739,7 @@ export default function SettingsPage() {
                       {snmpSaved ? "Saved" : "Save SNMP Settings"}
                     </Button>
                     {snmpSaved && (
-                      <span className="text-sm text-green-500">Settings saved successfully</span>
+                      <span className="text-sm text-muted-foreground">Settings saved successfully</span>
                     )}
                   </div>
                 </div>
@@ -796,11 +796,7 @@ export default function SettingsPage() {
                             </td>
                             <td className="p-3 text-sm">{cred.username}</td>
                             <td className="p-3">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                                cred.credential_type === "api"
-                                  ? "bg-blue-500/10 text-blue-500"
-                                  : "bg-green-500/10 text-green-500"
-                              }`}>
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                                 {cred.credential_type.toUpperCase()}
                               </span>
                             </td>
@@ -812,7 +808,7 @@ export default function SettingsPage() {
                                   setSelectedCredential(cred)
                                   setIsDeleteCredentialOpen(true)
                                 }}
-                                className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
@@ -847,8 +843,8 @@ export default function SettingsPage() {
                     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                   </div>
                 ) : error ? (
-                  <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4">
-                    <p className="text-red-500 text-sm">{error}</p>
+                  <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4">
+                    <p className="text-destructive text-sm">{error}</p>
                   </div>
                 ) : (
                   <div className="bg-card rounded-lg border border-border overflow-hidden">
@@ -888,8 +884,8 @@ export default function SettingsPage() {
                               <span
                                 className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
                                   user.is_active
-                                    ? "bg-green-500/10 text-green-500"
-                                    : "bg-red-500/10 text-red-500"
+                                    ? "bg-secondary text-foreground"
+                                    : "bg-muted text-muted-foreground"
                                 }`}
                               >
                                 {user.is_active ? "Active" : "Inactive"}
@@ -915,7 +911,7 @@ export default function SettingsPage() {
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => openDeleteDialog(user)}
-                                    className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                                    className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </Button>
@@ -1007,7 +1003,7 @@ export default function SettingsPage() {
               </Select>
             </div>
             {formError && (
-              <p className="text-sm text-red-500">{formError}</p>
+              <p className="text-sm text-destructive">{formError}</p>
             )}
           </div>
           <DialogFooter>
@@ -1100,7 +1096,7 @@ export default function SettingsPage() {
               </Label>
             </div>
             {formError && (
-              <p className="text-sm text-red-500">{formError}</p>
+              <p className="text-sm text-destructive">{formError}</p>
             )}
           </div>
           <DialogFooter>
@@ -1129,7 +1125,7 @@ export default function SettingsPage() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-red-500 hover:bg-red-600"
+              className="bg-destructive hover:bg-destructive/90"
             >
               Delete
             </AlertDialogAction>
@@ -1197,7 +1193,7 @@ export default function SettingsPage() {
               />
             </div>
             {credentialError && (
-              <p className="text-sm text-red-500">{credentialError}</p>
+              <p className="text-sm text-destructive">{credentialError}</p>
             )}
           </div>
           <DialogFooter>
@@ -1227,7 +1223,7 @@ export default function SettingsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteCredential} className="bg-red-500 hover:bg-red-600">
+            <AlertDialogAction onClick={handleDeleteCredential} className="bg-destructive hover:bg-destructive/90">
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

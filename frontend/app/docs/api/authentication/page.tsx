@@ -12,7 +12,7 @@ export default function ApiAuthPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Login</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
             <code className="text-sm font-mono">/api/auth/login</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
@@ -46,7 +46,7 @@ export default function ApiAuthPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Get Current User</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/auth/me</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">

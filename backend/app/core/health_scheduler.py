@@ -69,10 +69,14 @@ async def get_setting_value(session, key: str, default: str = "") -> str:
 class HealthCheckScheduler:
     """Background scheduler for periodic device health checks."""
 
+    # Number of consecutive failures before marking device offline
+    FAILURE_THRESHOLD = 3
+
     def __init__(self):
         self._task: asyncio.Task | None = None
         self._running = False
         self._snmp_check_counter = 0  # Track iterations for SNMP checks
+        self._failure_counts: dict[int, int] = {}  # device_id -> consecutive failure count
 
     async def start(self):
         """Start the background health check loop."""
@@ -232,6 +236,7 @@ class HealthCheckScheduler:
         Check direct device via ping.
 
         Returns True if device is online.
+        Uses consecutive failure tracking to avoid marking offline on single ping failure.
         """
         if not device.host:
             return False
@@ -239,15 +244,26 @@ class HealthCheckScheduler:
         is_online = await ping_check(device.host, timeout=3.0)
 
         if is_online:
+            # Reset failure counter on success
+            self._failure_counts[device.id] = 0
             device.status = "online"
             device.last_seen = datetime.now(timezone.utc)
-            logger.debug(f"Device {device.id} ({device.identity or device.host}) ping: online")
             return True
         else:
-            if device.status != "offline":
-                logger.debug(f"Device {device.id} ({device.identity or device.host}) ping: offline")
-            device.status = "offline"
-            return False
+            # Increment failure counter
+            self._failure_counts[device.id] = self._failure_counts.get(device.id, 0) + 1
+            failure_count = self._failure_counts[device.id]
+
+            # Only mark offline after consecutive failures exceed threshold
+            if failure_count >= self.FAILURE_THRESHOLD:
+                if device.status != "offline":
+                    logger.info(f"Device {device.id} ({device.identity or device.host}) marked offline after {failure_count} consecutive failures")
+                device.status = "offline"
+                return False
+            else:
+                # Keep current status, don't change to offline yet
+                logger.debug(f"Device {device.id} ({device.identity or device.host}) ping failed ({failure_count}/{self.FAILURE_THRESHOLD})")
+                return device.status == "online"
 
     async def _check_direct_device_snmp(
         self,
@@ -260,6 +276,7 @@ class HealthCheckScheduler:
         Check direct device via SNMP.
 
         Returns True if device is online.
+        Uses consecutive failure tracking to avoid marking offline on single check failure.
         """
         if not device.host:
             return False
@@ -285,15 +302,25 @@ class HealthCheckScheduler:
         )
 
         if result.success:
+            # Reset failure counter on success
+            self._failure_counts[device.id] = 0
             device.status = "online"
             device.last_seen = datetime.now(timezone.utc)
-            logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP check: online")
             return True
         else:
-            if device.status != "offline":
-                logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP check failed: {result.error}")
-            device.status = "offline"
-            return False
+            # Increment failure counter
+            self._failure_counts[device.id] = self._failure_counts.get(device.id, 0) + 1
+            failure_count = self._failure_counts[device.id]
+
+            # Only mark offline after consecutive failures exceed threshold
+            if failure_count >= self.FAILURE_THRESHOLD:
+                if device.status != "offline":
+                    logger.info(f"Device {device.id} ({device.identity or device.host}) marked offline after {failure_count} SNMP failures: {result.error}")
+                device.status = "offline"
+                return False
+            else:
+                logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP failed ({failure_count}/{self.FAILURE_THRESHOLD}): {result.error}")
+                return device.status == "online"
 
 
 # Singleton instance

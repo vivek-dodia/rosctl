@@ -12,7 +12,7 @@ export default function ApiSitesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">List Sites</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/v1/sites</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Returns all sites with device counts.</p>
@@ -40,7 +40,7 @@ export default function ApiSitesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Create Site</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs font-mono rounded">POST</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
             <code className="text-sm font-mono">/api/v1/sites</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Create a new site. Requires admin role.</p>
@@ -73,7 +73,7 @@ export default function ApiSitesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Get Site</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/v1/sites/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Get detailed information about a specific site.</p>
@@ -84,7 +84,7 @@ export default function ApiSitesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Update Site</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-orange-500/20 text-orange-400 text-xs font-mono rounded">PUT</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">PUT</span>
             <code className="text-sm font-mono">/api/v1/sites/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">Update site details. Requires admin role.</p>
@@ -103,7 +103,7 @@ export default function ApiSitesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Delete Site</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs font-mono rounded">DELETE</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
             <code className="text-sm font-mono">/api/v1/sites/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
@@ -117,7 +117,7 @@ export default function ApiSitesPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Filtering Devices by Site</h2>
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs font-mono rounded">GET</span>
+            <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
             <code className="text-sm font-mono">/api/v1/devices?site_id={`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">

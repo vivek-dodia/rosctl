@@ -395,8 +395,8 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
                               >
                                 {copied ? (
                                   <>
-                                    <Check className="h-3.5 w-3.5 text-green-500" />
-                                    <span className="text-green-500">Copied</span>
+                                    <Check className="h-3.5 w-3.5 text-foreground" />
+                                    <span className="text-foreground">Copied</span>
                                   </>
                                 ) : (
                                   <>

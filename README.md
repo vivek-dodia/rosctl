@@ -13,6 +13,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **SSH Terminal** - Browser-based terminal via xterm.js (Direct mode and Container Agent mode)
 - **Configuration Backups** - Export RouterOS configs with database storage and optional GitHub sync
 - **Firmware Version Tracking** - Check latest RouterOS versions and see which devices need updates
+- **Dashboard** - Fleet overview with total devices, online/offline counts, connection mode breakdown, and firmware update status
 - **Real-time Status** - See which devices are online/offline with live "Updated Xs ago" indicator
 - **Background Health Checks** - SNMP-based monitoring for direct-mode devices, agent timeout detection
 - **Sites** - Organize devices by physical location or logical grouping
@@ -342,6 +343,7 @@ Once the backend is running:
 | PUT | `/api/v1/sites/{id}` | Update site (admin+) |
 | DELETE | `/api/v1/sites/{id}` | Delete site (admin+) |
 | GET | `/api/v1/devices/status` | Get device statuses (lightweight, DB only) |
+| GET | `/api/v1/devices/dashboard` | Get dashboard stats (counts, modes, firmware) |
 
 ## Development
 
