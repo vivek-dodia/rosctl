@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.database import async_session_maker
 from app.core.security import decrypt_credential, decode_access_token
 from app.core.ssh_manager import ssh_manager
+from app.core.system_logger import system_logger
 from app.models import Device, User, UserRole
 from app.config import get_settings
 
@@ -102,6 +103,12 @@ async def terminal_websocket(
 
         if not password:
             logger.error("No credentials configured for this device")
+            await system_logger.error(
+                category="connection",
+                message="SSH connection failed: No credentials configured",
+                details={"host": device.host, "port": device.ssh_port},
+                device_id=device.id,
+            )
             await websocket.send_json({
                 "type": "error",
                 "message": "No credentials configured for this device",
@@ -130,6 +137,12 @@ async def terminal_websocket(
 
         except ConnectionError as e:
             logger.error(f"SSH connection failed: {e}")
+            await system_logger.error(
+                category="connection",
+                message=f"SSH connection failed: {e}",
+                details={"host": device.host, "port": device.ssh_port, "username": username},
+                device_id=device.id,
+            )
             await websocket.send_json({
                 "type": "error",
                 "message": str(e),

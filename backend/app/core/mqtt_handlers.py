@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import async_session_maker
 from app.models import Device, PendingDevice, EnrollmentKey, DeviceCommand, CommandStatus
 from app.core.mqtt_client import mqtt_client
+from app.core.system_logger import system_logger
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,16 @@ async def handle_pending_registration(topic: str, data: dict):
                 )
                 db.add(pending)
                 logger.info(f"Created pending device {serial}")
+                await system_logger.info(
+                    category="agent",
+                    message="New device registration via MQTT",
+                    details={
+                        "serial": serial,
+                        "board": system_info.get("board"),
+                        "version": system_info.get("version"),
+                        "org_id": key.org_id,
+                    },
+                )
 
         await db.commit()
 

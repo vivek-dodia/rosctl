@@ -5,7 +5,8 @@ import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
 import { api, User, UserRole, Settings, CredentialSet } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity } from "lucide-react"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText } from "lucide-react"
+import { SettingsLogsSection } from "@/components/settings-logs-section"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -936,6 +937,9 @@ export default function SettingsPage() {
                 </p>
               </div>
             )}
+
+            {/* System Logs Section */}
+            <SettingsLogsSection />
           </div>
         </main>
       </div>

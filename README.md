@@ -27,6 +27,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Global Search** - Quick device search with Cmd+K command palette
 - **Session Management** - Automatic logout on token expiry with toast notifications
 - **Full-Height UI** - Terminal, logs, and topology views use full available screen space
+- **System Logs** - Track connection errors, health check failures, command execution, auth events with 7-day retention
 
 ## Security
 
@@ -349,6 +350,9 @@ Once the backend is running:
 | DELETE | `/api/v1/sites/{id}` | Delete site (admin+) |
 | GET | `/api/v1/devices/status` | Get device statuses (lightweight, DB only) |
 | GET | `/api/v1/devices/dashboard` | Get dashboard stats (counts, modes, firmware) |
+| GET | `/api/v1/settings/logs` | List system logs with filtering and pagination |
+| GET | `/api/v1/settings/logs/stats` | Get log statistics (counts by level/category) |
+| DELETE | `/api/v1/settings/logs` | Clear all system logs (superuser only) |
 
 ## Development
 

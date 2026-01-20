@@ -444,6 +444,31 @@ class ApiClient {
       method: "DELETE",
     });
   }
+
+  // System Logs
+  async getSystemLogs(params?: SystemLogsParams): Promise<SystemLogsResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.level) searchParams.set("level", params.level);
+    if (params?.category) searchParams.set("category", params.category);
+    if (params?.device_id !== undefined) searchParams.set("device_id", params.device_id.toString());
+    if (params?.search) searchParams.set("search", params.search);
+    if (params?.start_date) searchParams.set("start_date", params.start_date);
+    if (params?.end_date) searchParams.set("end_date", params.end_date);
+    if (params?.skip !== undefined) searchParams.set("skip", params.skip.toString());
+    if (params?.limit !== undefined) searchParams.set("limit", params.limit.toString());
+    const query = searchParams.toString();
+    return this.request<SystemLogsResponse>(`/settings/logs${query ? `?${query}` : ""}`);
+  }
+
+  async clearSystemLogs(): Promise<{ message: string }> {
+    return this.request<{ message: string }>("/settings/logs", {
+      method: "DELETE",
+    });
+  }
+
+  async getLogStats(): Promise<LogStats> {
+    return this.request<LogStats>("/settings/logs/stats");
+  }
 }
 
 // Types
@@ -879,6 +904,45 @@ export interface SiteUpdate {
 export interface SiteListResponse {
   sites: Site[];
   total: number;
+}
+
+// System Log types
+export type LogLevel = "debug" | "info" | "warning" | "error" | "critical";
+export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user";
+
+export interface SystemLog {
+  id: number;
+  level: LogLevel;
+  category: string;
+  message: string;
+  details: Record<string, any> | null;
+  device_id: number | null;
+  user_id: number | null;
+  created_at: string;
+}
+
+export interface SystemLogsResponse {
+  logs: SystemLog[];
+  total: number;
+}
+
+export interface SystemLogsParams {
+  level?: LogLevel;
+  category?: LogCategory;
+  device_id?: number;
+  search?: string;
+  start_date?: string;
+  end_date?: string;
+  skip?: number;
+  limit?: number;
+}
+
+export interface LogStats {
+  total: number;
+  by_level: Record<string, number>;
+  by_category: Record<string, number>;
+  oldest_log: string | null;
+  newest_log: string | null;
 }
 
 // Singleton instance

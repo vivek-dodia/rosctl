@@ -131,6 +131,27 @@ Content-Type: application/json
             </div>
             <p className="text-sm text-muted-foreground">Delete a credential set (admin only)</p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/settings/logs</code>
+            </div>
+            <p className="text-sm text-muted-foreground">List system logs with filtering (level, category, device_id, search)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/settings/logs/stats</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Get log statistics (counts by level/category)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
+              <code className="text-sm font-mono">/api/settings/logs</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Clear all system logs (superuser only)</p>
+          </div>
         </div>
       </div>
 

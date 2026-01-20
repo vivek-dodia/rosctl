@@ -19,6 +19,7 @@ from app.models import Device, PendingDevice, EnrollmentKey, ConnectionMode, Use
 from app.api.deps import get_current_user, require_admin
 from app.core.mqtt_client import mqtt_client
 from app.core.agent_manager import agent_manager
+from app.core.system_logger import system_logger
 
 router = APIRouter()
 
@@ -238,6 +239,20 @@ async def adopt_device(
         except Exception as e:
             logger.warning(f"Failed to publish adoption confirmation: {e}")
 
+    await system_logger.info(
+        category="enrollment",
+        message=f"Device adopted: {device.name or device.serial}",
+        details={
+            "serial": device.serial,
+            "name": device.name,
+            "board": device.board,
+            "version": device.version,
+            "connection_type": connection_type,
+        },
+        device_id=device.id,
+        user_id=current_user.id if current_user else None,
+    )
+
     return DeviceResponse(
         id=device.id,
         uuid=str(device.uuid),
@@ -267,6 +282,13 @@ async def reject_device(
 
     await db.delete(pending)
     await db.commit()
+
+    await system_logger.info(
+        category="enrollment",
+        message=f"Device rejected: {serial}",
+        details={"serial": serial, "board": pending.board, "identity": pending.identity},
+        user_id=current_user.id if current_user else None,
+    )
 
     return {"message": f"Device {serial} rejected and removed"}
 

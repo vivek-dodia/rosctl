@@ -201,6 +201,14 @@ GET    /api/v1/settings                # Get settings (auth required)
 PUT    /api/v1/settings                # Update settings (admin+)
 ```
 
+### System Logs
+
+```
+GET    /api/v1/settings/logs           # List logs with filtering (level, category, device_id, search)
+GET    /api/v1/settings/logs/stats     # Get log statistics (counts by level/category)
+DELETE /api/v1/settings/logs           # Clear all logs (superuser only)
+```
+
 ### Credential Sets (Admin only)
 
 ```
@@ -610,6 +618,40 @@ Current settings:
 - `snmp_port` - Default SNMP port (default: 161)
 - `health_check_interval` - Minutes between health checks (default: 5)
 - `agent_timeout_threshold` - Minutes before marking agent devices offline (default: 2)
+- `system_log_retention_days` - Days to retain system logs (default: 7)
+
+### System Log
+
+```sql
+CREATE TABLE system_logs (
+    id          SERIAL PRIMARY KEY,
+    level       VARCHAR(20) NOT NULL,     -- debug, info, warning, error, critical
+    category    VARCHAR(50) NOT NULL,     -- health_check, connection, command, agent, auth, device, backup, enrollment, settings, user
+    message     TEXT NOT NULL,            -- Human-readable message
+    details     JSONB,                    -- Structured data (error traces, request details, etc.)
+    device_id   INT REFERENCES devices(id) ON DELETE SET NULL,
+    user_id     INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for efficient querying
+CREATE INDEX ix_system_logs_created_at ON system_logs (created_at DESC);
+CREATE INDEX ix_system_logs_level ON system_logs (level, created_at);
+CREATE INDEX ix_system_logs_category ON system_logs (category, created_at);
+CREATE INDEX ix_system_logs_device_id ON system_logs (device_id, created_at);
+```
+
+Log categories:
+- `health_check` - Device status changes, SNMP/ping failures, timeout errors
+- `connection` - API/SSH connection tests, credential errors
+- `command` - RouterOS command execution success/failure
+- `agent` - Agent connect/disconnect, registration, heartbeats
+- `auth` - Login attempts, token validation
+- `device` - Device add/update/delete, resource CRUD operations
+- `backup` - Backup creation, deletion, GitHub push
+- `enrollment` - Device adoption, rejection
+- `settings` - System configuration changes
+- `user` - User management operations
 
 ### Credential Set
 
@@ -723,6 +765,41 @@ class SSHSessionManager:
     async def close_session(session_id):
         # Cancel read task, close SSH, notify WebSocket
 ```
+
+## System Logging
+
+The `SystemLogger` class provides internal logging for tracking system events:
+
+```python
+class SystemLogger:
+    """
+    Async logging service that writes to both Python logger and database.
+    Captures connection errors, health check failures, command results, etc.
+    """
+
+    async def debug(category, message, details=None, device_id=None, user_id=None): ...
+    async def info(category, message, details=None, device_id=None, user_id=None): ...
+    async def warning(category, message, details=None, device_id=None, user_id=None): ...
+    async def error(category, message, details=None, device_id=None, user_id=None): ...
+    async def critical(category, message, details=None, device_id=None, user_id=None): ...
+
+# Singleton instance
+system_logger = SystemLogger()
+```
+
+**Integration Points:**
+- `health_scheduler.py` - Device offline events, health check summaries
+- `devices.py` - Connection tests, command execution, resource CRUD
+- `backups.py` - Backup creation, deletion, GitHub push
+- `enrollment.py` - Device adoption, rejection
+- `auth.py` - Login success/failure
+- `settings.py` - Configuration changes
+- `users.py` - User management operations
+- `terminal.py` - SSH connection failures
+
+**Log Retention:**
+- Cleanup task runs hourly during health check cycle
+- Logs older than `system_log_retention_days` (default: 7) are deleted
 
 ## Background Health Checks
 
@@ -953,8 +1030,10 @@ This prevents RouterOS API errors (which include the full login command) from ex
 /settings               # System settings
                         #   - MQTT broker configuration
                         #   - GitHub backup integration
+                        #   - SNMP health check settings
                         #   - Saved credentials (admin+)
                         #   - User management (superuser only)
+                        #   - System logs viewer (filterable, auto-refresh)
 ```
 
 ## Project Structure
@@ -986,6 +1065,7 @@ rosctl/
 │   │   │   ├── agent_manager.py # Container agent connections
 │   │   │   ├── snmp_client.py   # SNMP health checks
 │   │   │   ├── health_scheduler.py # Background health monitoring
+│   │   │   ├── system_logger.py # Internal system logging
 │   │   │   └── rate_limiter.py  # API rate limiting config
 │   │   ├── models/              # SQLAlchemy models
 │   │   └── schemas/             # Pydantic schemas
@@ -1004,6 +1084,7 @@ rosctl/
 │   │   ├── device-sidebar.tsx   # Device menu sidebar with sections
 │   │   ├── add-device-dialog.tsx    # Device add dialog (3 tabs)
 │   │   ├── edit-device-dialog.tsx
+│   │   ├── settings-logs-section.tsx # System logs viewer
 │   │   ├── sections/            # Device detail sections
 │   │   │   ├── *-overview-section.tsx     # Overview dashboards (8 total)
 │   │   │   ├── neighbors-section.tsx      # Neighbors list/topology toggle
@@ -1128,6 +1209,6 @@ The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
 7. ~~**Container Agent** - Go agent with WebSocket for full features~~ ✅ Implemented
 8. ~~**Terminal proxy via agent** - SSH terminal through container agent~~ ✅ Implemented
 9. **Multi-tenancy** - Organizations with separate device pools
-10. **Audit logging** - Track all actions for compliance
+10. ~~**Audit logging** - Track all actions for compliance~~ ✅ Implemented (System Logs)
 11. **SSH key auth** - Support key-based authentication
 12. ~~**Firmware management** - Track and update RouterOS versions~~ ✅ Implemented (version tracking)

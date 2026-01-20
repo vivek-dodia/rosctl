@@ -476,7 +476,7 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
         )}
         <div
           ref={terminalRef}
-          className="w-full h-full p-2 overflow-hidden"
+          className="absolute inset-0 m-2 overflow-hidden"
         />
       </div>
 
