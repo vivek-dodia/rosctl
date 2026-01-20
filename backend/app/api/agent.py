@@ -19,6 +19,8 @@ from app.database import get_db, async_session_maker
 from app.models import Device, DeviceCommand, CommandStatus, PendingDevice, EnrollmentKey, ConnectionMode
 from app.core.agent_manager import agent_manager
 
+from app.core.system_logger import system_logger
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -311,6 +313,12 @@ async def agent_websocket(
                 agent.adopted = True
 
                 logger.info(f"Adopted agent connected: {agent_serial} (device_id={device.id})")
+                await system_logger.info(
+                    category="agent",
+                    message="Agent connected",
+                    details={"serial": agent_serial, "connection_type": "websocket"},
+                    device_id=device.id,
+                )
 
             else:
                 # New device - validate enrollment key
@@ -383,6 +391,12 @@ async def agent_websocket(
                     })
 
                     logger.info(f"Existing device reconnected: {agent_serial} (device_id={existing_device.id})")
+                    await system_logger.info(
+                        category="agent",
+                        message="Existing agent reconnected",
+                        details={"serial": agent_serial, "connection_type": "websocket"},
+                        device_id=existing_device.id,
+                    )
 
                 else:
                     # Truly new device - create pending device
@@ -430,6 +444,16 @@ async def agent_websocket(
                     )
 
                     logger.info(f"Pending agent connected: {agent_serial}")
+                    await system_logger.info(
+                        category="agent",
+                        message="New pending agent registered",
+                        details={
+                            "serial": agent_serial,
+                            "board": payload.get("board"),
+                            "version": payload.get("version"),
+                            "connection_type": "websocket",
+                        },
+                    )
 
         # Main message loop
         while True:
@@ -471,8 +495,21 @@ async def agent_websocket(
 
     except WebSocketDisconnect:
         logger.info(f"Agent disconnected: {agent_serial}")
+        if agent_serial:
+            await system_logger.info(
+                category="agent",
+                message="Agent disconnected",
+                details={"serial": agent_serial, "reason": "websocket_disconnect"},
+            )
     except Exception as e:
         logger.error(f"Agent WebSocket error: {e}")
+        if agent_serial:
+            await system_logger.error(
+                category="agent",
+                message=f"Agent WebSocket error: {type(e).__name__}",
+                details={"serial": agent_serial, "error": str(e)},
+                exc_info=True,
+            )
     finally:
         # Cleanup
         if agent_serial:

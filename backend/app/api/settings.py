@@ -1,15 +1,19 @@
 """
 Settings API - manages system-wide configuration.
 """
-from fastapi import APIRouter, Depends
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, delete, func, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import SystemSettings, User
-from app.api.deps import get_current_user, require_admin
+from app.models import SystemSettings, User, SystemLog
+from app.api.deps import get_current_user, require_admin, get_current_superuser
 from app.core.security import encrypt_credential, decrypt_credential
+from app.core.system_logger import system_logger
 
 router = APIRouter()
 
@@ -189,6 +193,18 @@ async def update_settings(
 
     await db.commit()
 
+    # Log settings change
+    changed_fields = [k for k, v in data.model_dump(exclude_unset=True).items() if v is not None]
+    if changed_fields:
+        # Don't include sensitive values in log details
+        safe_fields = [f for f in changed_fields if "token" not in f and "password" not in f and "community" not in f]
+        await system_logger.info(
+            category="settings",
+            message=f"System settings updated: {', '.join(changed_fields)}",
+            details={"fields_changed": safe_fields},
+            user_id=current_user.id if current_user else None,
+        )
+
     # Return updated settings
     mqtt_host = await get_setting(db, "mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"])
     mqtt_port = await get_setting(db, "mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"])
@@ -248,3 +264,140 @@ async def test_github_connection(
     success, message = await client.test_connection()
 
     return GitHubTestResponse(success=success, message=message)
+
+
+# ============== System Logs API ==============
+
+LogLevel = Literal["debug", "info", "warning", "error", "critical"]
+LogCategory = Literal["health_check", "connection", "command", "agent", "auth"]
+
+
+class SystemLogResponse(BaseModel):
+    id: int
+    level: str
+    category: str
+    message: str
+    details: dict | None = None
+    device_id: int | None = None
+    user_id: int | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SystemLogsListResponse(BaseModel):
+    logs: list[SystemLogResponse]
+    total: int
+
+
+@router.get("/logs", response_model=SystemLogsListResponse)
+async def get_system_logs(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    level: LogLevel | None = Query(None, description="Filter by log level"),
+    category: LogCategory | None = Query(None, description="Filter by category"),
+    device_id: int | None = Query(None, description="Filter by device ID"),
+    search: str | None = Query(None, description="Search in message text"),
+    start_date: datetime | None = Query(None, description="Filter logs after this date"),
+    end_date: datetime | None = Query(None, description="Filter logs before this date"),
+    skip: int = Query(0, ge=0, description="Number of logs to skip"),
+    limit: int = Query(50, ge=1, le=200, description="Maximum logs to return"),
+):
+    """Get system logs with filtering and pagination."""
+    # Build query with filters
+    query = select(SystemLog)
+
+    filters = []
+    if level:
+        filters.append(SystemLog.level == level)
+    if category:
+        filters.append(SystemLog.category == category)
+    if device_id:
+        filters.append(SystemLog.device_id == device_id)
+    if search:
+        filters.append(SystemLog.message.ilike(f"%{search}%"))
+    if start_date:
+        filters.append(SystemLog.created_at >= start_date)
+    if end_date:
+        filters.append(SystemLog.created_at <= end_date)
+
+    if filters:
+        query = query.where(and_(*filters))
+
+    # Get total count
+    count_query = select(func.count()).select_from(query.subquery())
+    total_result = await db.execute(count_query)
+    total = total_result.scalar() or 0
+
+    # Get paginated results ordered by created_at DESC
+    query = query.order_by(SystemLog.created_at.desc()).offset(skip).limit(limit)
+    result = await db.execute(query)
+    logs = result.scalars().all()
+
+    return SystemLogsListResponse(
+        logs=[SystemLogResponse.model_validate(log) for log in logs],
+        total=total,
+    )
+
+
+@router.delete("/logs")
+async def clear_system_logs(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_superuser),
+):
+    """Clear all system logs. Requires superuser role."""
+    await db.execute(delete(SystemLog))
+    await db.commit()
+    return {"message": "All system logs cleared"}
+
+
+class LogStatsResponse(BaseModel):
+    total: int
+    by_level: dict[str, int]
+    by_category: dict[str, int]
+    oldest_log: datetime | None = None
+    newest_log: datetime | None = None
+
+
+@router.get("/logs/stats", response_model=LogStatsResponse)
+async def get_log_stats(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get statistics about system logs."""
+    # Total count
+    total_result = await db.execute(select(func.count(SystemLog.id)))
+    total = total_result.scalar() or 0
+
+    # Count by level
+    level_result = await db.execute(
+        select(SystemLog.level, func.count(SystemLog.id))
+        .group_by(SystemLog.level)
+    )
+    by_level = {row[0]: row[1] for row in level_result.all()}
+
+    # Count by category
+    category_result = await db.execute(
+        select(SystemLog.category, func.count(SystemLog.id))
+        .group_by(SystemLog.category)
+    )
+    by_category = {row[0]: row[1] for row in category_result.all()}
+
+    # Date range
+    oldest_result = await db.execute(
+        select(func.min(SystemLog.created_at))
+    )
+    oldest_log = oldest_result.scalar()
+
+    newest_result = await db.execute(
+        select(func.max(SystemLog.created_at))
+    )
+    newest_log = newest_result.scalar()
+
+    return LogStatsResponse(
+        total=total,
+        by_level=by_level,
+        by_category=by_category,
+        oldest_log=oldest_log,
+        newest_log=newest_log,
+    )

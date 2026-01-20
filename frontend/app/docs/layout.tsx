@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
-import { ChevronRight, BookOpen, Rocket, Wifi, Server, Terminal, Database, Shield, Code, Moon, Sun } from "lucide-react"
+import { ChevronRight, BookOpen, Rocket, Wifi, Server, Terminal, Database, Shield, Code, Moon, Sun, ScrollText } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const docsNav = [
@@ -36,6 +36,7 @@ const docsNav = [
       { title: "Terminal Access", href: "/docs/features/terminal" },
       { title: "Configuration Backups", href: "/docs/features/backup" },
       { title: "Monitoring", href: "/docs/features/monitoring" },
+      { title: "System Logs", href: "/docs/features/system-logs" },
     ],
   },
   {

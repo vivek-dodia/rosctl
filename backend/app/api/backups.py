@@ -7,6 +7,7 @@ import asyncssh
 
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import decrypt_credential
+from app.core.system_logger import system_logger
 from app.models import Device, DeviceBackup
 from app.schemas.backup import (
     BackupResponse,
@@ -138,12 +139,25 @@ async def create_backup(device_id: int, db: DB, current_user: CurrentAdmin):
         config, error = await fetch_config_direct(device)
 
     if error:
+        await system_logger.error(
+            category="backup",
+            message=f"Backup failed: {error}",
+            details={"error": error, "connection_mode": device.connection_mode},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=error,
         )
 
     if not config:
+        await system_logger.error(
+            category="backup",
+            message="Backup failed: Empty configuration received",
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Empty configuration received",
@@ -165,6 +179,14 @@ async def create_backup(device_id: int, db: DB, current_user: CurrentAdmin):
     device.status = "online"
     device.last_seen = datetime.now(timezone.utc)
     await db.commit()
+
+    await system_logger.info(
+        category="backup",
+        message=f"Backup created successfully ({backup.size_bytes} bytes)",
+        details={"backup_id": backup.id, "size_bytes": backup.size_bytes, "version": backup.version},
+        device_id=device.id,
+        user_id=current_user.id if current_user else None,
+    )
 
     return backup
 
@@ -234,8 +256,17 @@ async def delete_backup(backup_id: int, db: DB, current_user: CurrentAdmin):
             detail="Backup not found",
         )
 
+    device_id = backup.device_id
     await db.delete(backup)
     await db.commit()
+
+    await system_logger.info(
+        category="backup",
+        message="Backup deleted",
+        details={"backup_id": backup_id},
+        device_id=device_id,
+        user_id=current_user.id if current_user else None,
+    )
 
 
 @router.get("/backups/{backup_id}/download")
@@ -334,6 +365,14 @@ async def push_backup_to_github(backup_id: int, db: DB, current_user: CurrentAdm
         backup.git_commit_sha = commit_sha
         await db.commit()
 
+        await system_logger.info(
+            category="backup",
+            message=f"Backup pushed to GitHub: {github_repo}",
+            details={"backup_id": backup_id, "commit_sha": commit_sha, "repo": github_repo},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
+
         return GitHubPushResponse(
             success=True,
             commit_sha=commit_sha,
@@ -342,6 +381,13 @@ async def push_backup_to_github(backup_id: int, db: DB, current_user: CurrentAdm
         )
 
     except Exception as e:
+        await system_logger.error(
+            category="backup",
+            message=f"GitHub push failed: {str(e)}",
+            details={"backup_id": backup_id, "repo": github_repo, "error": str(e)},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         return GitHubPushResponse(
             success=False,
             message=f"Failed to push to GitHub: {str(e)}",

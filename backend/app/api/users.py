@@ -3,6 +3,7 @@ from sqlalchemy import select, func
 
 from app.api.deps import DB, CurrentUser, CurrentSuperuser
 from app.core.security import get_password_hash
+from app.core.system_logger import system_logger
 from app.models import User, UserRole
 from app.schemas import (
     UserCreateByAdmin,
@@ -92,6 +93,13 @@ async def create_user(
     await db.commit()
     await db.refresh(user)
 
+    await system_logger.info(
+        category="user",
+        message=f"User created: {user.username}",
+        details={"username": user.username, "role": user.role},
+        user_id=current_user.id if current_user else None,
+    )
+
     return user
 
 
@@ -178,6 +186,15 @@ async def update_user(
     await db.commit()
     await db.refresh(user)
 
+    # Log user update (don't include password changes in details)
+    changed_fields = [k for k, v in user_data.model_dump(exclude_unset=True).items() if v is not None and k != "password"]
+    await system_logger.info(
+        category="user",
+        message=f"User updated: {user.username}",
+        details={"target_user": user.username, "fields_changed": changed_fields},
+        user_id=current_user.id if current_user else None,
+    )
+
     return user
 
 
@@ -204,5 +221,13 @@ async def delete_user(
             detail="Cannot delete yourself",
         )
 
+    username = user.username
     await db.delete(user)
     await db.commit()
+
+    await system_logger.info(
+        category="user",
+        message=f"User deleted: {username}",
+        details={"deleted_user": username},
+        user_id=current_user.id if current_user else None,
+    )

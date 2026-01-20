@@ -4,12 +4,13 @@ import logging
 import platform
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, delete
 
 from app.database import async_session_maker
-from app.models import Device
+from app.models import Device, SystemLog
 from app.core.snmp_client import snmp_check
 from app.core.security import decrypt_credential
+from app.core.system_logger import system_logger
 
 logger = logging.getLogger(__name__)
 
@@ -71,11 +72,14 @@ class HealthCheckScheduler:
 
     # Number of consecutive failures before marking device offline
     FAILURE_THRESHOLD = 3
+    # Run log cleanup once per hour (360 iterations at 10 second interval)
+    LOG_CLEANUP_INTERVAL = 360
 
     def __init__(self):
         self._task: asyncio.Task | None = None
         self._running = False
         self._snmp_check_counter = 0  # Track iterations for SNMP checks
+        self._log_cleanup_counter = 0  # Track iterations for log cleanup
         self._failure_counts: dict[int, int] = {}  # device_id -> consecutive failure count
 
     async def start(self):
@@ -128,6 +132,12 @@ class HealthCheckScheduler:
 
                 await self._perform_health_checks(include_snmp=run_snmp)
                 self._snmp_check_counter += 1
+
+                # Run log cleanup hourly
+                self._log_cleanup_counter += 1
+                if self._log_cleanup_counter >= self.LOG_CLEANUP_INTERVAL:
+                    self._log_cleanup_counter = 0
+                    await self._cleanup_old_logs()
 
             except Exception as e:
                 logger.exception(f"Health check error: {e}")
@@ -211,6 +221,19 @@ class HealthCheckScheduler:
                     log_msg += " (with SNMP)"
                 logger.debug(log_msg)
 
+            # Log health check summary to system logs periodically (only for SNMP checks to avoid spam)
+            if include_snmp and checked_count > 0:
+                await system_logger.info(
+                    category="health_check",
+                    message=f"Health check completed: {online_count}/{checked_count} devices online",
+                    details={
+                        "online_count": online_count,
+                        "offline_count": offline_count,
+                        "total_checked": checked_count,
+                        "snmp_enabled": True,
+                    },
+                )
+
     async def _check_agent_device(self, device: Device, timeout_minutes: int) -> bool:
         """
         Check agent device by last_seen timestamp.
@@ -222,6 +245,16 @@ class HealthCheckScheduler:
             if device.last_seen < threshold:
                 if device.status != "offline":
                     logger.debug(f"Device {device.id} ({device.identity or device.serial}) marked offline (stale heartbeat)")
+                    await system_logger.warning(
+                        category="health_check",
+                        message=f"Device marked offline (no heartbeat for {timeout_minutes} minutes)",
+                        details={
+                            "identity": device.identity,
+                            "serial": device.serial,
+                            "last_seen": device.last_seen.isoformat() if device.last_seen else None,
+                        },
+                        device_id=device.id,
+                    )
                 device.status = "offline"
                 return False
             else:
@@ -258,6 +291,16 @@ class HealthCheckScheduler:
             if failure_count >= self.FAILURE_THRESHOLD:
                 if device.status != "offline":
                     logger.info(f"Device {device.id} ({device.identity or device.host}) marked offline after {failure_count} consecutive failures")
+                    await system_logger.warning(
+                        category="health_check",
+                        message=f"Device marked offline after {failure_count} consecutive ping failures",
+                        details={
+                            "identity": device.identity,
+                            "host": device.host,
+                            "failure_count": failure_count,
+                        },
+                        device_id=device.id,
+                    )
                 device.status = "offline"
                 return False
             else:
@@ -316,11 +359,50 @@ class HealthCheckScheduler:
             if failure_count >= self.FAILURE_THRESHOLD:
                 if device.status != "offline":
                     logger.info(f"Device {device.id} ({device.identity or device.host}) marked offline after {failure_count} SNMP failures: {result.error}")
+                    await system_logger.warning(
+                        category="health_check",
+                        message=f"Device marked offline after {failure_count} SNMP failures",
+                        details={
+                            "identity": device.identity,
+                            "host": device.host,
+                            "failure_count": failure_count,
+                            "snmp_error": result.error,
+                        },
+                        device_id=device.id,
+                    )
                 device.status = "offline"
                 return False
             else:
                 logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP failed ({failure_count}/{self.FAILURE_THRESHOLD}): {result.error}")
                 return device.status == "online"
+
+    async def _cleanup_old_logs(self):
+        """Delete system logs older than the configured retention period."""
+        try:
+            async with async_session_maker() as session:
+                # Get retention days from settings (default: 7)
+                retention_str = await get_setting_value(session, "system_log_retention_days", "7")
+                retention_days = int(retention_str) if retention_str.isdigit() else 7
+
+                # Calculate cutoff date
+                cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+
+                # Delete old logs
+                result = await session.execute(
+                    delete(SystemLog).where(SystemLog.created_at < cutoff)
+                )
+                deleted_count = result.rowcount
+                await session.commit()
+
+                if deleted_count > 0:
+                    logger.info(f"Cleaned up {deleted_count} system logs older than {retention_days} days")
+                    await system_logger.info(
+                        category="health_check",
+                        message=f"Cleaned up {deleted_count} old system logs",
+                        details={"retention_days": retention_days, "deleted_count": deleted_count},
+                    )
+        except Exception as e:
+            logger.warning(f"Failed to cleanup old logs: {e}")
 
 
 # Singleton instance

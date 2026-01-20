@@ -5,6 +5,7 @@ from app.models.settings import SystemSettings
 from app.models.backup import DeviceBackup
 from app.models.credential import CredentialSet
 from app.models.site import Site
+from app.models.system_log import SystemLog
 
 __all__ = [
     "Device",
@@ -21,4 +22,5 @@ __all__ = [
     "DeviceBackup",
     "CredentialSet",
     "Site",
+    "SystemLog",
 ]

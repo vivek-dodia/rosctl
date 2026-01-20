@@ -25,6 +25,8 @@ import re
 
 import logging
 
+from app.core.system_logger import system_logger
+
 logger = logging.getLogger(__name__)
 
 
@@ -258,6 +260,14 @@ async def create_device(request: Request, device_data: DeviceCreate, db: DB, cur
     db.add(device)
     await db.commit()
     await db.refresh(device)
+
+    await system_logger.info(
+        category="device",
+        message=f"Device added: {device.name or device.host}",
+        details={"host": device.host, "name": device.name, "connection_mode": "direct"},
+        device_id=device.id,
+        user_id=current_user.id if current_user else None,
+    )
 
     return device_to_response(device)
 
@@ -581,6 +591,14 @@ async def update_device(
     )
     device = result.scalar_one_or_none()
 
+    await system_logger.info(
+        category="device",
+        message=f"Device updated: {device.name or device.host}",
+        details={"host": device.host, "name": device.name, "fields_changed": list(update_data.keys())},
+        device_id=device.id,
+        user_id=current_user.id if current_user else None,
+    )
+
     return device_to_response(device)
 
 
@@ -596,8 +614,18 @@ async def delete_device(device_id: int, db: DB, current_user: CurrentAdmin):
             detail="Device not found",
         )
 
+    device_name = device.name or device.host
+    device_host = device.host
+
     await db.delete(device)
     await db.commit()
+
+    await system_logger.info(
+        category="device",
+        message=f"Device deleted: {device_name}",
+        details={"host": device_host, "name": device_name},
+        user_id=current_user.id if current_user else None,
+    )
 
 
 @router.post("/{device_id}/test", response_model=DeviceTestResult)
@@ -691,6 +719,14 @@ async def test_device_connection(request: Request, device_id: int, db: DB, curre
         await db.commit()
         await db.refresh(device)
 
+        await system_logger.info(
+            category="connection",
+            message="Connection test successful",
+            details={"host": device.host, "identity": identity, "version": version},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
+
         return DeviceTestResult(
             success=True,
             message="Connection successful",
@@ -702,15 +738,30 @@ async def test_device_connection(request: Request, device_id: int, db: DB, curre
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
         device.status = "offline"
         await db.commit()
+        error_msg = sanitize_error_message(str(e))
+        await system_logger.error(
+            category="connection",
+            message=f"API connection failed: {error_msg}",
+            details={"host": device.host, "error": error_msg},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
 
         return DeviceTestResult(
             success=False,
-            message=f"API connection failed: {sanitize_error_message(str(e))}",
+            message=f"API connection failed: {error_msg}",
         )
     except (ConnectionError, TimeoutError, OSError) as e:
         device.status = "offline"
         await db.commit()
         logger.debug(f"Device {device_id} test connection failed: {type(e).__name__}: {e}")
+        await system_logger.error(
+            category="connection",
+            message=f"Connection failed: {type(e).__name__}",
+            details={"host": device.host, "error_type": type(e).__name__},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
 
         return DeviceTestResult(
             success=False,
@@ -720,6 +771,14 @@ async def test_device_connection(request: Request, device_id: int, db: DB, curre
         device.status = "unknown"
         await db.commit()
         logger.warning(f"Unexpected error testing device {device_id}: {type(e).__name__}: {e}")
+        await system_logger.error(
+            category="connection",
+            message=f"Unexpected error testing connection: {type(e).__name__}",
+            details={"host": device.host, "error": str(e)},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+            exc_info=True,
+        )
 
         return DeviceTestResult(
             success=False,
@@ -976,14 +1035,45 @@ async def execute_command(
         return RouterOSResponse(success=True, data=result_data)
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
-        return RouterOSResponse(success=False, error=f"API connection error: {sanitize_error_message(str(e))}")
+        error_msg = sanitize_error_message(str(e))
+        await system_logger.error(
+            category="command",
+            message=f"Command failed - API connection error",
+            details={"command": cmd.command, "error": error_msg},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
+        return RouterOSResponse(success=False, error=f"API connection error: {error_msg}")
     except routeros_api.exceptions.RouterOsApiCommunicationError as e:
-        return RouterOSResponse(success=False, error=f"API communication error: {sanitize_error_message(str(e))}")
+        error_msg = sanitize_error_message(str(e))
+        await system_logger.error(
+            category="command",
+            message=f"Command failed - API communication error",
+            details={"command": cmd.command, "error": error_msg},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
+        return RouterOSResponse(success=False, error=f"API communication error: {error_msg}")
     except (ConnectionError, TimeoutError, OSError) as e:
         logger.debug(f"Device {device_id} command failed: {type(e).__name__}: {e}")
+        await system_logger.error(
+            category="command",
+            message=f"Command failed - connection error: {type(e).__name__}",
+            details={"command": cmd.command, "error_type": type(e).__name__},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         return RouterOSResponse(success=False, error=f"Connection error: {type(e).__name__}")
     except Exception as e:
         logger.warning(f"Unexpected error executing command on device {device_id}: {type(e).__name__}: {e}")
+        await system_logger.error(
+            category="command",
+            message=f"Command failed - unexpected error: {type(e).__name__}",
+            details={"command": cmd.command, "error": str(e)},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+            exc_info=True,
+        )
         return RouterOSResponse(success=False, error=f"Error: {sanitize_error_message(str(e))}")
 
 
@@ -1215,17 +1305,60 @@ async def execute_resource_action(
         await db.commit()
 
         logger.info(f"Resource action completed successfully: {message}")
+
+        await system_logger.info(
+            category="command",
+            message=f"Resource {action_request.action}: {action_request.resource}",
+            details={
+                "resource": action_request.resource,
+                "action": action_request.action,
+                "id": action_request.id,
+                "params": action_request.params,
+            },
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
+
         return ResourceActionResponse(success=True, message=message, data=result_data)
 
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        await system_logger.error(
+            category="command",
+            message=f"Resource action failed - API connection error",
+            details={"resource": action_request.resource, "action": action_request.action, "error": sanitize_error_message(str(e))},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         return ResourceActionResponse(success=False, error=f"API connection error: {sanitize_error_message(str(e))}")
     except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        await system_logger.error(
+            category="command",
+            message=f"Resource action failed - API error",
+            details={"resource": action_request.resource, "action": action_request.action, "error": sanitize_error_message(str(e))},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         return ResourceActionResponse(success=False, error=f"API error: {sanitize_error_message(str(e))}")
     except (ConnectionError, TimeoutError, OSError) as e:
         logger.debug(f"Device {device_id} resource action failed: {type(e).__name__}: {e}")
+        await system_logger.error(
+            category="command",
+            message=f"Resource action failed - connection error",
+            details={"resource": action_request.resource, "action": action_request.action, "error_type": type(e).__name__},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+        )
         return ResourceActionResponse(success=False, error=f"Connection error: {type(e).__name__}")
     except Exception as e:
         logger.warning(f"Unexpected error executing resource action on device {device_id}: {type(e).__name__}: {e}")
+        await system_logger.error(
+            category="command",
+            message=f"Resource action failed - unexpected error",
+            details={"resource": action_request.resource, "action": action_request.action, "error": str(e)},
+            device_id=device.id,
+            user_id=current_user.id if current_user else None,
+            exc_info=True,
+        )
         return ResourceActionResponse(success=False, error=f"Error: {sanitize_error_message(str(e))}")
 
 
