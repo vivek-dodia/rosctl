@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard, ScrollText } from "lucide-react"
+import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard, ScrollText, GitPullRequest } from "lucide-react"
 
 export default function DocsPage() {
   return (
@@ -51,6 +51,9 @@ export default function DocsPage() {
           </li>
           <li>
             <span className="text-foreground font-medium">Configuration management</span> — CRUD operations for VLANs, bridges, firewall rules with safety guards
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Configuration staging</span> — Review and approve changes before execution on critical devices
           </li>
           <li>
             <span className="text-foreground font-medium">Dashboard</span> — Fleet overview with device counts, status, and firmware updates
@@ -163,6 +166,20 @@ export default function DocsPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               View connection errors and system events
+            </p>
+          </Link>
+
+          <Link
+            href="/docs/features/staging"
+            className="group flex flex-col gap-2 p-4 border border-border rounded-lg hover:border-foreground/20 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <GitPullRequest className="h-5 w-5" />
+              <span className="font-medium">Configuration Staging</span>
+              <ArrowRight className="h-4 w-4 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Review and approve changes before execution
             </p>
           </Link>
         </div>

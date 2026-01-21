@@ -245,6 +245,23 @@ GET    /api/v1/devices/status          # Get all device statuses from DB (no liv
 
 This endpoint is used for fast status polling in the UI (5-second interval). It reads cached status from the database rather than making live connections to devices.
 
+### Configuration Staging
+
+```
+GET    /api/v1/devices/{id}/staging              # Get staging settings and pending count
+PUT    /api/v1/devices/{id}/staging              # Update staging settings (admin+)
+GET    /api/v1/devices/{id}/staging/changes      # List staged changes (filter by status)
+POST   /api/v1/devices/{id}/staging/changes      # Stage a new change
+GET    /api/v1/devices/{id}/staging/changes/{id} # Get change details
+PATCH  /api/v1/devices/{id}/staging/changes/{id} # Update pending change (admin+)
+DELETE /api/v1/devices/{id}/staging/changes/{id} # Delete staged change (admin+)
+POST   /api/v1/devices/{id}/staging/approve      # Approve changes (bulk, admin+)
+POST   /api/v1/devices/{id}/staging/reject       # Reject changes (bulk, admin+)
+POST   /api/v1/devices/{id}/staging/execute      # Execute approved changes (admin+)
+```
+
+Configuration staging allows queueing changes for review before execution. When staging is enabled on a device, CRUD operations for VLANs, bridges, and other resources are staged instead of immediately applied.
+
 ### Dashboard
 
 ```
@@ -518,6 +535,10 @@ CREATE TABLE devices (
     -- Site assignment
     site_id             INT REFERENCES sites(id),
 
+    -- Staging settings
+    staging_enabled                     BOOLEAN DEFAULT false,
+    staging_require_different_approver  BOOLEAN DEFAULT false,
+
     -- State
     status          VARCHAR(20) DEFAULT 'unknown',
     last_seen       TIMESTAMP,
@@ -652,6 +673,52 @@ Log categories:
 - `enrollment` - Device adoption, rejection
 - `settings` - System configuration changes
 - `user` - User management operations
+- `staging` - Configuration staging mode changes, approvals, rejections, executions
+
+### Staged Change
+
+```sql
+CREATE TABLE staged_changes (
+    id                  SERIAL PRIMARY KEY,
+    uuid                UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
+
+    -- Context
+    device_id           INT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    created_by_id       INT REFERENCES users(id) ON DELETE SET NULL,
+
+    -- Change definition
+    resource            VARCHAR(200) NOT NULL,          -- "/interface/vlan"
+    action              VARCHAR(20) NOT NULL,           -- add, set, remove, enable, disable
+    resource_item_id    VARCHAR(50),                    -- RouterOS .id for set/remove
+    data                JSONB,                          -- Data for add/set operations
+
+    -- For conflict detection
+    original_state      JSONB,                          -- Snapshot at staging time
+
+    -- Status tracking
+    status              VARCHAR(20) NOT NULL DEFAULT 'pending',  -- pending, approved, rejected, executed, failed
+    priority            INT NOT NULL DEFAULT 0,         -- Execution order (lower = first)
+
+    -- Approval info
+    reviewed_by_id      INT REFERENCES users(id),
+    reviewed_at         TIMESTAMP WITH TIME ZONE,
+    review_comment      TEXT,
+
+    -- Execution info
+    executed_at         TIMESTAMP WITH TIME ZONE,
+    execution_result    JSONB,
+
+    -- Human-readable
+    description         TEXT,                           -- "Add VLAN 100 on ether1"
+
+    created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX ix_staged_changes_device_status ON staged_changes(device_id, status);
+```
+
+Staged changes queue configuration modifications for review before execution. Changes are sorted by dependency order when executed (bridges before ports, VLANs before VLAN table entries).
 
 ### Credential Set
 
@@ -796,6 +863,7 @@ system_logger = SystemLogger()
 - `settings.py` - Configuration changes
 - `users.py` - User management operations
 - `terminal.py` - SSH connection failures
+- `staging.py` - Staging mode changes, approvals, rejections, executions
 
 **Log Retention:**
 - Cleanup task runs hourly during health check cycle
@@ -998,7 +1066,15 @@ This prevents RouterOS API errors (which include the full login command) from ex
 ```
 /                       # Landing page
 /devices                # Device list with status (default after login)
-/devices/[id]           # Device detail with sidebar menu sections:
+/devices/[id]           # Device detail page with staging toggle in header
+/devices/[id]/staging   # Staged changes review page
+                        #   - Pending/Approved/History tabs
+                        #   - Expandable rows with change details
+                        #   - Bulk approve/reject/execute actions
+/devices/[id]/vlans/*   # VLAN CRUD pages (create, edit)
+/devices/[id]/bridge/*  # Bridge CRUD pages (create, edit, ports)
+                        #
+                        # Device detail sidebar menu sections:
                         #
                         #   Overview Sections (summary dashboards):
                         #   - Interfaces Overview: stats for all interface types
@@ -1056,6 +1132,7 @@ rosctl/
 │   │   │   ├── terminal.py      # WebSocket SSH proxy
 │   │   │   ├── users.py         # User management
 │   │   │   ├── sites.py         # Site management
+│   │   │   ├── staging.py       # Configuration staging workflow
 │   │   │   └── deps.py          # Dependencies
 │   │   ├── core/
 │   │   │   ├── security.py      # JWT, encryption
@@ -1067,8 +1144,8 @@ rosctl/
 │   │   │   ├── health_scheduler.py # Background health monitoring
 │   │   │   ├── system_logger.py # Internal system logging
 │   │   │   └── rate_limiter.py  # API rate limiting config
-│   │   ├── models/              # SQLAlchemy models
-│   │   └── schemas/             # Pydantic schemas
+│   │   ├── models/              # SQLAlchemy models (device, user, staged_change, etc.)
+│   │   └── schemas/             # Pydantic schemas (staging.py, etc.)
 │   ├── Dockerfile
 │   └── requirements.txt
 │
@@ -1091,8 +1168,10 @@ rosctl/
 │   │   │   ├── neighbors-topology.tsx     # React Flow topology graph
 │   │   │   └── ...              # Other section components
 │   │   └── ui/                  # shadcn/ui components
+│   ├── contexts/
+│   │   └── staging-context.tsx  # Staging mode state management
 │   ├── lib/
-│   │   └── api.ts               # API client
+│   │   └── api.ts               # API client (includes staging methods)
 │   ├── Dockerfile
 │   └── package.json
 │
@@ -1212,3 +1291,4 @@ The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
 10. ~~**Audit logging** - Track all actions for compliance~~ ✅ Implemented (System Logs)
 11. **SSH key auth** - Support key-based authentication
 12. ~~**Firmware management** - Track and update RouterOS versions~~ ✅ Implemented (version tracking)
+13. ~~**Configuration staging** - Review and approve changes before execution~~ ✅ Implemented
