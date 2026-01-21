@@ -1258,10 +1258,13 @@ async def execute_resource_action(
 
         if action_request.action == "add":
             # Convert data keys from snake_case to kebab-case for RouterOS
+            # Skip None and empty string values - RouterOS doesn't accept empty values for most fields
             ros_data = {}
             for key, value in action_request.data.items():
+                if value is None or value == "":
+                    continue
                 ros_key = key.replace("_", "-")
-                ros_data[ros_key] = str(value) if value is not None else ""
+                ros_data[ros_key] = str(value)
 
             logger.info(f"RouterOS add command: {resource_path} with data: {ros_data}")
             # Add the resource
@@ -1273,10 +1276,13 @@ async def execute_resource_action(
 
         elif action_request.action == "set":
             # Convert data keys from snake_case to kebab-case
+            # Skip None and empty string values - RouterOS doesn't accept empty values for most fields
             ros_data = {}
             for key, value in action_request.data.items():
+                if value is None or value == "":
+                    continue
                 ros_key = key.replace("_", "-")
-                ros_data[ros_key] = str(value) if value is not None else ""
+                ros_data[ros_key] = str(value)
 
             logger.info(f"RouterOS set command: {resource_path} id={action_request.id} with data: {ros_data}")
             resource.set(id=action_request.id, **ros_data)
@@ -1313,7 +1319,7 @@ async def execute_resource_action(
                 "resource": action_request.resource,
                 "action": action_request.action,
                 "id": action_request.id,
-                "params": action_request.params,
+                "data": action_request.data,
             },
             device_id=device.id,
             user_id=current_user.id if current_user else None,

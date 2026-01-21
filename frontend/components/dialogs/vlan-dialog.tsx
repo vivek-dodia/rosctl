@@ -1,10 +1,11 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2 } from "lucide-react"
+import { Loader2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -21,10 +22,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
+import { toast } from "@/hooks/use-toast"
 
 interface VlanData {
-  id?: string       // RouterOS ID (e.g., "*1E") - API returns as "id" not ".id"
-  ".id"?: string    // Alternative key format (legacy)
+  id?: string
+  ".id"?: string
   name?: string
   vlan_id?: string
   interface?: string
@@ -39,8 +41,8 @@ interface VlanDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   deviceId: number
-  vlan?: VlanData | null  // If provided, we're editing; otherwise creating
-  interfaces: string[]  // Available parent interfaces
+  vlan?: VlanData | null
+  interfaces: string[]
   onSuccess: () => void
 }
 
@@ -59,9 +61,9 @@ export function VlanDialog({
   const [vlanId, setVlanId] = useState("")
   const [parentInterface, setParentInterface] = useState("")
   const [mtu, setMtu] = useState("1500")
-  const [useServiceTag, setUseServiceTag] = useState("false")
+  const [useServiceTag, setUseServiceTag] = useState(false)
   const [arp, setArp] = useState("enabled")
-  const [disabled, setDisabled] = useState("false")
+  const [disabled, setDisabled] = useState(false)
   const [comment, setComment] = useState("")
 
   // UI state
@@ -72,24 +74,22 @@ export function VlanDialog({
   useEffect(() => {
     if (open) {
       if (vlan) {
-        // Editing - populate form with existing values
         setName(vlan.name || "")
         setVlanId(vlan.vlan_id || "")
         setParentInterface(vlan.interface || "")
         setMtu(vlan.mtu || "1500")
-        setUseServiceTag(vlan.use_service_tag || "false")
+        setUseServiceTag(vlan.use_service_tag === "true")
         setArp(vlan.arp || "enabled")
-        setDisabled(vlan.disabled || "false")
+        setDisabled(vlan.disabled === "true")
         setComment(vlan.comment || "")
       } else {
-        // Creating - reset form
         setName("")
         setVlanId("")
         setParentInterface(interfaces[0] || "")
         setMtu("1500")
-        setUseServiceTag("false")
+        setUseServiceTag(false)
         setArp("enabled")
-        setDisabled("false")
+        setDisabled(false)
         setComment("")
       }
       setError(null)
@@ -117,8 +117,6 @@ export function VlanDialog({
     setLoading(true)
 
     try {
-      // For add: only send required fields + non-default optional fields
-      // For set: send all fields that are being changed
       const data: Record<string, any> = {
         name: name.trim(),
         vlan_id: vlanId.trim(),
@@ -126,28 +124,18 @@ export function VlanDialog({
       }
 
       // Only include optional fields if they differ from defaults
-      if (mtu.trim() !== "1500") {
-        data.mtu = mtu.trim()
-      }
-      if (useServiceTag !== "false") {
-        data.use_service_tag = useServiceTag
-      }
-      if (arp !== "enabled") {
-        data.arp = arp
-      }
-      if (disabled !== "false") {
-        data.disabled = disabled
-      }
-      if (comment.trim()) {
-        data.comment = comment.trim()
-      }
+      if (mtu.trim() !== "1500") data.mtu = mtu.trim()
+      if (useServiceTag) data.use_service_tag = "true"
+      if (arp !== "enabled") data.arp = arp
+      if (disabled) data.disabled = "true"
+      if (comment.trim()) data.comment = comment.trim()
 
-      // For editing, always send all fields to ensure updates are applied
+      // For editing, always send all fields
       if (isEditing) {
         data.mtu = mtu.trim()
-        data.use_service_tag = useServiceTag
+        data.use_service_tag = useServiceTag ? "true" : "false"
         data.arp = arp
-        data.disabled = disabled
+        data.disabled = disabled ? "true" : "false"
       }
 
       const result = await api.resourceAction(deviceId, {
@@ -158,6 +146,10 @@ export function VlanDialog({
       })
 
       if (result.success) {
+        toast({
+          title: isEditing ? "VLAN Updated" : "VLAN Created",
+          description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
+        })
         onSuccess()
         onOpenChange(false)
       } else {
@@ -172,55 +164,62 @@ export function VlanDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit VLAN" : "Add VLAN"}</DialogTitle>
+          <DialogTitle>{isEditing ? "Edit VLAN" : "Create VLAN"}</DialogTitle>
           <DialogDescription>
             {isEditing
               ? "Modify the VLAN interface settings."
-              : "Create a new VLAN interface on a parent interface."}
+              : "Create a new VLAN interface for network segmentation."}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit}>
-          <div className="grid gap-4 py-4">
-            {/* Name */}
-            <div className="grid gap-2">
-              <Label htmlFor="name">Name *</Label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., vlan100"
-                disabled={loading}
-              />
+          <div className="grid gap-5 py-4">
+            {/* Primary Settings - 2 column grid */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">
+                  Name <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="vlan100"
+                  disabled={loading}
+                  className="h-9"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="vlan-id">
+                  VLAN ID <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="vlan-id"
+                  type="number"
+                  min={1}
+                  max={4094}
+                  value={vlanId}
+                  onChange={(e) => setVlanId(e.target.value)}
+                  placeholder="100"
+                  disabled={loading}
+                  className="h-9"
+                />
+              </div>
             </div>
 
-            {/* VLAN ID */}
-            <div className="grid gap-2">
-              <Label htmlFor="vlan-id">VLAN ID *</Label>
-              <Input
-                id="vlan-id"
-                type="number"
-                min={1}
-                max={4094}
-                value={vlanId}
-                onChange={(e) => setVlanId(e.target.value)}
-                placeholder="1-4094"
-                disabled={loading}
-              />
-              <p className="text-xs text-muted-foreground">802.1Q VLAN tag (1-4094)</p>
-            </div>
-
-            {/* Parent Interface */}
-            <div className="grid gap-2">
-              <Label htmlFor="interface">Parent Interface *</Label>
+            {/* Parent Interface - Full width */}
+            <div className="space-y-2">
+              <Label htmlFor="interface">
+                Parent Interface <span className="text-destructive">*</span>
+              </Label>
               <Select
                 value={parentInterface}
                 onValueChange={setParentInterface}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger className="h-9">
                   <SelectValue placeholder="Select interface" />
                 </SelectTrigger>
                 <SelectContent>
@@ -231,75 +230,44 @@ export function VlanDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-
-            {/* MTU */}
-            <div className="grid gap-2">
-              <Label htmlFor="mtu">MTU</Label>
-              <Input
-                id="mtu"
-                type="number"
-                min={68}
-                max={65535}
-                value={mtu}
-                onChange={(e) => setMtu(e.target.value)}
-                disabled={loading}
-              />
-            </div>
-
-            {/* ARP */}
-            <div className="grid gap-2">
-              <Label htmlFor="arp">ARP</Label>
-              <Select value={arp} onValueChange={setArp} disabled={loading}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="enabled">Enabled</SelectItem>
-                  <SelectItem value="disabled">Disabled</SelectItem>
-                  <SelectItem value="proxy-arp">Proxy ARP</SelectItem>
-                  <SelectItem value="reply-only">Reply Only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Use Service Tag */}
-            <div className="grid gap-2">
-              <Label htmlFor="service-tag">Use Service Tag (QinQ)</Label>
-              <Select
-                value={useServiceTag}
-                onValueChange={setUseServiceTag}
-                disabled={loading}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="false">No</SelectItem>
-                  <SelectItem value="true">Yes</SelectItem>
-                </SelectContent>
-              </Select>
               <p className="text-xs text-muted-foreground">
-                Use 802.1ad service tag (0x88a8) instead of standard 802.1Q (0x8100)
+                The physical or logical interface to create this VLAN on
               </p>
             </div>
 
-            {/* Disabled */}
-            <div className="grid gap-2">
-              <Label htmlFor="disabled">Status</Label>
-              <Select value={disabled} onValueChange={setDisabled} disabled={loading}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="false">Enabled</SelectItem>
-                  <SelectItem value="true">Disabled</SelectItem>
-                </SelectContent>
-              </Select>
+            {/* Secondary Settings - 2 column grid */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="mtu">MTU</Label>
+                <Input
+                  id="mtu"
+                  type="number"
+                  min={68}
+                  max={65535}
+                  value={mtu}
+                  onChange={(e) => setMtu(e.target.value)}
+                  disabled={loading}
+                  className="h-9"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="arp">ARP Mode</Label>
+                <Select value={arp} onValueChange={setArp} disabled={loading}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="enabled">Enabled</SelectItem>
+                    <SelectItem value="disabled">Disabled</SelectItem>
+                    <SelectItem value="proxy-arp">Proxy ARP</SelectItem>
+                    <SelectItem value="reply-only">Reply Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
-            {/* Comment */}
-            <div className="grid gap-2">
+            {/* Comment - Full width */}
+            <div className="space-y-2">
               <Label htmlFor="comment">Comment</Label>
               <Input
                 id="comment"
@@ -307,18 +275,46 @@ export function VlanDialog({
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="Optional description"
                 disabled={loading}
+                className="h-9"
               />
+            </div>
+
+            {/* Checkboxes Row */}
+            <div className="flex items-center gap-6 pt-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="use-service-tag"
+                  checked={useServiceTag}
+                  onCheckedChange={(checked) => setUseServiceTag(checked === true)}
+                  disabled={loading}
+                />
+                <Label htmlFor="use-service-tag" className="text-sm font-normal cursor-pointer">
+                  Use Service Tag (QinQ)
+                </Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="disabled"
+                  checked={disabled}
+                  onCheckedChange={(checked) => setDisabled(checked === true)}
+                  disabled={loading}
+                />
+                <Label htmlFor="disabled" className="text-sm font-normal cursor-pointer">
+                  Disabled
+                </Label>
+              </div>
             </div>
 
             {/* Error */}
             {error && (
-              <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-lg">
-                {error}
+              <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 p-3 rounded-lg">
+                <AlertCircle className="h-4 w-4 flex-shrink-0" />
+                <span>{error}</span>
               </div>
             )}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0">
             <Button
               type="button"
               variant="outline"
