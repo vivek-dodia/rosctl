@@ -134,6 +134,27 @@ Content-Type: application/json
           <div className="p-4 border border-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
               <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/devices/{`{id}`}/staging</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Get staging settings and pending count</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/devices/{`{id}`}/staging/changes</code>
+            </div>
+            <p className="text-sm text-muted-foreground">List staged changes with status filter</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/devices/{`{id}`}/staging/execute</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Execute approved staged changes</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
               <code className="text-sm font-mono">/api/settings/logs</code>
             </div>
             <p className="text-sm text-muted-foreground">List system logs with filtering (level, category, device_id, search)</p>

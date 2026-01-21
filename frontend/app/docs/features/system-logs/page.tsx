@@ -80,6 +80,12 @@ export default function SystemLogsPage() {
               User create/update/delete operations (superuser only)
             </p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Staging</div>
+            <p className="text-sm text-muted-foreground">
+              Configuration staging mode changes, approvals, rejections, executions
+            </p>
+          </div>
         </div>
       </div>
 

@@ -32,6 +32,7 @@ const docsNav = [
     icon: Server,
     items: [
       { title: "Device Management", href: "/docs/features/device-management" },
+      { title: "Configuration Staging", href: "/docs/features/staging" },
       { title: "Sites", href: "/docs/features/sites" },
       { title: "Terminal Access", href: "/docs/features/terminal" },
       { title: "Configuration Backups", href: "/docs/features/backup" },
@@ -46,6 +47,7 @@ const docsNav = [
       { title: "Overview", href: "/docs/api" },
       { title: "Authentication", href: "/docs/api/authentication" },
       { title: "Devices", href: "/docs/api/devices" },
+      { title: "Staging", href: "/docs/api/staging" },
       { title: "Sites", href: "/docs/api/sites" },
       { title: "Commands", href: "/docs/api/commands" },
       { title: "Backups", href: "/docs/api/backups" },
