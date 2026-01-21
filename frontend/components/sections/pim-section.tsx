@@ -30,6 +30,7 @@ interface PimNeighbor {
 
 interface PimSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "interfaces" | "neighbors"

@@ -16,6 +16,7 @@ import { api } from "@/lib/api"
 
 interface SystemRebootSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {

@@ -18,6 +18,7 @@ interface Routerboard {
 
 interface SystemRouterboardSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemRouterboardSection({ deviceId }: SystemRouterboardSectionProps) {

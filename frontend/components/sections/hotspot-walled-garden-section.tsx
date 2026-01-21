@@ -31,6 +31,7 @@ interface WalledGardenIpEntry {
 
 interface HotspotWalledGardenSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "http" | "ip"

@@ -23,6 +23,7 @@ interface PppSecret {
 
 interface PppSecretsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function PppSecretsSection({ deviceId }: PppSecretsSectionProps) {

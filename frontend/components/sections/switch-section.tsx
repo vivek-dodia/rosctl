@@ -36,6 +36,7 @@ interface SwitchVlan {
 
 interface SwitchSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "chip" | "port" | "vlan"

@@ -30,6 +30,7 @@ interface KidControlUser {
 
 interface KidControlSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "users" | "devices"

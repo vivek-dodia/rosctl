@@ -124,9 +124,9 @@ export function TunnelsSection({ deviceId, refreshKey }: TunnelsSectionProps) {
   // Respond to manual refresh from header
   useEffect(() => {
     if (refreshKey && refreshKey > 0) {
-      fetchData(false)
+      fetchData(activeTab, false)
     }
-  }, [refreshKey, fetchData])
+  }, [refreshKey, fetchData, activeTab])
 
   const isRunning = (tunnel: EoipTunnel | GreTunnel | IpipTunnel) => tunnel.running === "true"
   const isDisabled = (tunnel: EoipTunnel | GreTunnel | IpipTunnel) => tunnel.disabled === "true"

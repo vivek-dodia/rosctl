@@ -18,6 +18,7 @@ interface CloudStatus {
 
 interface CloudSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function CloudSection({ deviceId }: CloudSectionProps) {

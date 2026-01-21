@@ -13,6 +13,7 @@ interface SystemNote {
 
 interface NoteSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function NoteSection({ deviceId }: NoteSectionProps) {

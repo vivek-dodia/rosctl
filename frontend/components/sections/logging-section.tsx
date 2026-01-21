@@ -36,6 +36,7 @@ interface LoggingRule {
 
 interface LoggingSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "rules" | "actions"

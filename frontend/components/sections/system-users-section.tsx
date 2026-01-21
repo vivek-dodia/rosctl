@@ -18,6 +18,7 @@ interface SystemUserData {
 
 interface SystemUsersSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemUsersSection({ deviceId }: SystemUsersSectionProps) {
@@ -65,7 +66,7 @@ export function SystemUsersSection({ deviceId }: SystemUsersSectionProps) {
     return (
       <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
         <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={fetchUsers}>
+        <Button variant="outline" size="sm" onClick={() => fetchUsers()}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>

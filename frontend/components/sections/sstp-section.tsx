@@ -29,6 +29,7 @@ interface SstpActive {
 
 interface SstpSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "active" | "server"

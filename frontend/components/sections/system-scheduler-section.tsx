@@ -23,6 +23,7 @@ interface SchedulerData {
 
 interface SystemSchedulerSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps) {
@@ -70,7 +71,7 @@ export function SystemSchedulerSection({ deviceId }: SystemSchedulerSectionProps
     return (
       <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
         <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={fetchSchedules}>
+        <Button variant="outline" size="sm" onClick={() => fetchSchedules()}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>

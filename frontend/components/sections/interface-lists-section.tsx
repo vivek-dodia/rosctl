@@ -99,9 +99,9 @@ export function InterfaceListsSection({ deviceId, refreshKey }: InterfaceListsSe
   // Respond to manual refresh from header
   useEffect(() => {
     if (refreshKey && refreshKey > 0) {
-      fetchData(false)
+      fetchData(activeTab, false)
     }
-  }, [refreshKey, fetchData])
+  }, [refreshKey, fetchData, activeTab])
 
   if (loading) {
     return (

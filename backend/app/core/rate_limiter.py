@@ -11,10 +11,11 @@ RATE_LIMITS = {
     "login": "5/minute",
     "register": "3/minute",
 
-    # Device operations - moderate limits
-    "device_command": "30/minute",
+    # Device operations - higher limits for dashboard usage
+    # Each section makes API calls, and auto-refresh runs every 5-15 seconds
+    "device_command": "300/minute",
     "device_create": "10/minute",
-    "device_test": "10/minute",
+    "device_test": "30/minute",
 
     # General API - relaxed limits
     "default": "100/minute",

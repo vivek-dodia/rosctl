@@ -16,6 +16,7 @@ interface ConsolePort {
 
 interface ConsoleSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function ConsoleSection({ deviceId }: ConsoleSectionProps) {

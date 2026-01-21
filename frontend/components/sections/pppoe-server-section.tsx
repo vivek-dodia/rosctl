@@ -31,6 +31,7 @@ interface PppoeActive {
 
 interface PppoeServerSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "servers" | "active"

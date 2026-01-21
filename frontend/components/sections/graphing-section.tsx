@@ -31,6 +31,7 @@ interface GraphingQueue {
 
 interface GraphingSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "interface" | "resource" | "queue"

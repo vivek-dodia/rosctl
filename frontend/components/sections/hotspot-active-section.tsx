@@ -26,6 +26,7 @@ interface HotspotActive {
 
 interface HotspotActiveSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 function formatBytes(bytes: string | undefined): string {

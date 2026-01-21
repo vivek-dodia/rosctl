@@ -62,7 +62,7 @@ export function FirewallAddressListsSection({ deviceId, refreshKey }: FirewallAd
     }
   }, [refreshKey, fetchData])
 
-  const lists = ["all", ...Array.from(new Set(entries.map(e => e.list).filter(Boolean))).sort()]
+  const lists: string[] = ["all", ...Array.from(new Set(entries.map(e => e.list).filter((v): v is string => Boolean(v)))).sort()]
   const filteredEntries = entries.filter(entry => {
     const listMatch = selectedList === "all" || entry.list === selectedList
     if (!listMatch) return false

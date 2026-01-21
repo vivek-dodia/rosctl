@@ -19,6 +19,7 @@ interface ServiceData {
 
 interface ServicesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function ServicesSection({ deviceId }: ServicesSectionProps) {

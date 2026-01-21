@@ -17,6 +17,7 @@ interface SystemClock {
 
 interface SystemClockSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemClockSection({ deviceId }: SystemClockSectionProps) {

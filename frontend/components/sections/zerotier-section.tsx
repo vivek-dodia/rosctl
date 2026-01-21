@@ -29,6 +29,7 @@ interface ZerotierNetwork {
 
 interface ZerotierSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "settings" | "networks"

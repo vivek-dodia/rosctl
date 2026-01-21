@@ -27,6 +27,7 @@ interface FirewallRawRule {
 
 interface FirewallRawSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 function formatBytes(bytes: string | undefined): string {

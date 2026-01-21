@@ -25,6 +25,7 @@ interface DhcpNetwork {
 
 interface DhcpNetworksSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function DhcpNetworksSection({ deviceId }: DhcpNetworksSectionProps) {

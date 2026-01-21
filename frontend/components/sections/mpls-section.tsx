@@ -36,6 +36,7 @@ interface MplsForwardingTable {
 
 interface MplsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "interfaces" | "ldp" | "forwarding"

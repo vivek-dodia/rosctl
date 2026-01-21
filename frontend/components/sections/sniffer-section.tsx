@@ -28,6 +28,7 @@ interface SnifferSettings {
 
 interface SnifferSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SnifferSection({ deviceId }: SnifferSectionProps) {

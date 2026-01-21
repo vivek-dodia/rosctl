@@ -44,6 +44,7 @@ interface WalledGarden {
 interface HotspotOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "servers" | "users" | "active" | "walled"

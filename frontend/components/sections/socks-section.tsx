@@ -23,6 +23,7 @@ interface SocksUser {
 
 interface SocksSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "settings" | "users"

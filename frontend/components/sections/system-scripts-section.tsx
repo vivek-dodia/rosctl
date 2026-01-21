@@ -20,6 +20,7 @@ interface ScriptData {
 
 interface SystemScriptsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
@@ -66,7 +67,7 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
     return (
       <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
         <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={fetchScripts}>
+        <Button variant="outline" size="sm" onClick={() => fetchScripts()}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>

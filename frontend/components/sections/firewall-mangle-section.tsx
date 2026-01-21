@@ -82,7 +82,7 @@ export function FirewallMangleSection({ deviceId, refreshKey }: FirewallMangleSe
     }
   }, [refreshKey, fetchData])
 
-  const chains = ["all", ...Array.from(new Set(rules.map(r => r.chain).filter(Boolean)))]
+  const chains: string[] = ["all", ...Array.from(new Set(rules.map(r => r.chain).filter((v): v is string => Boolean(v))))]
   const filteredRules = rules.filter(rule => {
     const chainMatch = selectedChain === "all" || rule.chain === selectedChain
     if (!chainMatch) return false

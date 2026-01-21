@@ -15,6 +15,7 @@ interface ProfileEntry {
 
 interface ProfileSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function ProfileSection({ deviceId }: ProfileSectionProps) {

@@ -61,6 +61,7 @@ interface AddressList {
 interface FirewallOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "filter" | "nat" | "mangle" | "connections" | "address-lists"

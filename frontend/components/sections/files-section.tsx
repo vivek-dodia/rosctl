@@ -17,6 +17,7 @@ interface FileEntry {
 
 interface FilesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 function formatSize(bytes: string | undefined): string {

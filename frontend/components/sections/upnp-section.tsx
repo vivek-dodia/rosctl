@@ -22,6 +22,7 @@ interface UpnpInterface {
 
 interface UpnpSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "settings" | "interfaces"

@@ -34,6 +34,7 @@ interface WireGuardPeer {
 
 interface WireGuardSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "interfaces" | "peers"

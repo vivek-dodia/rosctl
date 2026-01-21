@@ -49,6 +49,7 @@ interface IpsecActivePeer {
 
 interface IpsecSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "active" | "peers" | "policies"

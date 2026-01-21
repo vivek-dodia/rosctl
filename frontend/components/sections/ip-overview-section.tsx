@@ -69,6 +69,7 @@ interface DnsSettings {
 interface IpOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "addresses" | "dhcp" | "routes" | "arp" | "dns"

@@ -30,6 +30,7 @@ interface PppProfile {
 
 interface PppProfilesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function PppProfilesSection({ deviceId }: PppProfilesSectionProps) {

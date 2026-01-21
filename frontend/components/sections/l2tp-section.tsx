@@ -28,6 +28,7 @@ interface L2tpActive {
 
 interface L2tpSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "active" | "server"

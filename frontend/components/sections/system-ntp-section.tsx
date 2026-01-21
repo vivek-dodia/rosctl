@@ -20,6 +20,7 @@ interface NtpClient {
 
 interface SystemNtpSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemNtpSection({ deviceId }: SystemNtpSectionProps) {

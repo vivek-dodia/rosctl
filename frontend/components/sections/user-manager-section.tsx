@@ -26,6 +26,7 @@ interface GroupData {
 
 interface UserManagerSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "users" | "groups"

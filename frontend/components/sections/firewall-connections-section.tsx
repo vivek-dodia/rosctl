@@ -81,7 +81,7 @@ export function FirewallConnectionsSection({ deviceId, refreshKey }: FirewallCon
     }
   }, [refreshKey, fetchData])
 
-  const protocols = ["all", ...Array.from(new Set(connections.map(c => c.protocol).filter(Boolean)))]
+  const protocols: string[] = ["all", ...Array.from(new Set(connections.map(c => c.protocol).filter((v): v is string => Boolean(v))))]
   const filteredConnections = connections.filter(conn => {
     const protocolMatch = selectedProtocol === "all" || conn.protocol === selectedProtocol
     if (!protocolMatch) return false

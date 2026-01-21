@@ -1,0 +1,104 @@
+"use client"
+
+import { useState } from "react"
+import { Loader2, AlertTriangle } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { api } from "@/lib/api"
+
+interface DeleteResourceDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  deviceId: number
+  resource: string  // e.g., "/interface/vlan"
+  resourceId: string  // The .id value
+  resourceName: string  // Display name for the confirmation message
+  resourceType: string  // e.g., "VLAN", "IP Address", etc.
+  onSuccess: () => void
+}
+
+export function DeleteResourceDialog({
+  open,
+  onOpenChange,
+  deviceId,
+  resource,
+  resourceId,
+  resourceName,
+  resourceType,
+  onSuccess,
+}: DeleteResourceDialogProps) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleDelete = async () => {
+    setError(null)
+    setLoading(true)
+
+    try {
+      const result = await api.resourceAction(deviceId, {
+        resource,
+        action: "remove",
+        id: resourceId,
+      })
+
+      if (result.success) {
+        onSuccess()
+        onOpenChange(false)
+      } else {
+        setError(result.error || "Failed to delete resource")
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete resource")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-destructive" />
+            Delete {resourceType}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            Are you sure you want to delete <span className="font-medium text-foreground">{resourceName}</span>?
+            This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+
+        {error && (
+          <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-lg">
+            {error}
+          </div>
+        )}
+
+        <AlertDialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={loading}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={handleDelete}
+            disabled={loading}
+          >
+            {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            Delete
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

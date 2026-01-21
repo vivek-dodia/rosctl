@@ -51,6 +51,7 @@ interface RoutingFilter {
 
 interface RoutingSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "bgp" | "ospf" | "tables" | "filters"

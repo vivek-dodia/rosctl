@@ -535,6 +535,7 @@ export interface AgentMetrics {
     disabled: boolean;
   }>;
   updated_at?: string;
+  connection_type?: string;
 }
 
 export interface Device {

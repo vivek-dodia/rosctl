@@ -26,6 +26,7 @@ interface LcdScreen {
 
 interface LcdSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "settings" | "screens"

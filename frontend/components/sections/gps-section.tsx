@@ -30,6 +30,7 @@ interface GpsCoordinates {
 
 interface GpsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function GpsSection({ deviceId }: GpsSectionProps) {

@@ -26,6 +26,7 @@ interface TrafficFlowTarget {
 
 interface TrafficFlowSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function TrafficFlowSection({ deviceId }: TrafficFlowSectionProps) {

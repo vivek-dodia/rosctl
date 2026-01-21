@@ -11,7 +11,6 @@ import {
   useEdgesState,
   Handle,
   Position,
-  NodeProps,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 
@@ -43,8 +42,21 @@ interface NeighborsTopologyProps {
   deviceInfo?: DeviceInfo
 }
 
+interface RootNodeData {
+  identity?: string
+  board?: string
+  version?: string
+}
+
+interface NeighborNodeData {
+  identity?: string
+  address?: string
+  address4?: string
+  interface?: string
+}
+
 // Root device node
-function RootDeviceNode({ data }: NodeProps) {
+function RootDeviceNode({ data }: { data: RootNodeData }) {
   return (
     <div className="relative">
       <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-foreground/40 !border-0" />
@@ -65,7 +77,7 @@ function RootDeviceNode({ data }: NodeProps) {
 }
 
 // Neighbor device node - compact horizontal layout
-function NeighborNode({ data }: NodeProps) {
+function NeighborNode({ data }: { data: NeighborNodeData }) {
   return (
     <div className="relative">
       <Handle

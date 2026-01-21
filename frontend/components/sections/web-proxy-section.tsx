@@ -26,6 +26,7 @@ interface WebProxySettings {
 
 interface WebProxySectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function WebProxySection({ deviceId }: WebProxySectionProps) {
