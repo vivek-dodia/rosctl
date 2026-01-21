@@ -1,10 +1,11 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2, ChevronDown, ChevronRight } from "lucide-react"
+import { Loader2, ChevronDown, ChevronRight, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/collapsible"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { api } from "@/lib/api"
+import { toast } from "@/hooks/use-toast"
 
 interface BridgePortData {
   id?: string
@@ -333,6 +335,10 @@ export function BridgePortDialog({
       })
 
       if (result.success) {
+        toast({
+          title: isEditing ? "Bridge Port Updated" : "Bridge Port Added",
+          description: `${iface} has been ${isEditing ? "updated" : "added to"} ${bridge}.`,
+        })
         onSuccess()
         onOpenChange(false)
       } else {
@@ -862,8 +868,9 @@ export function BridgePortDialog({
 
           {/* Error */}
           {error && (
-            <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-lg mt-4">
-              {error}
+            <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 p-3 rounded-lg mt-4">
+              <AlertCircle className="h-4 w-4 flex-shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 

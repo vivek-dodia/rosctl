@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Header } from "@/components/header"
 import { DeviceSidebar } from "@/components/device-sidebar"
 import { DeviceHeader } from "@/components/device-header"
@@ -122,6 +122,7 @@ import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 export default function DevicePage() {
   const params = useParams()
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { canManageDevices } = useAuth()
   const id = parseInt(params.id as string)
 
@@ -214,6 +215,14 @@ export default function DevicePage() {
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
   }, [])
+
+  // Handle section query param for navigation from CRUD pages
+  useEffect(() => {
+    const sectionParam = searchParams.get("section")
+    if (sectionParam) {
+      setActiveSection(sectionParam)
+    }
+  }, [searchParams])
 
   const handleDelete = async () => {
     if (!device) return
