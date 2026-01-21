@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { ResourcePageHeader } from "@/components/resource-page-header"
 import { BridgeForm } from "@/components/forms/bridge-form"
+import { StagingProvider } from "@/contexts/staging-context"
 import { api, Device } from "@/lib/api"
 
 export default function NewBridgePage() {
@@ -69,32 +70,34 @@ export default function NewBridgePage() {
   const deviceName = device.identity || device.name || device.host || `Device ${deviceId}`
 
   return (
-    <div className="relative min-h-screen w-full bg-background text-foreground">
-      <Header />
+    <StagingProvider deviceId={deviceId}>
+      <div className="relative min-h-screen w-full bg-background text-foreground">
+        <Header />
 
-      <main className="pt-14 pb-8">
-        <div className="max-w-4xl mx-auto px-4 py-6">
-          <ResourcePageHeader
-            breadcrumbs={[
-              { label: "Devices", href: "/devices" },
-              { label: deviceName, href: `/devices/${deviceId}` },
-              { label: "Bridge", href: `/devices/${deviceId}?section=bridge` },
-              { label: "Create Bridge" },
-            ]}
-            title="Create Bridge"
-            description="Create a new bridge interface for Layer 2 switching."
-          />
-
-          <div className="mt-8">
-            <BridgeForm
-              deviceId={deviceId}
-              bridge={null}
-              onSuccess={handleSuccess}
-              onCancel={handleCancel}
+        <main className="pt-14 pb-8">
+          <div className="max-w-4xl mx-auto px-4 py-6">
+            <ResourcePageHeader
+              breadcrumbs={[
+                { label: "Devices", href: "/devices" },
+                { label: deviceName, href: `/devices/${deviceId}` },
+                { label: "Bridge", href: `/devices/${deviceId}?section=bridge` },
+                { label: "Create Bridge" },
+              ]}
+              title="Create Bridge"
+              description="Create a new bridge interface for Layer 2 switching."
             />
+
+            <div className="mt-8">
+              <BridgeForm
+                deviceId={deviceId}
+                bridge={null}
+                onSuccess={handleSuccess}
+                onCancel={handleCancel}
+              />
+            </div>
           </div>
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+    </StagingProvider>
   )
 }

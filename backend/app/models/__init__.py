@@ -6,6 +6,7 @@ from app.models.backup import DeviceBackup
 from app.models.credential import CredentialSet
 from app.models.site import Site
 from app.models.system_log import SystemLog
+from app.models.staged_change import StagedChange, StagedChangeStatus, StagedChangeAction
 
 __all__ = [
     "Device",
@@ -23,4 +24,7 @@ __all__ = [
     "CredentialSet",
     "Site",
     "SystemLog",
+    "StagedChange",
+    "StagedChangeStatus",
+    "StagedChangeAction",
 ]

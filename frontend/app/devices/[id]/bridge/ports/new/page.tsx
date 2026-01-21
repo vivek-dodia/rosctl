@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { ResourcePageHeader } from "@/components/resource-page-header"
 import { BridgePortForm } from "@/components/forms/bridge-port-form"
+import { StagingProvider } from "@/contexts/staging-context"
 import { api, Device } from "@/lib/api"
 
 export default function NewBridgePortPage() {
@@ -92,34 +93,36 @@ export default function NewBridgePortPage() {
   const deviceName = device.identity || device.name || device.host || `Device ${deviceId}`
 
   return (
-    <div className="relative min-h-screen w-full bg-background text-foreground">
-      <Header />
+    <StagingProvider deviceId={deviceId}>
+      <div className="relative min-h-screen w-full bg-background text-foreground">
+        <Header />
 
-      <main className="pt-14 pb-8">
-        <div className="max-w-5xl mx-auto px-4 py-6">
-          <ResourcePageHeader
-            breadcrumbs={[
-              { label: "Devices", href: "/devices" },
-              { label: deviceName, href: `/devices/${deviceId}` },
-              { label: "Bridge", href: `/devices/${deviceId}?section=bridge` },
-              { label: "Add Port" },
-            ]}
-            title="Add Bridge Port"
-            description="Add an interface to a bridge with specified settings."
-          />
-
-          <div className="mt-8">
-            <BridgePortForm
-              deviceId={deviceId}
-              port={null}
-              interfaces={interfaces}
-              bridges={bridges}
-              onSuccess={handleSuccess}
-              onCancel={handleCancel}
+        <main className="pt-14 pb-8">
+          <div className="max-w-5xl mx-auto px-4 py-6">
+            <ResourcePageHeader
+              breadcrumbs={[
+                { label: "Devices", href: "/devices" },
+                { label: deviceName, href: `/devices/${deviceId}` },
+                { label: "Bridge", href: `/devices/${deviceId}?section=bridge` },
+                { label: "Add Port" },
+              ]}
+              title="Add Bridge Port"
+              description="Add an interface to a bridge with specified settings."
             />
+
+            <div className="mt-8">
+              <BridgePortForm
+                deviceId={deviceId}
+                port={null}
+                interfaces={interfaces}
+                bridges={bridges}
+                onSuccess={handleSuccess}
+                onCancel={handleCancel}
+              />
+            </div>
           </div>
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+    </StagingProvider>
   )
 }

@@ -469,6 +469,75 @@ class ApiClient {
   async getLogStats(): Promise<LogStats> {
     return this.request<LogStats>("/settings/logs/stats");
   }
+
+  // Staging
+  async getStagingSettings(deviceId: number): Promise<StagingSettings> {
+    return this.request<StagingSettings>(`/devices/${deviceId}/staging`);
+  }
+
+  async updateStagingSettings(deviceId: number, data: StagingSettingsUpdate): Promise<StagingSettings> {
+    return this.request<StagingSettings>(`/devices/${deviceId}/staging`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getStagedChanges(
+    deviceId: number,
+    params?: { status_filter?: StagedChangeStatus | "all"; skip?: number; limit?: number }
+  ): Promise<StagedChangeList> {
+    const searchParams = new URLSearchParams();
+    if (params?.status_filter) searchParams.set("status_filter", params.status_filter);
+    if (params?.skip !== undefined) searchParams.set("skip", params.skip.toString());
+    if (params?.limit !== undefined) searchParams.set("limit", params.limit.toString());
+    const query = searchParams.toString();
+    return this.request<StagedChangeList>(`/devices/${deviceId}/staging/changes${query ? `?${query}` : ""}`);
+  }
+
+  async createStagedChange(deviceId: number, data: StagedChangeCreate): Promise<StagedChange> {
+    return this.request<StagedChange>(`/devices/${deviceId}/staging/changes`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getStagedChange(deviceId: number, changeId: number): Promise<StagedChangeDetail> {
+    return this.request<StagedChangeDetail>(`/devices/${deviceId}/staging/changes/${changeId}`);
+  }
+
+  async updateStagedChange(deviceId: number, changeId: number, data: StagedChangeUpdate): Promise<StagedChange> {
+    return this.request<StagedChange>(`/devices/${deviceId}/staging/changes/${changeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteStagedChange(deviceId: number, changeId: number): Promise<void> {
+    return this.request<void>(`/devices/${deviceId}/staging/changes/${changeId}`, {
+      method: "DELETE",
+    });
+  }
+
+  async approveStagedChanges(deviceId: number, data: BulkApproveRequest): Promise<BulkOperationResult> {
+    return this.request<BulkOperationResult>(`/devices/${deviceId}/staging/approve`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async rejectStagedChanges(deviceId: number, data: BulkRejectRequest): Promise<BulkOperationResult> {
+    return this.request<BulkOperationResult>(`/devices/${deviceId}/staging/reject`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async executeStagedChanges(deviceId: number, data?: BulkExecuteRequest): Promise<ExecutionResult> {
+    return this.request<ExecutionResult>(`/devices/${deviceId}/staging/execute`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  }
 }
 
 // Types
@@ -944,6 +1013,114 @@ export interface LogStats {
   by_category: Record<string, number>;
   oldest_log: string | null;
   newest_log: string | null;
+}
+
+// Staging types
+export type StagedChangeStatus = "pending" | "approved" | "rejected" | "executed" | "failed";
+export type StagedChangeAction = "add" | "set" | "remove" | "enable" | "disable";
+
+export interface StagingSettings {
+  staging_enabled: boolean;
+  staging_require_different_approver: boolean;
+  pending_count: number;
+}
+
+export interface StagingSettingsUpdate {
+  staging_enabled?: boolean;
+  staging_require_different_approver?: boolean;
+}
+
+export interface StagedChangeUserInfo {
+  id: number;
+  username: string;
+}
+
+export interface StagedChange {
+  id: number;
+  uuid: string;
+  device_id: number;
+  resource: string;
+  action: StagedChangeAction;
+  resource_item_id: string | null;
+  data: Record<string, any> | null;
+  original_state: Record<string, any> | null;
+  status: StagedChangeStatus;
+  priority: number;
+  reviewed_at: string | null;
+  review_comment: string | null;
+  executed_at: string | null;
+  execution_result: Record<string, any> | null;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: StagedChangeUserInfo | null;
+  reviewed_by: StagedChangeUserInfo | null;
+}
+
+export interface StagedChangeList {
+  changes: StagedChange[];
+  total: number;
+  pending_count: number;
+  approved_count: number;
+}
+
+export interface StagedChangeDetail extends StagedChange {
+  current_state: Record<string, any> | null;
+  has_conflict: boolean;
+}
+
+export interface StagedChangeCreate {
+  resource: string;
+  action: StagedChangeAction;
+  resource_item_id?: string;
+  data?: Record<string, any>;
+  original_state?: Record<string, any>;
+  description?: string;
+  priority?: number;
+}
+
+export interface StagedChangeUpdate {
+  data?: Record<string, any>;
+  description?: string;
+  priority?: number;
+}
+
+export interface BulkApproveRequest {
+  change_ids: number[];
+  comment?: string;
+}
+
+export interface BulkRejectRequest {
+  change_ids: number[];
+  comment?: string;
+}
+
+export interface BulkExecuteRequest {
+  change_ids?: number[];
+  skip_conflicts?: boolean;
+}
+
+export interface BulkOperationResult {
+  success: boolean;
+  processed: number;
+  failed: number;
+  errors?: Array<{ id: number; error: string }>;
+}
+
+export interface ExecutionResult {
+  success: boolean;
+  executed: number;
+  failed: number;
+  skipped: number;
+  results: Array<{
+    id: number;
+    uuid: string;
+    resource: string;
+    action: string;
+    success: boolean;
+    error?: string;
+    result?: Record<string, any>;
+  }>;
 }
 
 // Singleton instance

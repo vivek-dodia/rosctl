@@ -12,6 +12,7 @@ from app.database import Base
 if TYPE_CHECKING:
     from app.models.backup import DeviceBackup
     from app.models.site import Site
+    from app.models.staged_change import StagedChange
 
 
 class ConnectionMode(str, Enum):
@@ -73,6 +74,10 @@ class Device(Base):
     snmp_community: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Encrypted
     snmp_port: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Default 161
 
+    # Staging Mode
+    staging_enabled: Mapped[bool] = mapped_column(default=False)
+    staging_require_different_approver: Mapped[bool] = mapped_column(default=False)
+
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
@@ -89,6 +94,9 @@ class Device(Base):
         back_populates="device", cascade="all, delete-orphan"
     )
     site: Mapped["Site | None"] = relationship(back_populates="devices")
+    staged_changes: Mapped[list["StagedChange"]] = relationship(
+        back_populates="device", cascade="all, delete-orphan"
+    )
 
 
 class PendingDevice(Base):

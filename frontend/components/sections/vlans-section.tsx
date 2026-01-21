@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
-import { Loader2, RefreshCw, Layers, Search, X, Plus, Pencil, Trash2, Power, PowerOff, MoreHorizontal } from "lucide-react"
+import { Loader2, RefreshCw, Layers, Search, X, Plus, Pencil, Trash2, Power, PowerOff, MoreHorizontal, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional } from "@/contexts/staging-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +40,9 @@ interface VlansSectionProps {
 }
 
 export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
   const [vlans, setVlans] = useState<VlanInterface[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -134,24 +138,51 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
     setActionLoading(vlanId)
     try {
       const action = isDisabled(vlan) ? "enable" : "disable"
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/vlan",
-        action,
-        id: vlanId,
-      })
 
-      if (result.success) {
-        toast({
-          title: `VLAN ${action === "enable" ? "Enabled" : "Disabled"}`,
-          description: `${vlan.name} has been ${action}d.`,
-        })
-        fetchData(false)
+      if (stagingEnabled && staging) {
+        // Stage the action
+        const result = await staging.stageChange(
+          {
+            resource: "/interface/vlan",
+            action,
+            resource_item_id: vlanId,
+          },
+          `${action === "enable" ? "Enable" : "Disable"} VLAN ${vlan.name}`
+        )
+
+        if (result) {
+          toast({
+            title: "Change Staged",
+            description: `${action === "enable" ? "Enable" : "Disable"} ${vlan.name} has been queued for review.`,
+          })
+        } else {
+          toast({
+            title: "Staging Failed",
+            description: `Failed to stage ${action} operation`,
+            variant: "destructive",
+          })
+        }
       } else {
-        toast({
-          title: "Operation Failed",
-          description: result.error || `Failed to ${action} VLAN`,
-          variant: "destructive",
+        // Execute directly
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/vlan",
+          action,
+          id: vlanId,
         })
+
+        if (result.success) {
+          toast({
+            title: `VLAN ${action === "enable" ? "Enabled" : "Disabled"}`,
+            description: `${vlan.name} has been ${action}d.`,
+          })
+          fetchData(false)
+        } else {
+          toast({
+            title: "Operation Failed",
+            description: result.error || `Failed to ${action} VLAN`,
+            variant: "destructive",
+          })
+        }
       }
     } catch (err) {
       toast({
@@ -173,38 +204,79 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
     let successCount = 0
     let failCount = 0
 
-    for (const id of ids) {
-      try {
-        const result = await api.resourceAction(deviceId, {
-          resource: "/interface/vlan",
-          action: action === "delete" ? "remove" : action,
-          id,
-        })
-        if (result.success) {
-          successCount++
-        } else {
+    if (stagingEnabled && staging) {
+      // Stage all actions
+      for (const id of ids) {
+        const vlan = vlans.find(v => getVlanId(v) === id)
+        try {
+          const result = await staging.stageChange(
+            {
+              resource: "/interface/vlan",
+              action: action === "delete" ? "remove" : action,
+              resource_item_id: id,
+            },
+            `${action === "delete" ? "Delete" : action === "enable" ? "Enable" : "Disable"} VLAN ${vlan?.name || id}`
+          )
+          if (result) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
           failCount++
         }
-      } catch {
-        failCount++
       }
-    }
 
-    setBulkActionLoading(false)
-    setSelectedIds(new Set())
-    fetchData(false)
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
 
-    if (failCount === 0) {
-      toast({
-        title: "Bulk Action Completed",
-        description: `Successfully ${action === "delete" ? "deleted" : action + "d"} ${successCount} VLAN${successCount > 1 ? "s" : ""}.`,
-      })
+      if (failCount === 0) {
+        toast({
+          title: "Changes Staged",
+          description: `${successCount} VLAN ${action === "delete" ? "deletion" : action}${successCount > 1 ? "s" : ""} queued for review.`,
+        })
+      } else {
+        toast({
+          title: "Staging Partially Completed",
+          description: `${successCount} staged, ${failCount} failed.`,
+          variant: "destructive",
+        })
+      }
     } else {
-      toast({
-        title: "Bulk Action Partially Completed",
-        description: `${successCount} succeeded, ${failCount} failed.`,
-        variant: "destructive",
-      })
+      // Execute directly
+      for (const id of ids) {
+        try {
+          const result = await api.resourceAction(deviceId, {
+            resource: "/interface/vlan",
+            action: action === "delete" ? "remove" : action,
+            id,
+          })
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
+          failCount++
+        }
+      }
+
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      fetchData(false)
+
+      if (failCount === 0) {
+        toast({
+          title: "Bulk Action Completed",
+          description: `Successfully ${action === "delete" ? "deleted" : action + "d"} ${successCount} VLAN${successCount > 1 ? "s" : ""}.`,
+        })
+      } else {
+        toast({
+          title: "Bulk Action Partially Completed",
+          description: `${successCount} succeeded, ${failCount} failed.`,
+          variant: "destructive",
+        })
+      }
     }
   }
 
@@ -213,11 +285,18 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
   }
 
   const handleDeleteSuccess = () => {
-    toast({
-      title: "VLAN Deleted",
-      description: `${deletingVlan?.name || "VLAN"} has been deleted.`,
-    })
-    fetchData(false)
+    if (stagingEnabled) {
+      toast({
+        title: "Delete Staged",
+        description: `Deletion of ${deletingVlan?.name || "VLAN"} has been queued for review.`,
+      })
+    } else {
+      toast({
+        title: "VLAN Deleted",
+        description: `${deletingVlan?.name || "VLAN"} has been deleted.`,
+      })
+      fetchData(false)
+    }
   }
 
   if (loading) {
@@ -282,6 +361,15 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
           <span className="text-sm text-foreground font-medium">
             {selectedIds.size} selected
           </span>
+          {stagingEnabled && (
+            <>
+              <div className="h-4 w-px bg-border" />
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <GitBranch className="h-3 w-3" />
+                Staging
+              </span>
+            </>
+          )}
           <div className="h-4 w-px bg-border" />
           <Button
             variant="ghost"
@@ -290,7 +378,7 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
             disabled={bulkActionLoading}
           >
             <Power className="h-4 w-4 mr-1" />
-            Enable
+            {stagingEnabled ? "Stage Enable" : "Enable"}
           </Button>
           <Button
             variant="ghost"
@@ -299,17 +387,17 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
             disabled={bulkActionLoading}
           >
             <PowerOff className="h-4 w-4 mr-1" />
-            Disable
+            {stagingEnabled ? "Stage Disable" : "Disable"}
           </Button>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => handleBulkAction("delete")}
             disabled={bulkActionLoading}
-            className="text-destructive hover:text-destructive"
+            className={stagingEnabled ? "" : "text-destructive hover:text-destructive"}
           >
-            <Trash2 className="h-4 w-4 mr-1" />
-            Delete
+            {stagingEnabled ? <GitBranch className="h-4 w-4 mr-1" /> : <Trash2 className="h-4 w-4 mr-1" />}
+            {stagingEnabled ? "Stage Delete" : "Delete"}
           </Button>
           <div className="flex-1" />
           <Button
@@ -444,22 +532,31 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
                               {isDisabled(vlan) ? (
                                 <>
                                   <Power className="h-4 w-4 mr-2" />
-                                  Enable
+                                  {stagingEnabled ? "Stage Enable" : "Enable"}
                                 </>
                               ) : (
                                 <>
                                   <PowerOff className="h-4 w-4 mr-2" />
-                                  Disable
+                                  {stagingEnabled ? "Stage Disable" : "Disable"}
                                 </>
                               )}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               onClick={() => handleDelete(vlan)}
-                              className="text-destructive focus:text-destructive"
+                              className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
                             >
-                              <Trash2 className="h-4 w-4 mr-2" />
-                              Delete
+                              {stagingEnabled ? (
+                                <>
+                                  <GitBranch className="h-4 w-4 mr-2" />
+                                  Stage Delete
+                                </>
+                              ) : (
+                                <>
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Delete
+                                </>
+                              )}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

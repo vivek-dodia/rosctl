@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Loader2, AlertCircle } from "lucide-react"
+import { useState, useEffect, useMemo } from "react"
+import { Loader2, AlertCircle, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional, StagedResource } from "@/contexts/staging-context"
 
 interface BridgeData {
   id?: string
@@ -56,6 +57,14 @@ export function BridgeForm({
   onCancel,
 }: BridgeFormProps) {
   const isEditing = !!bridge
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
+  // Get staged VLANs for PVID suggestions
+  const stagedVlans = useMemo((): StagedResource[] => {
+    if (!staging || !stagingEnabled) return []
+    return staging.getStagedResources("/interface/vlan")
+  }, [staging, stagingEnabled])
 
   // Basic settings
   const [name, setName] = useState("")
@@ -211,21 +220,49 @@ export function BridgeForm({
         data.comment = comment.trim()
       }
 
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/bridge",
-        action: isEditing ? "set" : "add",
-        id: isEditing ? (bridge?.id || bridge?.[".id"]) : undefined,
-        data,
-      })
+      // Check if staging mode is enabled
+      if (stagingEnabled && staging) {
+        const description = isEditing
+          ? `Update bridge ${name}`
+          : `Create bridge ${name}`
 
-      if (result.success) {
-        toast({
-          title: isEditing ? "Bridge Updated" : "Bridge Created",
-          description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
-        })
-        onSuccess()
+        const stagedChange = await staging.stageChange(
+          {
+            resource: "/interface/bridge",
+            action: isEditing ? "set" : "add",
+            resource_item_id: isEditing ? (bridge?.id || bridge?.[".id"]) : undefined,
+            data,
+            original_state: isEditing ? bridge as Record<string, any> : undefined,
+            description,
+          },
+          description
+        )
+
+        if (stagedChange) {
+          toast({
+            title: "Change Staged",
+            description: `${isEditing ? "Update" : "Create"} bridge ${name} has been added to the staging queue.`,
+          })
+          onSuccess()
+        }
       } else {
-        setError(result.error || "Operation failed")
+        // Direct execution (staging disabled)
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge",
+          action: isEditing ? "set" : "add",
+          id: isEditing ? (bridge?.id || bridge?.[".id"]) : undefined,
+          data,
+        })
+
+        if (result.success) {
+          toast({
+            title: isEditing ? "Bridge Updated" : "Bridge Created",
+            description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
+          })
+          onSuccess()
+        } else {
+          setError(result.error || "Operation failed")
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Operation failed")
@@ -546,6 +583,29 @@ export function BridgeForm({
                   <p className="text-xs text-muted-foreground">
                     Default VLAN for the bridge interface (1-4094)
                   </p>
+                  {stagedVlans.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-muted-foreground flex items-center gap-1">
+                        <GitBranch className="h-3 w-3" />
+                        Staged VLANs:
+                      </span>
+                      {stagedVlans.map((sv) => {
+                        const vlanId = sv.data.vlan_id as number | undefined
+                        if (!vlanId) return null
+                        return (
+                          <button
+                            key={sv.id}
+                            type="button"
+                            className="px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 transition-colors"
+                            onClick={() => setPvid(String(vlanId))}
+                            disabled={loading}
+                          >
+                            {vlanId}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Frame Types */}
@@ -657,6 +717,12 @@ export function BridgeForm({
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-3 pt-2">
+        {stagingEnabled && (
+          <div className="flex items-center gap-1.5 text-sm text-muted-foreground mr-auto">
+            <GitBranch className="h-4 w-4" />
+            <span>Staging mode enabled</span>
+          </div>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -667,7 +733,14 @@ export function BridgeForm({
         </Button>
         <Button type="submit" disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-          {isEditing ? "Save Changes" : "Create Bridge"}
+          {stagingEnabled ? (
+            <>
+              <GitBranch className="h-4 w-4 mr-2" />
+              {isEditing ? "Stage Changes" : "Stage Bridge"}
+            </>
+          ) : (
+            isEditing ? "Save Changes" : "Create Bridge"
+          )}
         </Button>
       </div>
     </form>

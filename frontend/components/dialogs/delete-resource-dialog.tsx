@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, AlertTriangle } from "lucide-react"
+import { Loader2, AlertTriangle, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { api } from "@/lib/api"
+import { useStagingOptional } from "@/contexts/staging-context"
 
 interface DeleteResourceDialogProps {
   open: boolean
@@ -34,6 +35,9 @@ export function DeleteResourceDialog({
   resourceType,
   onSuccess,
 }: DeleteResourceDialogProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -42,17 +46,37 @@ export function DeleteResourceDialog({
     setLoading(true)
 
     try {
-      const result = await api.resourceAction(deviceId, {
-        resource,
-        action: "remove",
-        id: resourceId,
-      })
+      if (stagingEnabled && staging) {
+        // Stage the delete operation
+        const result = await staging.stageChange(
+          {
+            resource,
+            action: "remove",
+            resource_item_id: resourceId,
+          },
+          `Delete ${resourceType} ${resourceName}`
+        )
 
-      if (result.success) {
-        onSuccess()
-        onOpenChange(false)
+        if (result) {
+          onSuccess()
+          onOpenChange(false)
+        } else {
+          setError("Failed to stage delete operation")
+        }
       } else {
-        setError(result.error || "Failed to delete resource")
+        // Execute directly
+        const result = await api.resourceAction(deviceId, {
+          resource,
+          action: "remove",
+          id: resourceId,
+        })
+
+        if (result.success) {
+          onSuccess()
+          onOpenChange(false)
+        } else {
+          setError(result.error || "Failed to delete resource")
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete resource")
@@ -66,12 +90,25 @@ export function DeleteResourceDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-destructive" />
-            Delete {resourceType}
+            {stagingEnabled ? (
+              <GitBranch className="h-5 w-5 text-primary" />
+            ) : (
+              <AlertTriangle className="h-5 w-5 text-destructive" />
+            )}
+            {stagingEnabled ? `Stage Delete: ${resourceType}` : `Delete ${resourceType}`}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to delete <span className="font-medium text-foreground">{resourceName}</span>?
-            This action cannot be undone.
+            {stagingEnabled ? (
+              <>
+                This will queue the deletion of <span className="font-medium text-foreground">{resourceName}</span> for review.
+                The change will not be applied until approved and executed.
+              </>
+            ) : (
+              <>
+                Are you sure you want to delete <span className="font-medium text-foreground">{resourceName}</span>?
+                This action cannot be undone.
+              </>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -90,12 +127,12 @@ export function DeleteResourceDialog({
             Cancel
           </Button>
           <Button
-            variant="destructive"
+            variant={stagingEnabled ? "default" : "destructive"}
             onClick={handleDelete}
             disabled={loading}
           >
             {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Delete
+            {stagingEnabled ? "Stage Delete" : "Delete"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

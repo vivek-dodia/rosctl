@@ -117,6 +117,7 @@ import { Terminal } from "@/components/terminal"
 import { DeviceCommandPalette } from "@/components/device-command-palette"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
+import { StagingProvider } from "@/contexts/staging-context"
 import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
 export default function DevicePage() {
@@ -569,49 +570,51 @@ export default function DevicePage() {
   }
 
   return (
-    <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
-      <Header />
+    <StagingProvider deviceId={device.id}>
+      <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+        <Header />
 
-      <div className="h-full overflow-y-auto no-scrollbar">
-        <main className="flex gap-4 p-4 pt-14 min-h-full">
-          <DeviceSidebar
-            activeSection={activeSection || "interfaces"}
-            onSectionChange={setActiveSection}
-            terminalEnabled={device.terminal_enabled && canAccessTerminal}
-            canManageDevices={canManageDevices}
-            isAgentMode={isAgentMode}
-          />
-
-          <div className="flex-1 flex flex-col gap-4 min-w-0">
-            <DeviceHeader
-              device={device}
-              onEdit={() => setEditDialogOpen(true)}
-              onDelete={handleDelete}
-              onRefresh={handleRefresh}
-              isRefreshing={isRefreshing}
+        <div className="h-full overflow-y-auto no-scrollbar">
+          <main className="flex gap-4 p-4 pt-14 min-h-full">
+            <DeviceSidebar
+              activeSection={activeSection || "interfaces"}
+              onSectionChange={setActiveSection}
+              terminalEnabled={device.terminal_enabled && canAccessTerminal}
+              canManageDevices={canManageDevices}
+              isAgentMode={isAgentMode}
             />
 
-            {renderSection()}
-          </div>
-        </main>
+            <div className="flex-1 flex flex-col gap-4 min-w-0">
+              <DeviceHeader
+                device={device}
+                onEdit={() => setEditDialogOpen(true)}
+                onDelete={handleDelete}
+                onRefresh={handleRefresh}
+                isRefreshing={isRefreshing}
+              />
+
+              {renderSection()}
+            </div>
+          </main>
+        </div>
+
+        <EditDeviceDialog
+          device={device}
+          open={editDialogOpen}
+          onOpenChange={setEditDialogOpen}
+          onDeviceUpdated={fetchDevice}
+        />
+
+        <DeviceCommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+          activeSection={activeSection || "interfaces"}
+          onSectionChange={setActiveSection}
+          onRefresh={handleRefresh}
+          onNavigateToDevices={() => router.push("/devices")}
+          deviceId={String(device.id)}
+        />
       </div>
-
-      <EditDeviceDialog
-        device={device}
-        open={editDialogOpen}
-        onOpenChange={setEditDialogOpen}
-        onDeviceUpdated={fetchDevice}
-      />
-
-      <DeviceCommandPalette
-        open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        activeSection={activeSection || "interfaces"}
-        onSectionChange={setActiveSection}
-        onRefresh={handleRefresh}
-        onNavigateToDevices={() => router.push("/devices")}
-        deviceId={String(device.id)}
-      />
-    </div>
+    </StagingProvider>
   )
 }
