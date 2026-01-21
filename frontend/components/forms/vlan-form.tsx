@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Loader2, AlertCircle } from "lucide-react"
+import { useState, useEffect, useMemo } from "react"
+import { Loader2, AlertCircle, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,9 +13,12 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SelectGroup,
+  SelectLabel,
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional, StagedResource } from "@/contexts/staging-context"
 
 interface VlanData {
   id?: string
@@ -46,6 +49,14 @@ export function VlanForm({
   onCancel,
 }: VlanFormProps) {
   const isEditing = !!vlan
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
+  // Get staged bridges to show as possible parent interfaces
+  const stagedBridges = useMemo((): StagedResource[] => {
+    if (!staging || !stagingEnabled) return []
+    return staging.getStagedResources("/interface/bridge")
+  }, [staging, stagingEnabled])
 
   // Form state
   const [name, setName] = useState("")
@@ -127,21 +138,49 @@ export function VlanForm({
         data.disabled = disabled ? "true" : "false"
       }
 
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/vlan",
-        action: isEditing ? "set" : "add",
-        id: isEditing ? (vlan?.id || vlan?.[".id"]) : undefined,
-        data,
-      })
+      // Check if staging mode is enabled
+      if (stagingEnabled && staging) {
+        const description = isEditing
+          ? `Update VLAN ${name} (ID ${vlanId})`
+          : `Create VLAN ${name} (ID ${vlanId}) on ${parentInterface}`
 
-      if (result.success) {
-        toast({
-          title: isEditing ? "VLAN Updated" : "VLAN Created",
-          description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
-        })
-        onSuccess()
+        const stagedChange = await staging.stageChange(
+          {
+            resource: "/interface/vlan",
+            action: isEditing ? "set" : "add",
+            resource_item_id: isEditing ? (vlan?.id || vlan?.[".id"]) : undefined,
+            data,
+            original_state: isEditing ? vlan as Record<string, any> : undefined,
+            description,
+          },
+          description
+        )
+
+        if (stagedChange) {
+          toast({
+            title: "Change Staged",
+            description: `${isEditing ? "Update" : "Create"} VLAN ${name} has been added to the staging queue.`,
+          })
+          onSuccess()
+        }
       } else {
-        setError(result.error || "Operation failed")
+        // Direct execution (staging disabled)
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/vlan",
+          action: isEditing ? "set" : "add",
+          id: isEditing ? (vlan?.id || vlan?.[".id"]) : undefined,
+          data,
+        })
+
+        if (result.success) {
+          toast({
+            title: isEditing ? "VLAN Updated" : "VLAN Created",
+            description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
+          })
+          onSuccess()
+        } else {
+          setError(result.error || "Operation failed")
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Operation failed")
@@ -202,15 +241,37 @@ export function VlanForm({
                 <SelectValue placeholder="Select interface" />
               </SelectTrigger>
               <SelectContent>
-                {interfaces.map((iface) => (
-                  <SelectItem key={iface} value={iface}>
-                    {iface}
-                  </SelectItem>
-                ))}
+                {interfaces.length > 0 && (
+                  <SelectGroup>
+                    {stagedBridges.length > 0 && <SelectLabel>Available</SelectLabel>}
+                    {interfaces.map((iface) => (
+                      <SelectItem key={iface} value={iface}>
+                        {iface}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {stagedBridges.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel className="flex items-center gap-1.5">
+                      <GitBranch className="h-3 w-3" />
+                      Staged Bridges
+                    </SelectLabel>
+                    {stagedBridges.map((sb) => (
+                      <SelectItem key={`staged-${sb.id}`} value={sb.name}>
+                        <span className="flex items-center gap-1.5">
+                          {sb.name}
+                          <span className="text-xs text-muted-foreground">(staged)</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
               The physical or logical interface to create this VLAN on
+              {stagedBridges.length > 0 && " (includes staged bridges)"}
             </p>
           </div>
 
@@ -294,6 +355,12 @@ export function VlanForm({
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-3 pt-2">
+        {stagingEnabled && (
+          <div className="flex items-center gap-1.5 text-sm text-muted-foreground mr-auto">
+            <GitBranch className="h-4 w-4" />
+            <span>Staging mode enabled</span>
+          </div>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -304,7 +371,14 @@ export function VlanForm({
         </Button>
         <Button type="submit" disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-          {isEditing ? "Save Changes" : "Create VLAN"}
+          {stagingEnabled ? (
+            <>
+              <GitBranch className="h-4 w-4 mr-2" />
+              {isEditing ? "Stage Changes" : "Stage VLAN"}
+            </>
+          ) : (
+            isEditing ? "Save Changes" : "Create VLAN"
+          )}
         </Button>
       </div>
     </form>

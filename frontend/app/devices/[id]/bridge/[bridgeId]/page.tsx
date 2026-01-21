@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { ResourcePageHeader } from "@/components/resource-page-header"
 import { BridgeForm } from "@/components/forms/bridge-form"
+import { StagingProvider } from "@/contexts/staging-context"
 import { api, Device } from "@/lib/api"
 
 interface BridgeData {
@@ -118,32 +119,34 @@ export default function EditBridgePage() {
   const bridgeName = bridge?.name || "Bridge"
 
   return (
-    <div className="relative min-h-screen w-full bg-background text-foreground">
-      <Header />
+    <StagingProvider deviceId={deviceId}>
+      <div className="relative min-h-screen w-full bg-background text-foreground">
+        <Header />
 
-      <main className="pt-14 pb-8">
-        <div className="max-w-4xl mx-auto px-4 py-6">
-          <ResourcePageHeader
-            breadcrumbs={[
-              { label: "Devices", href: "/devices" },
-              { label: deviceName, href: `/devices/${deviceId}` },
-              { label: "Bridge", href: `/devices/${deviceId}?section=bridge` },
-              { label: bridgeName },
-            ]}
-            title={`Edit ${bridgeName}`}
-            description="Modify bridge interface settings."
-          />
-
-          <div className="mt-8">
-            <BridgeForm
-              deviceId={deviceId}
-              bridge={bridge}
-              onSuccess={handleSuccess}
-              onCancel={handleCancel}
+        <main className="pt-14 pb-8">
+          <div className="max-w-4xl mx-auto px-4 py-6">
+            <ResourcePageHeader
+              breadcrumbs={[
+                { label: "Devices", href: "/devices" },
+                { label: deviceName, href: `/devices/${deviceId}` },
+                { label: "Bridge", href: `/devices/${deviceId}?section=bridge` },
+                { label: bridgeName },
+              ]}
+              title={`Edit ${bridgeName}`}
+              description="Modify bridge interface settings."
             />
+
+            <div className="mt-8">
+              <BridgeForm
+                deviceId={deviceId}
+                bridge={bridge}
+                onSuccess={handleSuccess}
+                onCancel={handleCancel}
+              />
+            </div>
           </div>
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+    </StagingProvider>
   )
 }

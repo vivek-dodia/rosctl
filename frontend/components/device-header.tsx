@@ -7,6 +7,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Button } from "@/components/ui/button"
 import { Status } from "@/components/ui/status"
 import { useAuth } from "@/contexts/auth-context"
+import { StagingModeToggle } from "@/components/staging-mode-toggle"
+import { useStagingOptional } from "@/contexts/staging-context"
 
 interface DeviceHeaderProps {
   device: Device
@@ -18,6 +20,7 @@ interface DeviceHeaderProps {
 
 export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing }: DeviceHeaderProps) {
   const { canManageDevices } = useAuth()
+  const staging = useStagingOptional()
   const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
   // Display name priority: identity > name > host
@@ -64,6 +67,9 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
       </div>
 
       <div className="flex items-center gap-2">
+        {staging && canManageDevices && (
+          <StagingModeToggle />
+        )}
         {onRefresh && (
           <Button variant="outline" size="sm" className="px-2 bg-transparent" onClick={onRefresh} disabled={isRefreshing}>
             <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />

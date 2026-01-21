@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { ResourcePageHeader } from "@/components/resource-page-header"
 import { VlanForm } from "@/components/forms/vlan-form"
+import { StagingProvider } from "@/contexts/staging-context"
 import { api, Device } from "@/lib/api"
 
 interface VlanData {
@@ -115,33 +116,35 @@ export default function EditVlanPage() {
   const vlanName = vlan?.name || "VLAN"
 
   return (
-    <div className="relative min-h-screen w-full bg-background text-foreground">
-      <Header />
+    <StagingProvider deviceId={deviceId}>
+      <div className="relative min-h-screen w-full bg-background text-foreground">
+        <Header />
 
-      <main className="pt-14 pb-8">
-        <div className="max-w-4xl mx-auto px-4 py-6">
-          <ResourcePageHeader
-            breadcrumbs={[
-              { label: "Devices", href: "/devices" },
-              { label: deviceName, href: `/devices/${deviceId}` },
-              { label: "VLANs", href: `/devices/${deviceId}?section=vlans` },
-              { label: vlanName },
-            ]}
-            title={`Edit ${vlanName}`}
-            description="Modify the VLAN interface settings."
-          />
-
-          <div className="mt-8">
-            <VlanForm
-              deviceId={deviceId}
-              vlan={vlan}
-              interfaces={interfaces}
-              onSuccess={handleSuccess}
-              onCancel={handleCancel}
+        <main className="pt-14 pb-8">
+          <div className="max-w-4xl mx-auto px-4 py-6">
+            <ResourcePageHeader
+              breadcrumbs={[
+                { label: "Devices", href: "/devices" },
+                { label: deviceName, href: `/devices/${deviceId}` },
+                { label: "VLANs", href: `/devices/${deviceId}?section=vlans` },
+                { label: vlanName },
+              ]}
+              title={`Edit ${vlanName}`}
+              description="Modify the VLAN interface settings."
             />
+
+            <div className="mt-8">
+              <VlanForm
+                deviceId={deviceId}
+                vlan={vlan}
+                interfaces={interfaces}
+                onSuccess={handleSuccess}
+                onCancel={handleCancel}
+              />
+            </div>
           </div>
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+    </StagingProvider>
   )
 }

@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
-import { Loader2, RefreshCw, Layers, Search, X, Plus, Pencil, Trash2, Power, PowerOff, MoreHorizontal } from "lucide-react"
+import { Loader2, RefreshCw, Layers, Search, X, Plus, Pencil, Trash2, Power, PowerOff, MoreHorizontal, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional } from "@/contexts/staging-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,6 +77,9 @@ interface BridgeSectionProps {
 type TabType = "bridges" | "ports"
 
 export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
   const [bridges, setBridges] = useState<BridgeData[]>([])
   const [ports, setPorts] = useState<BridgePortData[]>([])
   const [loading, setLoading] = useState(true)
@@ -224,24 +228,49 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
     setActionLoading(portId)
     try {
       const action = isDisabled(port) ? "enable" : "disable"
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/bridge/port",
-        action,
-        id: portId,
-      })
 
-      if (result.success) {
-        toast({
-          title: `Port ${action === "enable" ? "Enabled" : "Disabled"}`,
-          description: `${port.interface} has been ${action}d.`,
-        })
-        fetchData("ports", false)
+      if (stagingEnabled && staging) {
+        const result = await staging.stageChange(
+          {
+            resource: "/interface/bridge/port",
+            action,
+            resource_item_id: portId,
+          },
+          `${action === "enable" ? "Enable" : "Disable"} port ${port.interface}`
+        )
+
+        if (result) {
+          toast({
+            title: "Change Staged",
+            description: `${action === "enable" ? "Enable" : "Disable"} ${port.interface} has been queued for review.`,
+          })
+        } else {
+          toast({
+            title: "Staging Failed",
+            description: `Failed to stage ${action} operation`,
+            variant: "destructive",
+          })
+        }
       } else {
-        toast({
-          title: "Operation Failed",
-          description: result.error || `Failed to ${action} port`,
-          variant: "destructive",
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge/port",
+          action,
+          id: portId,
         })
+
+        if (result.success) {
+          toast({
+            title: `Port ${action === "enable" ? "Enabled" : "Disabled"}`,
+            description: `${port.interface} has been ${action}d.`,
+          })
+          fetchData("ports", false)
+        } else {
+          toast({
+            title: "Operation Failed",
+            description: result.error || `Failed to ${action} port`,
+            variant: "destructive",
+          })
+        }
       }
     } catch (err) {
       toast({
@@ -261,24 +290,49 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
     setActionLoading(bridgeId)
     try {
       const action = isDisabled(bridge) ? "enable" : "disable"
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/bridge",
-        action,
-        id: bridgeId,
-      })
 
-      if (result.success) {
-        toast({
-          title: `Bridge ${action === "enable" ? "Enabled" : "Disabled"}`,
-          description: `${bridge.name} has been ${action}d.`,
-        })
-        fetchData("bridges", false)
+      if (stagingEnabled && staging) {
+        const result = await staging.stageChange(
+          {
+            resource: "/interface/bridge",
+            action,
+            resource_item_id: bridgeId,
+          },
+          `${action === "enable" ? "Enable" : "Disable"} bridge ${bridge.name}`
+        )
+
+        if (result) {
+          toast({
+            title: "Change Staged",
+            description: `${action === "enable" ? "Enable" : "Disable"} ${bridge.name} has been queued for review.`,
+          })
+        } else {
+          toast({
+            title: "Staging Failed",
+            description: `Failed to stage ${action} operation`,
+            variant: "destructive",
+          })
+        }
       } else {
-        toast({
-          title: "Operation Failed",
-          description: result.error || `Failed to ${action} bridge`,
-          variant: "destructive",
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge",
+          action,
+          id: bridgeId,
         })
+
+        if (result.success) {
+          toast({
+            title: `Bridge ${action === "enable" ? "Enabled" : "Disabled"}`,
+            description: `${bridge.name} has been ${action}d.`,
+          })
+          fetchData("bridges", false)
+        } else {
+          toast({
+            title: "Operation Failed",
+            description: result.error || `Failed to ${action} bridge`,
+            variant: "destructive",
+          })
+        }
       }
     } catch (err) {
       toast({
@@ -300,38 +354,77 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
     let successCount = 0
     let failCount = 0
 
-    for (const id of ids) {
-      try {
-        const result = await api.resourceAction(deviceId, {
-          resource: "/interface/bridge/port",
-          action: action === "delete" ? "remove" : action,
-          id,
-        })
-        if (result.success) {
-          successCount++
-        } else {
+    if (stagingEnabled && staging) {
+      for (const id of ids) {
+        const port = ports.find(p => getPortId(p) === id)
+        try {
+          const result = await staging.stageChange(
+            {
+              resource: "/interface/bridge/port",
+              action: action === "delete" ? "remove" : action,
+              resource_item_id: id,
+            },
+            `${action === "delete" ? "Delete" : action === "enable" ? "Enable" : "Disable"} port ${port?.interface || id}`
+          )
+          if (result) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
           failCount++
         }
-      } catch {
-        failCount++
       }
-    }
 
-    setBulkActionLoading(false)
-    setSelectedIds(new Set())
-    fetchData("ports", false)
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
 
-    if (failCount === 0) {
-      toast({
-        title: "Bulk Action Completed",
-        description: `Successfully ${action === "delete" ? "deleted" : action + "d"} ${successCount} port${successCount > 1 ? "s" : ""}.`,
-      })
+      if (failCount === 0) {
+        toast({
+          title: "Changes Staged",
+          description: `${successCount} port ${action === "delete" ? "deletion" : action}${successCount > 1 ? "s" : ""} queued for review.`,
+        })
+      } else {
+        toast({
+          title: "Staging Partially Completed",
+          description: `${successCount} staged, ${failCount} failed.`,
+          variant: "destructive",
+        })
+      }
     } else {
-      toast({
-        title: "Bulk Action Partially Completed",
-        description: `${successCount} succeeded, ${failCount} failed.`,
-        variant: "destructive",
-      })
+      for (const id of ids) {
+        try {
+          const result = await api.resourceAction(deviceId, {
+            resource: "/interface/bridge/port",
+            action: action === "delete" ? "remove" : action,
+            id,
+          })
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
+          failCount++
+        }
+      }
+
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      fetchData("ports", false)
+
+      if (failCount === 0) {
+        toast({
+          title: "Bulk Action Completed",
+          description: `Successfully ${action === "delete" ? "deleted" : action + "d"} ${successCount} port${successCount > 1 ? "s" : ""}.`,
+        })
+      } else {
+        toast({
+          title: "Bulk Action Partially Completed",
+          description: `${successCount} succeeded, ${failCount} failed.`,
+          variant: "destructive",
+        })
+      }
     }
   }
 
@@ -344,38 +437,77 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
     let successCount = 0
     let failCount = 0
 
-    for (const id of ids) {
-      try {
-        const result = await api.resourceAction(deviceId, {
-          resource: "/interface/bridge",
-          action: action === "delete" ? "remove" : action,
-          id,
-        })
-        if (result.success) {
-          successCount++
-        } else {
+    if (stagingEnabled && staging) {
+      for (const id of ids) {
+        const bridge = bridges.find(b => getBridgeId(b) === id)
+        try {
+          const result = await staging.stageChange(
+            {
+              resource: "/interface/bridge",
+              action: action === "delete" ? "remove" : action,
+              resource_item_id: id,
+            },
+            `${action === "delete" ? "Delete" : action === "enable" ? "Enable" : "Disable"} bridge ${bridge?.name || id}`
+          )
+          if (result) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
           failCount++
         }
-      } catch {
-        failCount++
       }
-    }
 
-    setBulkActionLoading(false)
-    setSelectedBridgeIds(new Set())
-    fetchData("bridges", false)
+      setBulkActionLoading(false)
+      setSelectedBridgeIds(new Set())
 
-    if (failCount === 0) {
-      toast({
-        title: "Bulk Action Completed",
-        description: `Successfully ${action === "delete" ? "deleted" : action + "d"} ${successCount} bridge${successCount > 1 ? "s" : ""}.`,
-      })
+      if (failCount === 0) {
+        toast({
+          title: "Changes Staged",
+          description: `${successCount} bridge ${action === "delete" ? "deletion" : action}${successCount > 1 ? "s" : ""} queued for review.`,
+        })
+      } else {
+        toast({
+          title: "Staging Partially Completed",
+          description: `${successCount} staged, ${failCount} failed.`,
+          variant: "destructive",
+        })
+      }
     } else {
-      toast({
-        title: "Bulk Action Partially Completed",
-        description: `${successCount} succeeded, ${failCount} failed.`,
-        variant: "destructive",
-      })
+      for (const id of ids) {
+        try {
+          const result = await api.resourceAction(deviceId, {
+            resource: "/interface/bridge",
+            action: action === "delete" ? "remove" : action,
+            id,
+          })
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
+          failCount++
+        }
+      }
+
+      setBulkActionLoading(false)
+      setSelectedBridgeIds(new Set())
+      fetchData("bridges", false)
+
+      if (failCount === 0) {
+        toast({
+          title: "Bulk Action Completed",
+          description: `Successfully ${action === "delete" ? "deleted" : action + "d"} ${successCount} bridge${successCount > 1 ? "s" : ""}.`,
+        })
+      } else {
+        toast({
+          title: "Bulk Action Partially Completed",
+          description: `${successCount} succeeded, ${failCount} failed.`,
+          variant: "destructive",
+        })
+      }
     }
   }
 
@@ -388,19 +520,33 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
   }
 
   const handleDeleteBridgeSuccess = () => {
-    toast({
-      title: "Bridge Deleted",
-      description: `${deletingBridge?.name || "Bridge"} has been deleted.`,
-    })
-    fetchData("bridges", false)
+    if (stagingEnabled) {
+      toast({
+        title: "Delete Staged",
+        description: `Deletion of ${deletingBridge?.name || "Bridge"} has been queued for review.`,
+      })
+    } else {
+      toast({
+        title: "Bridge Deleted",
+        description: `${deletingBridge?.name || "Bridge"} has been deleted.`,
+      })
+      fetchData("bridges", false)
+    }
   }
 
   const handleDeleteSuccess = () => {
-    toast({
-      title: "Bridge Port Deleted",
-      description: `${deletingPort?.interface || "Port"} has been removed from bridge.`,
-    })
-    fetchData("ports", false)
+    if (stagingEnabled) {
+      toast({
+        title: "Delete Staged",
+        description: `Deletion of ${deletingPort?.interface || "Port"} has been queued for review.`,
+      })
+    } else {
+      toast({
+        title: "Bridge Port Deleted",
+        description: `${deletingPort?.interface || "Port"} has been removed from bridge.`,
+      })
+      fetchData("ports", false)
+    }
   }
 
   if (loading) {
@@ -495,6 +641,15 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
           <span className="text-sm text-foreground font-medium">
             {selectedBridgeIds.size} selected
           </span>
+          {stagingEnabled && (
+            <>
+              <div className="h-4 w-px bg-border" />
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <GitBranch className="h-3 w-3" />
+                Staging
+              </span>
+            </>
+          )}
           <div className="h-4 w-px bg-border" />
           <Button
             variant="ghost"
@@ -503,7 +658,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
             disabled={bulkActionLoading}
           >
             <Power className="h-4 w-4 mr-1" />
-            Enable
+            {stagingEnabled ? "Stage Enable" : "Enable"}
           </Button>
           <Button
             variant="ghost"
@@ -512,17 +667,17 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
             disabled={bulkActionLoading}
           >
             <PowerOff className="h-4 w-4 mr-1" />
-            Disable
+            {stagingEnabled ? "Stage Disable" : "Disable"}
           </Button>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => handleBulkBridgeAction("delete")}
             disabled={bulkActionLoading}
-            className="text-destructive hover:text-destructive"
+            className={stagingEnabled ? "" : "text-destructive hover:text-destructive"}
           >
-            <Trash2 className="h-4 w-4 mr-1" />
-            Delete
+            {stagingEnabled ? <GitBranch className="h-4 w-4 mr-1" /> : <Trash2 className="h-4 w-4 mr-1" />}
+            {stagingEnabled ? "Stage Delete" : "Delete"}
           </Button>
           <div className="flex-1" />
           <Button
@@ -543,6 +698,15 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
           <span className="text-sm text-foreground font-medium">
             {selectedIds.size} selected
           </span>
+          {stagingEnabled && (
+            <>
+              <div className="h-4 w-px bg-border" />
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <GitBranch className="h-3 w-3" />
+                Staging
+              </span>
+            </>
+          )}
           <div className="h-4 w-px bg-border" />
           <Button
             variant="ghost"
@@ -551,7 +715,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
             disabled={bulkActionLoading}
           >
             <Power className="h-4 w-4 mr-1" />
-            Enable
+            {stagingEnabled ? "Stage Enable" : "Enable"}
           </Button>
           <Button
             variant="ghost"
@@ -560,17 +724,17 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
             disabled={bulkActionLoading}
           >
             <PowerOff className="h-4 w-4 mr-1" />
-            Disable
+            {stagingEnabled ? "Stage Disable" : "Disable"}
           </Button>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => handleBulkAction("delete")}
             disabled={bulkActionLoading}
-            className="text-destructive hover:text-destructive"
+            className={stagingEnabled ? "" : "text-destructive hover:text-destructive"}
           >
-            <Trash2 className="h-4 w-4 mr-1" />
-            Delete
+            {stagingEnabled ? <GitBranch className="h-4 w-4 mr-1" /> : <Trash2 className="h-4 w-4 mr-1" />}
+            {stagingEnabled ? "Stage Delete" : "Delete"}
           </Button>
           <div className="flex-1" />
           <Button
@@ -710,22 +874,31 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                                 {isDisabled(bridge) ? (
                                   <>
                                     <Power className="h-4 w-4 mr-2" />
-                                    Enable
+                                    {stagingEnabled ? "Stage Enable" : "Enable"}
                                   </>
                                 ) : (
                                   <>
                                     <PowerOff className="h-4 w-4 mr-2" />
-                                    Disable
+                                    {stagingEnabled ? "Stage Disable" : "Disable"}
                                   </>
                                 )}
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 onClick={() => handleDeleteBridge(bridge)}
-                                className="text-destructive focus:text-destructive"
+                                className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
                               >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
+                                {stagingEnabled ? (
+                                  <>
+                                    <GitBranch className="h-4 w-4 mr-2" />
+                                    Stage Delete
+                                  </>
+                                ) : (
+                                  <>
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Delete
+                                  </>
+                                )}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -866,22 +1039,31 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                                 {isDisabled(port) ? (
                                   <>
                                     <Power className="h-4 w-4 mr-2" />
-                                    Enable
+                                    {stagingEnabled ? "Stage Enable" : "Enable"}
                                   </>
                                 ) : (
                                   <>
                                     <PowerOff className="h-4 w-4 mr-2" />
-                                    Disable
+                                    {stagingEnabled ? "Stage Disable" : "Disable"}
                                   </>
                                 )}
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 onClick={() => handleDeletePort(port)}
-                                className="text-destructive focus:text-destructive"
+                                className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
                               >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
+                                {stagingEnabled ? (
+                                  <>
+                                    <GitBranch className="h-4 w-4 mr-2" />
+                                    Stage Delete
+                                  </>
+                                ) : (
+                                  <>
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Delete
+                                  </>
+                                )}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
