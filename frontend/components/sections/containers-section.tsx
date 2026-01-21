@@ -22,6 +22,7 @@ interface ContainerData {
 
 interface ContainersSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function ContainersSection({ deviceId }: ContainersSectionProps) {

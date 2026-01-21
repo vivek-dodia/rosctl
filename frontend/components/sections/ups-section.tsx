@@ -27,6 +27,7 @@ interface UpsStatus {
 
 interface UpsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function UpsSection({ deviceId }: UpsSectionProps) {

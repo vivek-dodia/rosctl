@@ -28,6 +28,7 @@ interface SnmpCommunity {
 
 interface SnmpSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "settings" | "communities"

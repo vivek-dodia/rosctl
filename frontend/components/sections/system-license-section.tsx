@@ -18,6 +18,7 @@ interface License {
 
 interface SystemLicenseSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemLicenseSection({ deviceId }: SystemLicenseSectionProps) {

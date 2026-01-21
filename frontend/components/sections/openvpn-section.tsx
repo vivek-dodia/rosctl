@@ -32,6 +32,7 @@ interface OvpnActive {
 
 interface OpenVpnSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "active" | "server"

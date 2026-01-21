@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 
 interface SystemBackupSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemBackupSection({ deviceId }: SystemBackupSectionProps) {

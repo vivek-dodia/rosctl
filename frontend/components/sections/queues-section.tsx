@@ -46,6 +46,7 @@ interface TreeQueueData {
 
 interface QueuesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "simple" | "tree"

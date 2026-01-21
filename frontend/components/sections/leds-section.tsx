@@ -21,6 +21,7 @@ interface Led {
 
 interface LedsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function LedsSection({ deviceId }: LedsSectionProps) {

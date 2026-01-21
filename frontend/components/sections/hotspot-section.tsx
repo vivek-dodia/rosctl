@@ -33,6 +33,7 @@ interface HotspotActive {
 
 interface HotspotSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "active" | "users"

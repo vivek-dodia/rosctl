@@ -34,6 +34,7 @@ interface SwitchVlan {
 interface SwitchOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "chip" | "ports" | "vlans"

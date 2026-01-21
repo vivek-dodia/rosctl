@@ -28,6 +28,7 @@ interface LoraInterface {
 
 interface IotSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "bluetooth" | "lora"

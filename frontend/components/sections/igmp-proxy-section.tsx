@@ -25,6 +25,7 @@ interface IgmpProxyMfc {
 
 interface IgmpProxySectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "interfaces" | "mfc"

@@ -82,6 +82,7 @@ interface PimInterface {
 interface RoutingOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "bgp" | "ospf" | "bfd" | "tables" | "filters" | "mpls" | "pim"

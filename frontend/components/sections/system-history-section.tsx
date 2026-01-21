@@ -18,6 +18,7 @@ interface HistoryEntry {
 
 interface SystemHistorySectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemHistorySection({ deviceId }: SystemHistorySectionProps) {

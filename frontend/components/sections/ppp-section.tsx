@@ -33,6 +33,7 @@ interface PPPActive {
 
 interface PPPSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "active" | "secrets"

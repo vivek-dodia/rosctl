@@ -26,6 +26,7 @@ interface SmsMessage {
 
 interface SmsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "settings" | "inbox"

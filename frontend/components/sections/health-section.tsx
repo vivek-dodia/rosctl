@@ -15,6 +15,7 @@ interface HealthData {
 
 interface HealthSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 function getHealthIcon(name: string = "") {

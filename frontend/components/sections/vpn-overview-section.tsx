@@ -51,6 +51,7 @@ interface L2tpServer {
 interface VpnOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "wireguard" | "ipsec" | "ppp" | "l2tp"

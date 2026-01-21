@@ -24,6 +24,7 @@ interface IpPoolUsed {
 
 interface IpPoolsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "pools" | "used"

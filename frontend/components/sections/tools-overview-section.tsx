@@ -39,6 +39,7 @@ interface Graphing {
 interface ToolsOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "netwatch" | "traffic" | "email" | "graphing"

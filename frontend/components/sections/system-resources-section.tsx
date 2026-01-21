@@ -29,6 +29,7 @@ interface ResourceData {
 
 interface SystemResourcesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemResourcesSection({ deviceId }: SystemResourcesSectionProps) {

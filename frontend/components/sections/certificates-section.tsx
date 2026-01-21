@@ -77,6 +77,7 @@ interface CertificateData {
 
 interface CertificatesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function CertificatesSection({ deviceId }: CertificatesSectionProps) {

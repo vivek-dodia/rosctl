@@ -26,6 +26,7 @@ interface VrrpInterface {
 
 interface VrrpSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function VrrpSection({ deviceId }: VrrpSectionProps) {

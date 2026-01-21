@@ -26,6 +26,7 @@ interface BfdSession {
 
 interface BfdSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function BfdSection({ deviceId }: BfdSectionProps) {

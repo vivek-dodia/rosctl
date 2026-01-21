@@ -30,6 +30,7 @@ interface PingResult {
 
 interface ToolsSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "netwatch" | "ping"

@@ -46,12 +46,9 @@ interface LicenseData {
 }
 
 interface HealthData {
-  temperature?: string
-  voltage?: string
-  cpu_temperature?: string
-  board_temperature?: string
-  fan_speed?: string
-  power_consumption?: string
+  name?: string
+  value?: string
+  type?: string
 }
 
 interface ClockData {
@@ -62,6 +59,7 @@ interface ClockData {
 
 interface SystemOverviewSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function SystemOverviewSection({ deviceId }: SystemOverviewSectionProps) {

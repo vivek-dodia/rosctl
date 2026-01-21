@@ -69,6 +69,7 @@ interface BridgeInterface {
 interface InterfacesOverviewSectionProps {
   deviceId: number
   onNavigate?: (section: string) => void
+  refreshKey?: number
 }
 
 type TabType = "all" | "ethernet" | "vlan" | "bonding" | "bridge" | "wireless" | "tunnel"

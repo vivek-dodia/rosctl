@@ -36,6 +36,7 @@ interface CapsManRegistration {
 
 interface CapsManSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "interfaces" | "registrations"

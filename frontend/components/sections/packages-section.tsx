@@ -17,6 +17,7 @@ interface PackageData {
 
 interface PackagesSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function PackagesSection({ deviceId }: PackagesSectionProps) {

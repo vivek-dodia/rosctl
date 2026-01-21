@@ -20,6 +20,7 @@ interface WatchdogSettings {
 
 interface WatchdogSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function WatchdogSection({ deviceId }: WatchdogSectionProps) {

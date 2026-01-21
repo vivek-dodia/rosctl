@@ -34,6 +34,7 @@ interface IPv6Route {
 
 interface IPv6SectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 type TabType = "addresses" | "routes"

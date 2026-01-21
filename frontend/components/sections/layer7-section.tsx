@@ -15,6 +15,7 @@ interface Layer7Protocol {
 
 interface Layer7SectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function Layer7Section({ deviceId }: Layer7SectionProps) {

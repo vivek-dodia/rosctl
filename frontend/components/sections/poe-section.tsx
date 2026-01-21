@@ -18,6 +18,7 @@ interface PoePort {
 
 interface PoeSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function PoeSection({ deviceId }: PoeSectionProps) {

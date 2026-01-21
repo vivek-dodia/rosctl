@@ -19,6 +19,7 @@ interface EmailSettings {
 
 interface EmailSectionProps {
   deviceId: number
+  refreshKey?: number
 }
 
 export function EmailSection({ deviceId }: EmailSectionProps) {
