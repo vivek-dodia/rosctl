@@ -74,11 +74,11 @@ export default function LandingPage() {
           </div>
 
           {/* Modes */}
-          <div className="flex items-center gap-4 mb-12 font-mono text-sm text-neutral-500">
+          <div className="flex items-center gap-4 mb-12 font-mono text-sm text-neutral-400">
             <span>MODES: DIRECT</span>
-            <span className="text-neutral-700">/</span>
+            <span className="text-neutral-600">/</span>
             <span>MQTT</span>
-            <span className="text-neutral-700">/</span>
+            <span className="text-neutral-600">/</span>
             <span>CONTAINER</span>
           </div>
 
@@ -86,17 +86,17 @@ export default function LandingPage() {
           <div className="flex items-center gap-4">
             <Link
               href="/login"
-              className="group relative px-8 py-4 border border-neutral-700 hover:border-neutral-500 transition-colors duration-300"
+              className="group relative px-8 py-4 border border-neutral-600 hover:border-neutral-400 transition-colors duration-300"
             >
-              <span className="font-mono text-sm tracking-widest text-neutral-300 group-hover:text-white transition-colors">
+              <span className="font-mono text-sm tracking-widest text-neutral-200 group-hover:text-white transition-colors">
                 LOGIN
               </span>
             </Link>
             <Link
               href="/docs"
-              className="group relative px-8 py-4 border border-neutral-700 hover:border-neutral-500 transition-colors duration-300"
+              className="group relative px-8 py-4 border border-neutral-600 hover:border-neutral-400 transition-colors duration-300"
             >
-              <span className="font-mono text-sm tracking-widest text-neutral-300 group-hover:text-white transition-colors">
+              <span className="font-mono text-sm tracking-widest text-neutral-200 group-hover:text-white transition-colors">
                 DOCS
               </span>
             </Link>

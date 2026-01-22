@@ -362,12 +362,12 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
     setIsFullscreen(!isFullscreen)
   }
 
-  // Theme-aware colors
+  // Theme-aware colors - improved dark mode visibility
   const bgMain = isDark ? "bg-[#0c0c0c]" : "bg-[#fafafa]"
   const bgTitleBar = isDark ? "bg-[#1a1a1a]" : "bg-[#e8e8e8]"
   const borderColor = isDark ? "border-neutral-800" : "border-neutral-300"
-  const textMuted = isDark ? "text-neutral-500" : "text-neutral-500"
-  const textSubtle = isDark ? "text-neutral-600" : "text-neutral-400"
+  const textMuted = isDark ? "text-neutral-400" : "text-neutral-500"
+  const textSubtle = isDark ? "text-neutral-500" : "text-neutral-400"
   const hoverBg = isDark ? "hover:bg-neutral-800" : "hover:bg-neutral-200"
 
   return (
@@ -402,7 +402,7 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
 
         {/* Title */}
         <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-          <span className={cn("text-sm font-medium", isDark ? "text-neutral-400" : "text-neutral-600")}>
+          <span className={cn("text-sm font-medium", isDark ? "text-neutral-300" : "text-neutral-600")}>
             {deviceName || `Device ${deviceId}`}
           </span>
           <span className={cn("text-xs", textSubtle)}>

@@ -26,7 +26,7 @@ const dotVariants = cva(
         offline: "bg-red-500",
         busy: "bg-amber-500",
         away: "bg-yellow-500",
-        unknown: "bg-neutral-400",
+        unknown: "bg-neutral-500",
       },
       size: {
         sm: "h-1.5 w-1.5",
