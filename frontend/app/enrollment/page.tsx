@@ -14,7 +14,10 @@ import {
   RefreshCw,
   Key,
   Clock,
-  Server
+  Server,
+  ExternalLink,
+  Box,
+  Radio
 } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 
@@ -310,16 +313,55 @@ export default function EnrollmentPage() {
                               <span className="font-medium">
                                 {device.identity || device.serial}
                               </span>
-                              {device.identity && (
+                              {device.identity && device.source !== "netbox" && (
                                 <span className="text-xs text-muted-foreground font-mono">
                                   ({device.serial})
                                 </span>
                               )}
+                              {/* Source badge */}
+                              {device.source === "netbox" ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-purple-500/20 text-purple-400 border border-purple-500/30">
+                                  <Box className="h-3 w-3" />
+                                  NetBox
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                                  <Radio className="h-3 w-3" />
+                                  Agent
+                                </span>
+                              )}
+                              {/* External link to NetBox */}
+                              {device.source === "netbox" && device.netbox_url && (
+                                <a
+                                  href={device.netbox_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1 text-muted-foreground hover:text-foreground transition-colors"
+                                  title="Open in NetBox"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
                             </div>
-                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground flex-wrap">
+                              {/* IP Address for NetBox devices */}
+                              {device.source === "netbox" && device.ip_address && (
+                                <span className="font-mono">{device.ip_address}</span>
+                              )}
                               {device.board && <span>{device.board}</span>}
+                              {/* Platform for NetBox devices */}
+                              {device.source === "netbox" && device.platform && (
+                                <span>{device.platform}</span>
+                              )}
                               {device.version && <span>v{device.version}</span>}
                               {device.architecture && <span>{device.architecture}</span>}
+                              {/* Site and Location for NetBox devices */}
+                              {device.source === "netbox" && device.netbox_site_name && (
+                                <span>{device.netbox_site_name}</span>
+                              )}
+                              {device.source === "netbox" && device.netbox_location && (
+                                <span className="text-muted-foreground/70">{device.netbox_location}</span>
+                              )}
                               <span className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
                                 First seen {formatDistanceToNow(new Date(device.first_seen), { addSuffix: true })}

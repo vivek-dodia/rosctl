@@ -109,11 +109,22 @@ class PendingDevice(Base):
     enrollment_key: Mapped[str] = mapped_column(String(64), nullable=False)
     org_id: Mapped[str] = mapped_column(String(50), default="default")
 
+    # Source: "agent" for MQTT/WebSocket agents, "netbox" for NetBox imports
+    source: Mapped[str] = mapped_column(String(20), default="agent")
+
     # Device info from registration
     board: Mapped[str | None] = mapped_column(String(100), nullable=True)
     version: Mapped[str | None] = mapped_column(String(50), nullable=True)
     identity: Mapped[str | None] = mapped_column(String(255), nullable=True)
     architecture: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # NetBox-specific fields
+    netbox_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    netbox_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    platform: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    netbox_site_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    netbox_location: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Full registration payload
     payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)

@@ -30,6 +30,7 @@ from app.core.security import get_password_hash
 from app.core.mqtt_client import mqtt_client
 from app.core.mqtt_handlers import register_handlers
 from app.core.health_scheduler import health_scheduler
+from app.core.netbox_scheduler import netbox_scheduler
 from app.core.rate_limiter import limiter
 
 config = get_settings()
@@ -69,9 +70,15 @@ async def lifespan(app: FastAPI):
     await health_scheduler.start()
     logger.info("Health check scheduler started")
 
+    # Start NetBox sync scheduler
+    await netbox_scheduler.start()
+    logger.info("NetBox scheduler started")
+
     yield
 
     # Shutdown
+    await netbox_scheduler.stop()
+    logger.info("NetBox scheduler stopped")
     await health_scheduler.stop()
     logger.info("Health check scheduler stopped")
     await mqtt_client.stop()

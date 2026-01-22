@@ -1,0 +1,247 @@
+"""Background scheduler for NetBox device synchronization."""
+import asyncio
+import logging
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+from app.database import async_session_maker
+from app.models import PendingDevice
+from app.core.netbox_client import NetBoxClient
+from app.core.security import decrypt_credential
+from app.core.system_logger import system_logger
+
+logger = logging.getLogger(__name__)
+
+# Default sync interval in minutes
+DEFAULT_SYNC_INTERVAL = 30
+
+
+async def get_setting_value(session, key: str, default: str = "") -> str:
+    """Get a setting value from the database."""
+    from app.models import SystemSettings
+    result = await session.execute(
+        select(SystemSettings).where(SystemSettings.key == key)
+    )
+    setting = result.scalar_one_or_none()
+    return setting.value if setting else default
+
+
+class NetBoxScheduler:
+    """Background scheduler for periodic NetBox device sync."""
+
+    def __init__(self):
+        self._task: asyncio.Task | None = None
+        self._running = False
+        self._last_sync: datetime | None = None
+
+    async def start(self):
+        """Start the background sync loop."""
+        if self._running:
+            logger.warning("NetBox scheduler already running")
+            return
+
+        self._running = True
+        self._task = asyncio.create_task(self._run_loop())
+        logger.info("NetBox scheduler started")
+
+    async def stop(self):
+        """Stop the sync loop."""
+        self._running = False
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        logger.info("NetBox scheduler stopped")
+
+    async def _run_loop(self):
+        """Main loop - runs sync at configured interval."""
+        # Initial delay to let the app fully start
+        await asyncio.sleep(30)
+
+        while self._running:
+            try:
+                # Check if NetBox is enabled
+                async with async_session_maker() as session:
+                    enabled = await get_setting_value(session, "netbox_enabled", "false")
+                    if enabled != "true":
+                        # NetBox not enabled, sleep and check again
+                        await asyncio.sleep(60)
+                        continue
+
+                    # Get sync interval
+                    interval_str = await get_setting_value(
+                        session, "netbox_sync_interval", str(DEFAULT_SYNC_INTERVAL)
+                    )
+                    try:
+                        interval_minutes = int(interval_str)
+                    except ValueError:
+                        interval_minutes = DEFAULT_SYNC_INTERVAL
+
+                # Perform sync
+                await self.sync_now()
+
+                # Sleep for the configured interval
+                await asyncio.sleep(interval_minutes * 60)
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.exception(f"NetBox sync error: {e}")
+                # Sleep before retrying on error
+                await asyncio.sleep(60)
+
+    async def sync_now(self) -> dict:
+        """Perform an immediate sync with NetBox.
+
+        Returns:
+            dict with sync results (created, updated, removed counts)
+        """
+        result = {
+            "success": False,
+            "message": "",
+            "created": 0,
+            "updated": 0,
+            "unchanged": 0,
+            "total": 0,
+        }
+
+        try:
+            async with async_session_maker() as session:
+                # Check if enabled
+                enabled = await get_setting_value(session, "netbox_enabled", "false")
+                if enabled != "true":
+                    result["message"] = "NetBox integration is not enabled"
+                    return result
+
+                # Get NetBox configuration
+                netbox_url = await get_setting_value(session, "netbox_url", "")
+                netbox_token_encrypted = await get_setting_value(session, "netbox_token", "")
+
+                if not netbox_url or not netbox_token_encrypted:
+                    result["message"] = "NetBox URL or token not configured"
+                    return result
+
+                # Decrypt token
+                netbox_token = decrypt_credential(netbox_token_encrypted)
+
+                # Get filters
+                status_filter = await get_setting_value(session, "netbox_status_filter", "active")
+                platform_filter = await get_setting_value(session, "netbox_platform_filter", "")
+
+                # Create client and fetch devices
+                client = NetBoxClient(netbox_url, netbox_token)
+                devices = await client.fetch_devices(
+                    status_filter=status_filter if status_filter else None,
+                    platform_filter=platform_filter if platform_filter else None,
+                )
+
+                result["total"] = len(devices)
+
+                # Get existing NetBox devices by netbox_id
+                existing_result = await session.execute(
+                    select(PendingDevice).where(PendingDevice.source == "netbox")
+                )
+                existing_devices = {d.netbox_id: d for d in existing_result.scalars().all()}
+
+                # Track which netbox_ids we've seen (for removal detection if needed)
+                seen_netbox_ids = set()
+
+                for device in devices:
+                    seen_netbox_ids.add(device.id)
+
+                    if device.id in existing_devices:
+                        # Update existing device
+                        pending = existing_devices[device.id]
+                        changed = False
+
+                        if pending.identity != device.name:
+                            pending.identity = device.name
+                            changed = True
+                        if pending.board != device.device_type:
+                            pending.board = device.device_type
+                            changed = True
+                        if pending.ip_address != device.primary_ip:
+                            pending.ip_address = device.primary_ip
+                            changed = True
+                        if pending.netbox_site_name != device.site_name:
+                            pending.netbox_site_name = device.site_name
+                            changed = True
+                        if pending.netbox_location != device.location_name:
+                            pending.netbox_location = device.location_name
+                            changed = True
+                        if pending.platform != device.platform:
+                            pending.platform = device.platform
+                            changed = True
+                        if pending.netbox_url != device.url:
+                            pending.netbox_url = device.url
+                            changed = True
+
+                        if changed:
+                            pending.last_seen = datetime.now(timezone.utc)
+                            result["updated"] += 1
+                        else:
+                            result["unchanged"] += 1
+
+                    else:
+                        # Create new pending device
+                        # Use netbox_id as serial for uniqueness (prefixed to avoid collision with real serials)
+                        serial = f"netbox_{device.id}"
+
+                        pending = PendingDevice(
+                            serial=serial,
+                            enrollment_key="netbox_import",
+                            org_id="default",
+                            source="netbox",
+                            identity=device.name,
+                            board=device.device_type,
+                            netbox_id=device.id,
+                            netbox_url=device.url,
+                            ip_address=device.primary_ip,
+                            platform=device.platform,
+                            netbox_site_name=device.site_name,
+                            netbox_location=device.location_name,
+                        )
+                        session.add(pending)
+                        result["created"] += 1
+
+                await session.commit()
+
+                self._last_sync = datetime.now(timezone.utc)
+                result["success"] = True
+                result["message"] = f"Synced {result['total']} devices: {result['created']} new, {result['updated']} updated"
+
+                # Log sync result
+                await system_logger.info(
+                    category="netbox",
+                    message=f"NetBox sync completed: {result['message']}",
+                    details={
+                        "total": result["total"],
+                        "created": result["created"],
+                        "updated": result["updated"],
+                        "unchanged": result["unchanged"],
+                    },
+                )
+
+                logger.info(f"NetBox sync: {result['message']}")
+
+        except Exception as e:
+            logger.exception("NetBox sync failed")
+            result["message"] = f"Sync failed: {str(e)}"
+            await system_logger.error(
+                category="netbox",
+                message=f"NetBox sync failed: {str(e)}",
+            )
+
+        return result
+
+    @property
+    def last_sync(self) -> datetime | None:
+        """Get the timestamp of the last successful sync."""
+        return self._last_sync
+
+
+# Singleton instance
+netbox_scheduler = NetBoxScheduler()
