@@ -46,6 +46,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
   const [sshUser, setSshUser] = useState("")
   const [sshPassword, setSshPassword] = useState("")
   const [name, setName] = useState("")
+  const [location, setLocation] = useState("")
   const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
   const [sites, setSites] = useState<Site[]>([])
   const [sitesLoaded, setSitesLoaded] = useState(false)
@@ -110,6 +111,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       setSshUser(device.ssh_user || "")
       setSshPassword("") // Don't show existing password
       setName(device.name || "")
+      setLocation(device.location || "")
       setSelectedSiteId(device.site_id)
       // Reset credential set selections (start with manual entry)
       setSelectedApiCredentialId(null)
@@ -167,6 +169,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       }
 
       if (name.trim() !== (device.name || "")) updateData.name = name.trim() || undefined
+      if (location.trim() !== (device.location || "")) updateData.location = location.trim() || null
       if (selectedSiteId !== device.site_id) updateData.site_id = selectedSiteId
 
       // Handle SSH settings
@@ -244,7 +247,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="bg-background border-border sm:max-w-[425px] max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="bg-background border-border sm:max-w-[600px] max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="text-foreground">Edit Device</DialogTitle>
           <DialogDescription className="text-muted-foreground">
@@ -608,6 +611,21 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                 placeholder="e.g., Core Router 1"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                disabled={loading}
+              />
+            </div>
+
+            {/* Location (optional) */}
+            <div className="grid gap-2">
+              <Label htmlFor="edit-location" className="text-foreground">
+                Location
+              </Label>
+              <Input
+                id="edit-location"
+                placeholder="e.g., Server Room A, Rack 12"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
                 className="bg-background border-border text-foreground placeholder:text-muted-foreground"
                 disabled={loading}
               />

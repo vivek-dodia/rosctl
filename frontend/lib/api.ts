@@ -638,6 +638,7 @@ export interface Device {
   ssh_port: number;
   ssh_user: string | null;
   name: string | null;
+  location: string | null;
   tags: string[] | null;
   group: string | null;
   site_id: number | null;
@@ -678,6 +679,7 @@ export interface DeviceCreate {
   ssh_user?: string;
   ssh_password?: string;
   name?: string;
+  location?: string;
   tags?: string[];
   group?: string;
   site_id?: number;
@@ -704,6 +706,7 @@ export interface DeviceUpdate {
   ssh_password?: string;
   ssh_credential_id?: number;
   name?: string;
+  location?: string;
   tags?: string[];
   group?: string;
   site_id?: number | null;

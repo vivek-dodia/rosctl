@@ -11,6 +11,7 @@ class DeviceBase(BaseModel):
     ssh_port: int = Field(default=22, ge=1, le=65535, description="SSH port for terminal")
     ssh_user: str | None = Field(default=None, max_length=100, description="SSH username (uses API user if not set)")
     name: str | None = Field(default=None, max_length=255)
+    location: str | None = Field(default=None, max_length=255, description="Physical location of the device")
     tags: list[str] | None = None
     group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
     site_id: int | None = Field(default=None, description="Site ID for grouping devices")
@@ -42,6 +43,7 @@ class DeviceUpdate(BaseModel):
     ssh_password: str | None = None
     ssh_credential_id: int | None = Field(default=None, description="Use saved SSH credential set")
     name: str | None = Field(default=None, max_length=255)
+    location: str | None = Field(default=None, max_length=255)
     tags: list[str] | None = None
     group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
     site_id: int | None = Field(default=None, description="Site ID for grouping devices")

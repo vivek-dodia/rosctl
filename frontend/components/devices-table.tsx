@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table"
 
 // Column definitions for the devices table
-export type ColumnId = "status" | "name" | "model" | "ip" | "version" | "lastSeen" | "site" | "tags"
+export type ColumnId = "status" | "name" | "model" | "ip" | "version" | "lastSeen" | "site" | "location" | "tags"
 
 export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
   { id: "status", label: "Status" },
@@ -25,10 +25,11 @@ export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
   { id: "version", label: "ROS Version" },
   { id: "lastSeen", label: "Last Seen" },
   { id: "site", label: "Site" },
+  { id: "location", label: "Location" },
   { id: "tags", label: "Tags" },
 ]
 
-export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "ip", "version", "lastSeen", "site"]
+export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "ip", "version", "lastSeen", "site", "location"]
 
 interface DevicesTableProps {
   devices: Device[]
@@ -83,6 +84,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
             {isVisible("version") && <TableHead>ROS Version</TableHead>}
             {isVisible("lastSeen") && <TableHead>Last Seen</TableHead>}
             {isVisible("site") && <TableHead>Site</TableHead>}
+            {isVisible("location") && <TableHead>Location</TableHead>}
             {isVisible("tags") && <TableHead>Tags</TableHead>}
             <TableHead className="w-[40px]"></TableHead>
           </TableRow>
@@ -170,6 +172,11 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
                     ) : (
                       <span className="text-muted-foreground">-</span>
                     )}
+                  </TableCell>
+                )}
+                {isVisible("location") && (
+                  <TableCell className="text-muted-foreground">
+                    {device.location || "-"}
                   </TableCell>
                 )}
                 {isVisible("tags") && (

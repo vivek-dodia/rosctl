@@ -98,6 +98,7 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
         ssh_port=device.ssh_port,
         ssh_user=device.ssh_user,
         name=device.name,
+        location=device.location,
         tags=device.tags,
         group=device.group,
         site_id=device.site_id,
