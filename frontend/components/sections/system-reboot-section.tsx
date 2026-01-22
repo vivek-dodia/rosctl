@@ -3,15 +3,15 @@
 import { useState } from "react"
 import { Loader2, Power, RefreshCw, AlertTriangle, CheckCircle, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
 import { api } from "@/lib/api"
 
 interface SystemRebootSectionProps {
@@ -19,47 +19,84 @@ interface SystemRebootSectionProps {
   refreshKey?: number
 }
 
+type ActionType = "reboot" | "shutdown"
+
 export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
-  const [rebootDialogOpen, setRebootDialogOpen] = useState(false)
-  const [shutdownDialogOpen, setShutdownDialogOpen] = useState(false)
-  const [rebootLoading, setRebootLoading] = useState(false)
-  const [shutdownLoading, setShutdownLoading] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [currentAction, setCurrentAction] = useState<ActionType | null>(null)
+  const [confirmText, setConfirmText] = useState("")
+  const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null)
 
-  const handleReboot = async () => {
-    setRebootLoading(true)
+  const actionConfig = {
+    reboot: {
+      title: "Reboot Device",
+      description: "This will restart the device. All active connections will be dropped and the device will be unavailable for 30-60 seconds.",
+      confirmWord: "reboot",
+      icon: RefreshCw,
+      buttonText: "Reboot",
+      successMessage: "Reboot command sent. Device is restarting.",
+    },
+    shutdown: {
+      title: "Shutdown Device",
+      description: "This will completely power off the device. You will need physical access to turn it back on. This action cannot be undone remotely.",
+      confirmWord: "shutdown",
+      icon: Power,
+      buttonText: "Shutdown",
+      successMessage: "Shutdown command sent. Device is powering off.",
+    },
+  }
+
+  const openDialog = (action: ActionType) => {
+    setCurrentAction(action)
+    setConfirmText("")
+    setDialogOpen(true)
+  }
+
+  const handleAction = async () => {
+    if (!currentAction) return
+
+    const config = actionConfig[currentAction]
+    if (confirmText.toLowerCase() !== config.confirmWord) return
+
+    setLoading(true)
     setResult(null)
+
     try {
-      const response = await api.rebootDevice(deviceId)
-      setResult({ success: response.success, message: response.message })
-      setRebootDialogOpen(false)
+      let response
+      if (currentAction === "reboot") {
+        response = await api.rebootDevice(deviceId)
+      } else if (currentAction === "shutdown") {
+        response = await api.shutdownDevice(deviceId)
+      }
+
+      setResult({
+        success: response?.success ?? true,
+        message: response?.message ?? config.successMessage,
+      })
+      setDialogOpen(false)
     } catch (err) {
-      setResult({ success: false, message: err instanceof Error ? err.message : "Failed to reboot device" })
-      setRebootDialogOpen(false)
+      // Connection errors during these operations often mean success
+      const errorMsg = err instanceof Error ? err.message : "Operation failed"
+      if (errorMsg.toLowerCase().includes("connection") || errorMsg.toLowerCase().includes("socket")) {
+        setResult({ success: true, message: config.successMessage })
+      } else {
+        setResult({ success: false, message: errorMsg })
+      }
+      setDialogOpen(false)
     } finally {
-      setRebootLoading(false)
+      setLoading(false)
+      setConfirmText("")
     }
   }
 
-  const handleShutdown = async () => {
-    setShutdownLoading(true)
-    setResult(null)
-    try {
-      const response = await api.shutdownDevice(deviceId)
-      setResult({ success: response.success, message: response.message })
-      setShutdownDialogOpen(false)
-    } catch (err) {
-      setResult({ success: false, message: err instanceof Error ? err.message : "Failed to shutdown device" })
-      setShutdownDialogOpen(false)
-    } finally {
-      setShutdownLoading(false)
-    }
-  }
+  const config = currentAction ? actionConfig[currentAction] : null
+  const isConfirmValid = config && confirmText.toLowerCase() === config.confirmWord
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">System Reboot</h2>
+        <h2 className="text-lg font-semibold text-foreground">System Operations</h2>
       </div>
 
       <div className="bg-card rounded-lg overflow-hidden">
@@ -68,8 +105,7 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
           <AlertTriangle className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-muted-foreground">
-              Reboot and shutdown operations will interrupt all network services on this device.
-              Make sure you have physical access to the device before performing a shutdown.
+              These operations will interrupt network services. Ensure you have appropriate access before proceeding.
             </p>
           </div>
         </div>
@@ -114,15 +150,11 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={rebootLoading || shutdownLoading}
-                  onClick={() => setRebootDialogOpen(true)}
+                  disabled={loading}
+                  onClick={() => openDialog("reboot")}
                 >
-                  {rebootLoading ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                  )}
-                  {rebootLoading ? "Rebooting..." : "Reboot"}
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Reboot
                 </Button>
               </td>
             </tr>
@@ -142,15 +174,11 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={rebootLoading || shutdownLoading}
-                  onClick={() => setShutdownDialogOpen(true)}
+                  disabled={loading}
+                  onClick={() => openDialog("shutdown")}
                 >
-                  {shutdownLoading ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Power className="h-4 w-4 mr-2" />
-                  )}
-                  {shutdownLoading ? "Shutting down..." : "Shutdown"}
+                  <Power className="h-4 w-4 mr-2" />
+                  Shutdown
                 </Button>
               </td>
             </tr>
@@ -160,7 +188,7 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
         {/* CLI Commands */}
         <div className="p-4 border-t border-border bg-secondary/30">
           <h4 className="text-sm font-medium text-foreground mb-3">CLI Commands</h4>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">Reboot:</span>
               <code className="text-xs text-foreground bg-background px-2 py-1 rounded border border-border">
@@ -177,79 +205,79 @@ export function SystemRebootSection({ deviceId }: SystemRebootSectionProps) {
         </div>
       </div>
 
-      {/* Reboot Confirmation Dialog */}
-      <AlertDialog open={rebootDialogOpen} onOpenChange={setRebootDialogOpen}>
-        <AlertDialogContent className="bg-card border-border">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-foreground">Confirm Reboot</AlertDialogTitle>
-            <AlertDialogDescription className="text-muted-foreground">
-              Are you sure you want to reboot this device? All active connections will be
-              dropped and the device will be unavailable for 30-60 seconds during restart.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={rebootLoading}
-              className="bg-secondary text-foreground hover:bg-secondary/80"
-            >
-              Cancel
-            </AlertDialogCancel>
-            <Button
-              onClick={handleReboot}
-              disabled={rebootLoading}
-              className="bg-foreground text-background hover:bg-foreground/90"
-            >
-              {rebootLoading ? (
+      {/* Type-to-Confirm Dialog */}
+      <Dialog open={dialogOpen} onOpenChange={(open) => {
+        if (!loading) {
+          setDialogOpen(open)
+          if (!open) setConfirmText("")
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {config && (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Rebooting...
+                  <config.icon className="h-5 w-5 text-muted-foreground" />
+                  {config.title}
                 </>
-              ) : (
-                "Yes, Reboot"
               )}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              {config?.description}
+            </DialogDescription>
+          </DialogHeader>
 
-      {/* Shutdown Confirmation Dialog */}
-      <AlertDialog open={shutdownDialogOpen} onOpenChange={setShutdownDialogOpen}>
-        <AlertDialogContent className="bg-card border-border">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-foreground flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-muted-foreground" />
-              Confirm Shutdown
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-muted-foreground">
-              <span className="font-semibold text-foreground">Warning:</span> Are you sure you want to
-              shut down this device? The device will be completely powered off and you will need
-              physical access to turn it back on.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={shutdownLoading}
-              className="bg-secondary text-foreground hover:bg-secondary/80"
+          <div className="space-y-4 py-4">
+            <div className="p-3 rounded-lg bg-secondary">
+              <p className="text-sm text-foreground">
+                To confirm, type <code className="px-1.5 py-0.5 bg-background rounded font-mono font-bold">{config?.confirmWord}</code> below:
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="confirm-input" className="text-sm text-muted-foreground">
+                Confirmation
+              </Label>
+              <Input
+                id="confirm-input"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder={`Type "${config?.confirmWord}" to confirm`}
+                className="bg-secondary border-0 font-mono"
+                autoComplete="off"
+                autoFocus
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setDialogOpen(false)}
+              disabled={loading}
             >
               Cancel
-            </AlertDialogCancel>
+            </Button>
             <Button
-              onClick={handleShutdown}
-              disabled={shutdownLoading}
+              onClick={handleAction}
+              disabled={!isConfirmValid || loading}
               className="bg-foreground text-background hover:bg-foreground/90"
             >
-              {shutdownLoading ? (
+              {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Shutting down...
+                  Processing...
                 </>
               ) : (
-                "Yes, Shutdown"
+                <>
+                  {config && <config.icon className="h-4 w-4 mr-2" />}
+                  {config?.buttonText}
+                </>
               )}
             </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

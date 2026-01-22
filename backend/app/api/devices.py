@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from typing import Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select, func
@@ -873,6 +874,7 @@ async def execute_command(
         "/ip/upnp",
         "/ip/cloud",
         "/ip/traffic-flow",
+        "/ip/traffic-flow/target",
         "/ip/kid-control",
         "/ip/kid-control/device",
         # IPv6
@@ -935,6 +937,8 @@ async def execute_command(
         "/queue/type",
         "/queue/interface",
         # Tools
+        "/ping",
+        "/tool/traceroute",
         "/tool/netwatch",
         "/tool/bandwidth-server",
         "/tool/graphing/interface",
@@ -986,11 +990,15 @@ async def execute_command(
 
     # Parse the command to extract the resource path
     # Command format: "/path/to/resource/print detail" -> "/path/to/resource"
+    # Or: "/ping address=1.1.1.1 count=4" -> "/ping"
     command = cmd.command.strip()
 
+    # First, extract the base command (before any space-separated arguments)
+    # This handles commands like "/ping address=1.1.1.1" -> "/ping"
+    resource_path = command.split()[0] if " " in command else command
+
     # Remove any print/detail suffix to get the base resource path
-    resource_path = command
-    for suffix in ["/print detail", "/print", " detail"]:
+    for suffix in ["/print", "/set", "/add", "/remove", "/enable", "/disable", "/start", "/stop"]:
         if resource_path.endswith(suffix):
             resource_path = resource_path[:-len(suffix)]
             break
@@ -1119,6 +1127,8 @@ WRITABLE_RESOURCES = [
     "/system/script",
     "/ppp/secret",
     "/ppp/profile",
+    "/ip/traffic-flow/target",
+    "/tool/netwatch",
 ]
 
 
@@ -1723,8 +1733,18 @@ def parse_cli_to_api(command: str) -> tuple[str, dict]:
 
     CLI: /export compact
     API: path=/export, attrs={compact: ""}
+
+    CLI: /tool/sniffer/quick interface="vlan20 - CX"
+    API: path=/tool/sniffer/quick, attrs={interface: "vlan20 - CX"}
     """
-    parts = command.strip().split()
+    import shlex
+    try:
+        # Use shlex to properly handle quoted strings
+        parts = shlex.split(command.strip())
+    except ValueError:
+        # Fallback to simple split if shlex fails
+        parts = command.strip().split()
+
     if not parts:
         return "", {}
 
@@ -1815,44 +1835,56 @@ async def terminal_execute(
             connection.disconnect()
             return TerminalResponse(success=False, error=f"Could not parse command: {command}")
 
-        # Use the low-level communicator for raw API access
-        communicator = api.get_binary_resource(api_path)
-
-        # Build the API call - convert attrs to the format the API expects
+        # Build the API call attributes
         call_attrs = {}
         for key, value in attrs.items():
-            # API uses = prefix for attribute names
             if value:
                 call_attrs[key] = value
             else:
-                # Empty value = flag
                 call_attrs[key] = ""
 
-        # Execute the command
-        try:
-            if call_attrs:
-                response = communicator.call("", call_attrs)
-            else:
-                response = communicator.call("")
-        except routeros_api.exceptions.RouterOsApiCommunicationError:
-            # Try using get_resource for standard queries
-            # Remove /print, /getall suffixes for resource path
-            resource_path = api_path
-            for suffix in ["/print", "/getall", "/get"]:
-                if resource_path.endswith(suffix):
-                    resource_path = resource_path[:-len(suffix)]
-                    break
+        # Determine if this is a callable command vs a resource query
+        # Commands like /ping, /tool/traceroute need: api.get_resource('/').call('ping', {...})
+        # or api.get_resource('/tool').call('traceroute', {...})
 
-            try:
+        # Parse the path to get base path and command name
+        path_parts = api_path.strip('/').split('/')
+
+        # Check if last part is an action/command
+        actions = {"print", "add", "set", "remove", "enable", "disable", "start", "stop",
+                   "ping", "traceroute", "fetch", "getall", "get", "quick", "clear", "flush",
+                   "scan", "check-for-updates", "install", "uninstall", "downgrade"}
+
+        try:
+            if path_parts and path_parts[-1] in actions:
+                # Last part is the command, rest is the path
+                cmd_name = path_parts[-1]
+                base_path = '/' + '/'.join(path_parts[:-1]) if len(path_parts) > 1 else '/'
+                resource = api.get_resource(base_path)
+                response = resource.call(cmd_name, call_attrs)
+            elif api_path in ['/ping']:
+                # Special case: /ping is a root-level command
+                resource = api.get_resource('/')
+                response = resource.call('ping', call_attrs)
+            else:
+                # Standard resource query - use get() which does /print internally
+                # Remove any trailing action from path
+                resource_path = api_path
+                for suffix in ["/print", "/getall", "/get"]:
+                    if resource_path.endswith(suffix):
+                        resource_path = resource_path[:-len(suffix)]
+                        break
+
                 resource = api.get_resource(resource_path)
                 response = resource.get()
-            except routeros_api.exceptions.RouterOsApiCommunicationError as inner_e:
-                connection.disconnect()
-                return TerminalResponse(success=False, error=sanitize_error_message(str(inner_e)))
-            except Exception as inner_e:
-                connection.disconnect()
-                logger.debug(f"Terminal command fallback failed: {type(inner_e).__name__}: {inner_e}")
-                return TerminalResponse(success=False, error=sanitize_error_message(str(inner_e)))
+
+        except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+            connection.disconnect()
+            return TerminalResponse(success=False, error=sanitize_error_message(str(e)))
+        except Exception as e:
+            connection.disconnect()
+            logger.debug(f"Terminal command failed: {type(e).__name__}: {e}")
+            return TerminalResponse(success=False, error=sanitize_error_message(str(e)))
 
         connection.disconnect()
 
@@ -1992,9 +2024,9 @@ async def system_reboot(
 
         api = connection.get_api()
 
-        # Execute reboot command
+        # Execute reboot command using correct API pattern
         try:
-            resource = api.get_binary_resource("/system")
+            resource = api.get_resource("/system")
             resource.call("reboot")
         except Exception as cmd_error:
             error_str = str(cmd_error).lower()
@@ -2114,9 +2146,9 @@ async def system_shutdown(
 
         api = connection.get_api()
 
-        # Execute shutdown command
+        # Execute shutdown command using correct API pattern
         try:
-            resource = api.get_binary_resource("/system")
+            resource = api.get_resource("/system")
             resource.call("shutdown")
         except Exception as cmd_error:
             error_str = str(cmd_error).lower()
@@ -2175,5 +2207,213 @@ async def system_shutdown(
             return SystemOperationResponse(
                 success=True,
                 message="Shutdown command sent. Device is powering off.",
+            )
+        return SystemOperationResponse(success=False, message=sanitize_error_message(str(e)))
+
+
+# DNS Cache Flush
+@router.post("/{device_id}/dns/flush", response_model=SystemOperationResponse)
+async def dns_cache_flush(
+    device_id: int,
+    db: DB,
+    current_user: CurrentAdmin,
+):
+    """
+    Flush DNS cache on a RouterOS device.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+
+    # Agent mode - use terminal execute
+    if device.connection_mode == "agent":
+        if not device.serial or device.serial not in agent_manager.agents:
+            return SystemOperationResponse(success=False, message="Agent not connected")
+
+        command_id = str(uuid.uuid4())
+        result = await agent_manager.send_command(
+            serial=device.serial,
+            command_id=command_id,
+            command_type="exec",
+            command="/ip/dns/cache/flush",
+            timeout=10
+        )
+
+        return SystemOperationResponse(
+            success=True,
+            message="DNS cache flushed successfully.",
+        )
+
+    try:
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # Execute DNS cache flush using correct pattern
+        resource = api.get_resource("/ip/dns/cache")
+        resource.call("flush")
+
+        connection.disconnect()
+
+        return SystemOperationResponse(
+            success=True,
+            message="DNS cache flushed successfully.",
+        )
+
+    except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        return SystemOperationResponse(success=False, message=f"API error: {sanitize_error_message(str(e))}")
+    except Exception as e:
+        return SystemOperationResponse(success=False, message=sanitize_error_message(str(e)))
+
+
+# Package Update Response Model
+class PackageUpdateResponse(BaseModel):
+    success: bool
+    message: str
+    channel: Optional[str] = None
+    installed_version: Optional[str] = None
+    latest_version: Optional[str] = None
+    update_available: Optional[bool] = None
+    packages: Optional[list] = None
+
+
+@router.post("/{device_id}/packages/check", response_model=PackageUpdateResponse)
+async def check_package_updates(
+    device_id: int,
+    db: DB,
+    current_user: CurrentAdmin,
+):
+    """
+    Check for available package updates on a RouterOS device.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+
+    if device.connection_mode == "agent":
+        return PackageUpdateResponse(
+            success=False,
+            message="Package updates not supported for agent mode devices",
+        )
+
+    try:
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # First check for updates
+        update_resource = api.get_resource("/system/package/update")
+        update_resource.call("check-for-updates")
+
+        # Get update status
+        update_info = update_resource.get()
+
+        # Get installed packages
+        package_resource = api.get_resource("/system/package")
+        packages = package_resource.get()
+
+        connection.disconnect()
+
+        if update_info:
+            info = update_info[0] if isinstance(update_info, list) else update_info
+            installed = info.get("installed-version", "")
+            latest = info.get("latest-version", "")
+            channel = info.get("channel", "stable")
+
+            update_available = installed != latest if installed and latest else False
+
+            package_list = [{"name": p.get("name", ""), "version": p.get("version", "")} for p in packages] if packages else []
+
+            return PackageUpdateResponse(
+                success=True,
+                message="Update check completed",
+                channel=channel,
+                installed_version=installed,
+                latest_version=latest,
+                update_available=update_available,
+                packages=package_list,
+            )
+        else:
+            return PackageUpdateResponse(
+                success=True,
+                message="No update information available",
+                update_available=False,
+            )
+
+    except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        return PackageUpdateResponse(success=False, message=f"API error: {sanitize_error_message(str(e))}")
+    except Exception as e:
+        return PackageUpdateResponse(success=False, message=sanitize_error_message(str(e)))
+
+
+@router.post("/{device_id}/packages/install", response_model=SystemOperationResponse)
+async def install_package_updates(
+    device_id: int,
+    db: DB,
+    current_user: CurrentAdmin,
+):
+    """
+    Install available package updates on a RouterOS device.
+    Device will reboot automatically after installation.
+    """
+    result = await db.execute(select(Device).where(Device.id == device_id))
+    device = result.scalar_one_or_none()
+
+    if device is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+
+    if device.connection_mode == "agent":
+        return SystemOperationResponse(
+            success=False,
+            message="Package updates not supported for agent mode devices",
+        )
+
+    try:
+        connection = get_api_connection(device)
+        api = connection.get_api()
+
+        # Install updates - this will trigger a reboot
+        try:
+            update_resource = api.get_resource("/system/package/update")
+            update_resource.call("install")
+        except Exception as cmd_error:
+            error_str = str(cmd_error).lower()
+            # Connection drop during install is expected (device reboots)
+            if "connection" in error_str or "socket" in error_str or "closed" in error_str:
+                pass
+            else:
+                connection.disconnect()
+                return SystemOperationResponse(
+                    success=False,
+                    message=f"RouterOS error: {sanitize_error_message(str(cmd_error))}",
+                )
+
+        connection.disconnect()
+
+        return SystemOperationResponse(
+            success=True,
+            message="Update installation started. Device will reboot automatically.",
+        )
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        error_str = str(e).lower()
+        if "connection" in error_str or "socket" in error_str or "closed" in error_str:
+            return SystemOperationResponse(
+                success=True,
+                message="Update installation started. Device is rebooting.",
+            )
+        return SystemOperationResponse(success=False, message=f"Connection error: {sanitize_error_message(str(e))}")
+    except (ConnectionError, TimeoutError, OSError):
+        return SystemOperationResponse(
+            success=True,
+            message="Update installation started. Device is rebooting.",
+        )
+    except Exception as e:
+        if "connection" in str(e).lower() or "socket" in str(e).lower():
+            return SystemOperationResponse(
+                success=True,
+                message="Update installation started. Device is rebooting.",
             )
         return SystemOperationResponse(success=False, message=sanitize_error_message(str(e)))

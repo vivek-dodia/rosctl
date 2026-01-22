@@ -1,10 +1,34 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { Loader2, RefreshCw, Shield, ShieldCheck, ShieldX, Key, Calendar, AlertTriangle } from "lucide-react"
+import { Loader2, RefreshCw, Shield, ShieldCheck, ShieldX, Key, Calendar, AlertTriangle, Plus, Trash2, Pencil, MoreVertical, Check, X as XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { toast } from "@/hooks/use-toast"
 
 // Parse days_valid or estimate from expires_after
 const getDaysUntilExpiry = (cert: CertificateData): number => {
@@ -85,6 +109,29 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  // Create dialog state
+  const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [formName, setFormName] = useState("")
+  const [formCommonName, setFormCommonName] = useState("")
+  const [formDaysValid, setFormDaysValid] = useState("365")
+  const [formKeyType, setFormKeyType] = useState("rsa")
+  const [formKeySize, setFormKeySize] = useState("2048")
+  const [formTrusted, setFormTrusted] = useState(true)
+
+  // Edit dialog state
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
+  const [editingCert, setEditingCert] = useState<CertificateData | null>(null)
+  const [editName, setEditName] = useState("")
+  const [editTrusted, setEditTrusted] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  // Delete dialog state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deletingCert, setDeletingCert] = useState<CertificateData | null>(null)
+  const [confirmText, setConfirmText] = useState("")
+  const [deleting, setDeleting] = useState(false)
+
   const fetchCerts = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
     setError(null)
@@ -110,6 +157,148 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
   useEffect(() => {
     fetchCerts(true)
   }, [fetchCerts])
+
+  // Create self-signed certificate
+  const handleCreate = async () => {
+    if (!formName.trim() || !formCommonName.trim()) {
+      toast({ title: "Error", description: "Name and Common Name are required", variant: "destructive" })
+      return
+    }
+
+    setCreating(true)
+    try {
+      // Create self-signed certificate using terminal command
+      const cmd = `/certificate/add name=${formName} common-name=${formCommonName} days-valid=${formDaysValid} key-type=${formKeyType} key-size=${formKeySize} trusted=${formTrusted ? "yes" : "no"}`
+      await api.terminalExecute(deviceId, cmd)
+
+      // Sign it to make it self-signed
+      await api.terminalExecute(deviceId, `/certificate/sign ${formName}`)
+
+      toast({ title: "Success", description: `Certificate "${formName}" created` })
+      setCreateDialogOpen(false)
+      resetCreateForm()
+      fetchCerts(false)
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to create certificate",
+        variant: "destructive",
+      })
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const resetCreateForm = () => {
+    setFormName("")
+    setFormCommonName("")
+    setFormDaysValid("365")
+    setFormKeyType("rsa")
+    setFormKeySize("2048")
+    setFormTrusted(true)
+  }
+
+  // Edit certificate
+  const openEditDialog = (cert: CertificateData) => {
+    setEditingCert(cert)
+    setEditName(cert.name || "")
+    setEditTrusted(cert.trusted === "true")
+    setEditDialogOpen(true)
+  }
+
+  const handleEdit = async () => {
+    if (!editingCert?.name || !editName.trim()) return
+
+    setSaving(true)
+    try {
+      const data: Record<string, string> = {}
+      if (editName !== editingCert.name) {
+        data.name = editName
+      }
+      if ((editTrusted ? "true" : "false") !== editingCert.trusted) {
+        data.trusted = editTrusted ? "yes" : "no"
+      }
+
+      if (Object.keys(data).length > 0) {
+        await api.resourceAction(deviceId, {
+          resource: "/certificate",
+          action: "set",
+          id: editingCert.name,
+          data,
+        })
+        toast({ title: "Success", description: "Certificate updated" })
+      }
+
+      setEditDialogOpen(false)
+      fetchCerts(false)
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to update certificate",
+        variant: "destructive",
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Delete certificate
+  const openDeleteDialog = (cert: CertificateData) => {
+    setDeletingCert(cert)
+    setConfirmText("")
+    setDeleteDialogOpen(true)
+  }
+
+  const handleDelete = async () => {
+    if (!deletingCert?.name || confirmText.toLowerCase() !== "delete") return
+
+    setDeleting(true)
+    try {
+      await api.resourceAction(deviceId, {
+        resource: "/certificate",
+        action: "remove",
+        id: deletingCert.name,
+      })
+      toast({ title: "Success", description: `Certificate "${deletingCert.name}" deleted` })
+      setDeleteDialogOpen(false)
+      fetchCerts(false)
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to delete certificate",
+        variant: "destructive",
+      })
+    } finally {
+      setDeleting(false)
+      setConfirmText("")
+    }
+  }
+
+  // Toggle trusted status quickly
+  const handleToggleTrusted = async (cert: CertificateData) => {
+    if (!cert.name) return
+
+    try {
+      const newTrusted = cert.trusted !== "true"
+      await api.resourceAction(deviceId, {
+        resource: "/certificate",
+        action: "set",
+        id: cert.name,
+        data: { trusted: newTrusted ? "yes" : "no" },
+      })
+      toast({
+        title: "Success",
+        description: `Certificate "${cert.name}" ${newTrusted ? "trusted" : "untrusted"}`,
+      })
+      fetchCerts(false)
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to update certificate",
+        variant: "destructive",
+      })
+    }
+  }
 
   const isExpired = (cert: CertificateData) => cert.expired === "true"
   const isTrusted = (cert: CertificateData) => cert.trusted === "true"
@@ -151,10 +340,20 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">Certificates ({certs.length})</h2>
-        <Button variant="outline" size="sm" onClick={() => fetchCerts(false)} disabled={isRefreshing}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
-          {isRefreshing ? "Refreshing..." : "Refresh"}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => fetchCerts(false)} disabled={isRefreshing}>
+            <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
+            {isRefreshing ? "Refreshing..." : "Refresh"}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => setCreateDialogOpen(true)}
+            className="bg-foreground text-background hover:bg-foreground/90"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Create Certificate
+          </Button>
+        </div>
       </div>
 
       {/* Certificate Expiry Warnings */}
@@ -214,6 +413,7 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
                   <th className="p-4 text-left font-medium">Key</th>
                   <th className="p-4 text-left font-medium">Expires</th>
                   <th className="p-4 text-left font-medium">Status</th>
+                  <th className="p-4 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -299,6 +499,44 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
                         )}
                       </div>
                     </td>
+                    <td className="p-4">
+                      <div className="flex items-center justify-end">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => handleToggleTrusted(cert)}>
+                              {isTrusted(cert) ? (
+                                <>
+                                  <XIcon className="h-4 w-4 mr-2" />
+                                  Remove Trust
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="h-4 w-4 mr-2" />
+                                  Set Trusted
+                                </>
+                              )}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => openEditDialog(cert)}>
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onClick={() => openDeleteDialog(cert)}
+                              className="text-destructive focus:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -306,6 +544,274 @@ export function CertificatesSection({ deviceId }: CertificatesSectionProps) {
           </div>
         </div>
       )}
+
+      {/* Create Certificate Dialog */}
+      <Dialog open={createDialogOpen} onOpenChange={(open) => {
+        if (!creating) {
+          setCreateDialogOpen(open)
+          if (!open) resetCreateForm()
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-muted-foreground" />
+              Create Self-Signed Certificate
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Generate a new self-signed certificate for this device.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="cert-name" className="text-sm text-muted-foreground">
+                  Name *
+                </Label>
+                <Input
+                  id="cert-name"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  placeholder="my-cert"
+                  className="bg-secondary border-0"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="common-name" className="text-sm text-muted-foreground">
+                  Common Name *
+                </Label>
+                <Input
+                  id="common-name"
+                  value={formCommonName}
+                  onChange={(e) => setFormCommonName(e.target.value)}
+                  placeholder="example.com"
+                  className="bg-secondary border-0"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="days-valid" className="text-sm text-muted-foreground">
+                  Days Valid
+                </Label>
+                <Input
+                  id="days-valid"
+                  type="number"
+                  value={formDaysValid}
+                  onChange={(e) => setFormDaysValid(e.target.value)}
+                  className="bg-secondary border-0"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="key-type" className="text-sm text-muted-foreground">
+                  Key Type
+                </Label>
+                <Select value={formKeyType} onValueChange={setFormKeyType}>
+                  <SelectTrigger className="bg-secondary border-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="rsa">RSA</SelectItem>
+                    <SelectItem value="ec">EC</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="key-size" className="text-sm text-muted-foreground">
+                  Key Size
+                </Label>
+                <Select value={formKeySize} onValueChange={setFormKeySize}>
+                  <SelectTrigger className="bg-secondary border-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {formKeyType === "rsa" ? (
+                      <>
+                        <SelectItem value="1024">1024</SelectItem>
+                        <SelectItem value="2048">2048</SelectItem>
+                        <SelectItem value="4096">4096</SelectItem>
+                      </>
+                    ) : (
+                      <>
+                        <SelectItem value="256">secp256r1</SelectItem>
+                        <SelectItem value="384">secp384r1</SelectItem>
+                        <SelectItem value="521">secp521r1</SelectItem>
+                      </>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="trusted"
+                checked={formTrusted}
+                onChange={(e) => setFormTrusted(e.target.checked)}
+                className="h-4 w-4 rounded border-border"
+              />
+              <Label htmlFor="trusted" className="text-sm text-muted-foreground cursor-pointer">
+                Set as trusted
+              </Label>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setCreateDialogOpen(false)} disabled={creating}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreate}
+              disabled={creating || !formName.trim() || !formCommonName.trim()}
+              className="bg-foreground text-background hover:bg-foreground/90"
+            >
+              {creating ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Certificate Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={(open) => {
+        if (!saving) {
+          setEditDialogOpen(open)
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-5 w-5 text-muted-foreground" />
+              Edit Certificate
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-name" className="text-sm text-muted-foreground">
+                Name
+              </Label>
+              <Input
+                id="edit-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="bg-secondary border-0"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="edit-trusted"
+                checked={editTrusted}
+                onChange={(e) => setEditTrusted(e.target.checked)}
+                className="h-4 w-4 rounded border-border"
+              />
+              <Label htmlFor="edit-trusted" className="text-sm text-muted-foreground cursor-pointer">
+                Trusted
+              </Label>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleEdit}
+              disabled={saving || !editName.trim()}
+              className="bg-foreground text-background hover:bg-foreground/90"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Certificate Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={(open) => {
+        if (!deleting) {
+          setDeleteDialogOpen(open)
+          if (!open) setConfirmText("")
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-destructive" />
+              Delete Certificate
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              This will permanently delete the certificate &quot;{deletingCert?.name}&quot;. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+              <p className="text-sm text-foreground">
+                To confirm, type <code className="px-1.5 py-0.5 bg-background rounded font-mono font-bold">delete</code> below:
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="delete-confirm" className="text-sm text-muted-foreground">
+                Confirmation
+              </Label>
+              <Input
+                id="delete-confirm"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder='Type "delete" to confirm'
+                className="bg-secondary border-0 font-mono"
+                autoComplete="off"
+                autoFocus
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleDelete}
+              disabled={confirmText.toLowerCase() !== "delete" || deleting}
+              className="bg-destructive hover:bg-destructive/90 text-white"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

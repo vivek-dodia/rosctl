@@ -518,7 +518,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
 
               <div
                 className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
-                  hasChildren && isExpanded ? "max-h-[500px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
+                  hasChildren && isExpanded ? "max-h-[800px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
                 }`}
               >
                 {filteredChildren?.map((child) => (

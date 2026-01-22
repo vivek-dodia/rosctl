@@ -291,6 +291,26 @@ class ApiClient {
     });
   }
 
+  // DNS operations
+  async flushDnsCache(deviceId: number): Promise<SystemOperationResponse> {
+    return this.request<SystemOperationResponse>(`/devices/${deviceId}/dns/flush`, {
+      method: "POST",
+    });
+  }
+
+  // Package operations
+  async checkPackageUpdates(deviceId: number): Promise<PackageUpdateResponse> {
+    return this.request<PackageUpdateResponse>(`/devices/${deviceId}/packages/check`, {
+      method: "POST",
+    });
+  }
+
+  async installPackageUpdates(deviceId: number): Promise<SystemOperationResponse> {
+    return this.request<SystemOperationResponse>(`/devices/${deviceId}/packages/install`, {
+      method: "POST",
+    });
+  }
+
   // Enrollment - Keys
   async getEnrollmentKeys(): Promise<EnrollmentKey[]> {
     return this.request<EnrollmentKey[]>("/enrollment/keys");
@@ -786,6 +806,19 @@ export interface InterfaceTrafficResponse {
 export interface SystemOperationResponse {
   success: boolean;
   message: string;
+}
+
+export interface PackageUpdateResponse {
+  success: boolean;
+  message: string;
+  channel?: string;
+  installed_version?: string;
+  latest_version?: string;
+  update_available?: boolean;
+  packages?: Array<{
+    name: string;
+    version: string;
+  }>;
 }
 
 // Enrollment types
