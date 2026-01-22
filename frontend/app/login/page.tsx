@@ -29,7 +29,7 @@ export default function LoginPage() {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-neutral-500" />
+        <Loader2 className="h-6 w-6 animate-spin text-neutral-400" />
       </div>
     )
   }
@@ -83,7 +83,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
-              <label htmlFor="username" className="block font-mono text-xs tracking-wider text-neutral-500 uppercase">
+              <label htmlFor="username" className="block font-mono text-xs tracking-wider text-neutral-400 uppercase">
                 Username
               </label>
               <input
@@ -92,14 +92,14 @@ export default function LoginPage() {
                 placeholder="admin"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-4 py-3 bg-transparent border border-neutral-700 text-white placeholder-neutral-600 font-mono text-sm focus:outline-none focus:border-neutral-500 transition-colors"
+                className="w-full px-4 py-3 bg-transparent border border-neutral-600 text-white placeholder-neutral-500 font-mono text-sm focus:outline-none focus:border-neutral-400 transition-colors"
                 disabled={loading}
                 autoFocus
               />
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="block font-mono text-xs tracking-wider text-neutral-500 uppercase">
+              <label htmlFor="password" className="block font-mono text-xs tracking-wider text-neutral-400 uppercase">
                 Password
               </label>
               <input
@@ -108,7 +108,7 @@ export default function LoginPage() {
                 placeholder="Enter password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3 bg-transparent border border-neutral-700 text-white placeholder-neutral-600 font-mono text-sm focus:outline-none focus:border-neutral-500 transition-colors"
+                className="w-full px-4 py-3 bg-transparent border border-neutral-600 text-white placeholder-neutral-500 font-mono text-sm focus:outline-none focus:border-neutral-400 transition-colors"
                 disabled={loading}
               />
             </div>
@@ -122,9 +122,9 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading || !username || !password}
-              className="w-full px-8 py-4 border border-neutral-700 hover:border-neutral-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-300"
+              className="w-full px-8 py-4 border border-neutral-600 hover:border-neutral-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-300"
             >
-              <span className="font-mono text-sm tracking-widest text-neutral-300 group-hover:text-white transition-colors">
+              <span className="font-mono text-sm tracking-widest text-neutral-200 group-hover:text-white transition-colors">
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -139,7 +139,7 @@ export default function LoginPage() {
         </div>
 
         {/* Technical specs */}
-        <div className="mt-12 font-mono text-xs text-neutral-600 tracking-wider">
+        <div className="mt-12 font-mono text-xs text-neutral-500 tracking-wider">
           SECURE ACCESS POINT
         </div>
       </div>
