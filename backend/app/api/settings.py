@@ -32,6 +32,17 @@ DEFAULT_SETTINGS = {
     "snmp_port": "161",
     "health_check_interval": "5",  # minutes
     "agent_timeout_threshold": "2",  # minutes
+    # NetBox Integration settings
+    "netbox_enabled": "false",
+    "netbox_url": "",
+    "netbox_token": "",  # encrypted
+    "netbox_status_filter": "active",
+    "netbox_platform_filter": "",
+    "netbox_sync_interval": "30",  # minutes
+    "netbox_default_api_credential_id": "",
+    "netbox_default_ssh_credential_id": "",
+    "netbox_default_snmp_enabled": "false",
+    "netbox_default_terminal_enabled": "true",
 }
 
 
@@ -53,6 +64,17 @@ class SettingsResponse(BaseModel):
     snmp_port: str
     health_check_interval: str
     agent_timeout_threshold: str
+    # NetBox settings
+    netbox_enabled: bool
+    netbox_url: str
+    netbox_token_set: bool  # Don't expose actual token
+    netbox_status_filter: str
+    netbox_platform_filter: str
+    netbox_sync_interval: str
+    netbox_default_api_credential_id: str
+    netbox_default_ssh_credential_id: str
+    netbox_default_snmp_enabled: bool
+    netbox_default_terminal_enabled: bool
 
 
 class SettingsUpdate(BaseModel):
@@ -68,6 +90,17 @@ class SettingsUpdate(BaseModel):
     snmp_port: str | None = None
     health_check_interval: str | None = None
     agent_timeout_threshold: str | None = None
+    # NetBox settings
+    netbox_enabled: bool | None = None
+    netbox_url: str | None = None
+    netbox_token: str | None = None
+    netbox_status_filter: str | None = None
+    netbox_platform_filter: str | None = None
+    netbox_sync_interval: str | None = None
+    netbox_default_api_credential_id: str | None = None
+    netbox_default_ssh_credential_id: str | None = None
+    netbox_default_snmp_enabled: bool | None = None
+    netbox_default_terminal_enabled: bool | None = None
 
 
 async def get_setting(db: AsyncSession, key: str, default: str = "") -> str:
@@ -127,6 +160,18 @@ async def get_settings(
     health_check_interval = await get_setting(db, "health_check_interval", DEFAULT_SETTINGS["health_check_interval"])
     agent_timeout_threshold = await get_setting(db, "agent_timeout_threshold", DEFAULT_SETTINGS["agent_timeout_threshold"])
 
+    # NetBox settings
+    netbox_enabled = await get_setting(db, "netbox_enabled", DEFAULT_SETTINGS["netbox_enabled"])
+    netbox_url = await get_setting(db, "netbox_url", DEFAULT_SETTINGS["netbox_url"])
+    netbox_token = await get_setting(db, "netbox_token", DEFAULT_SETTINGS["netbox_token"])
+    netbox_status_filter = await get_setting(db, "netbox_status_filter", DEFAULT_SETTINGS["netbox_status_filter"])
+    netbox_platform_filter = await get_setting(db, "netbox_platform_filter", DEFAULT_SETTINGS["netbox_platform_filter"])
+    netbox_sync_interval = await get_setting(db, "netbox_sync_interval", DEFAULT_SETTINGS["netbox_sync_interval"])
+    netbox_default_api_credential_id = await get_setting(db, "netbox_default_api_credential_id", DEFAULT_SETTINGS["netbox_default_api_credential_id"])
+    netbox_default_ssh_credential_id = await get_setting(db, "netbox_default_ssh_credential_id", DEFAULT_SETTINGS["netbox_default_ssh_credential_id"])
+    netbox_default_snmp_enabled = await get_setting(db, "netbox_default_snmp_enabled", DEFAULT_SETTINGS["netbox_default_snmp_enabled"])
+    netbox_default_terminal_enabled = await get_setting(db, "netbox_default_terminal_enabled", DEFAULT_SETTINGS["netbox_default_terminal_enabled"])
+
     return SettingsResponse(
         mqtt_public_host=mqtt_host,
         mqtt_public_port=mqtt_port,
@@ -139,6 +184,16 @@ async def get_settings(
         snmp_port=snmp_port,
         health_check_interval=health_check_interval,
         agent_timeout_threshold=agent_timeout_threshold,
+        netbox_enabled=netbox_enabled == "true",
+        netbox_url=netbox_url,
+        netbox_token_set=bool(netbox_token),
+        netbox_status_filter=netbox_status_filter,
+        netbox_platform_filter=netbox_platform_filter,
+        netbox_sync_interval=netbox_sync_interval,
+        netbox_default_api_credential_id=netbox_default_api_credential_id,
+        netbox_default_ssh_credential_id=netbox_default_ssh_credential_id,
+        netbox_default_snmp_enabled=netbox_default_snmp_enabled == "true",
+        netbox_default_terminal_enabled=netbox_default_terminal_enabled == "true",
     )
 
 
@@ -191,6 +246,41 @@ async def update_settings(
     if data.agent_timeout_threshold is not None:
         await set_setting(db, "agent_timeout_threshold", data.agent_timeout_threshold)
 
+    # NetBox settings
+    if data.netbox_enabled is not None:
+        await set_setting(db, "netbox_enabled", "true" if data.netbox_enabled else "false")
+
+    if data.netbox_url is not None:
+        await set_setting(db, "netbox_url", data.netbox_url)
+
+    if data.netbox_token is not None:
+        # Encrypt token before storing
+        if data.netbox_token:
+            await set_setting(db, "netbox_token", encrypt_credential(data.netbox_token))
+        else:
+            await set_setting(db, "netbox_token", "")
+
+    if data.netbox_status_filter is not None:
+        await set_setting(db, "netbox_status_filter", data.netbox_status_filter)
+
+    if data.netbox_platform_filter is not None:
+        await set_setting(db, "netbox_platform_filter", data.netbox_platform_filter)
+
+    if data.netbox_sync_interval is not None:
+        await set_setting(db, "netbox_sync_interval", data.netbox_sync_interval)
+
+    if data.netbox_default_api_credential_id is not None:
+        await set_setting(db, "netbox_default_api_credential_id", data.netbox_default_api_credential_id)
+
+    if data.netbox_default_ssh_credential_id is not None:
+        await set_setting(db, "netbox_default_ssh_credential_id", data.netbox_default_ssh_credential_id)
+
+    if data.netbox_default_snmp_enabled is not None:
+        await set_setting(db, "netbox_default_snmp_enabled", "true" if data.netbox_default_snmp_enabled else "false")
+
+    if data.netbox_default_terminal_enabled is not None:
+        await set_setting(db, "netbox_default_terminal_enabled", "true" if data.netbox_default_terminal_enabled else "false")
+
     await db.commit()
 
     # Log settings change
@@ -220,6 +310,18 @@ async def update_settings(
     health_check_interval = await get_setting(db, "health_check_interval", DEFAULT_SETTINGS["health_check_interval"])
     agent_timeout_threshold = await get_setting(db, "agent_timeout_threshold", DEFAULT_SETTINGS["agent_timeout_threshold"])
 
+    # NetBox settings
+    netbox_enabled = await get_setting(db, "netbox_enabled", DEFAULT_SETTINGS["netbox_enabled"])
+    netbox_url = await get_setting(db, "netbox_url", DEFAULT_SETTINGS["netbox_url"])
+    netbox_token = await get_setting(db, "netbox_token", DEFAULT_SETTINGS["netbox_token"])
+    netbox_status_filter = await get_setting(db, "netbox_status_filter", DEFAULT_SETTINGS["netbox_status_filter"])
+    netbox_platform_filter = await get_setting(db, "netbox_platform_filter", DEFAULT_SETTINGS["netbox_platform_filter"])
+    netbox_sync_interval = await get_setting(db, "netbox_sync_interval", DEFAULT_SETTINGS["netbox_sync_interval"])
+    netbox_default_api_credential_id = await get_setting(db, "netbox_default_api_credential_id", DEFAULT_SETTINGS["netbox_default_api_credential_id"])
+    netbox_default_ssh_credential_id = await get_setting(db, "netbox_default_ssh_credential_id", DEFAULT_SETTINGS["netbox_default_ssh_credential_id"])
+    netbox_default_snmp_enabled = await get_setting(db, "netbox_default_snmp_enabled", DEFAULT_SETTINGS["netbox_default_snmp_enabled"])
+    netbox_default_terminal_enabled = await get_setting(db, "netbox_default_terminal_enabled", DEFAULT_SETTINGS["netbox_default_terminal_enabled"])
+
     return SettingsResponse(
         mqtt_public_host=mqtt_host,
         mqtt_public_port=mqtt_port,
@@ -232,6 +334,16 @@ async def update_settings(
         snmp_port=snmp_port,
         health_check_interval=health_check_interval,
         agent_timeout_threshold=agent_timeout_threshold,
+        netbox_enabled=netbox_enabled == "true",
+        netbox_url=netbox_url,
+        netbox_token_set=bool(netbox_token),
+        netbox_status_filter=netbox_status_filter,
+        netbox_platform_filter=netbox_platform_filter,
+        netbox_sync_interval=netbox_sync_interval,
+        netbox_default_api_credential_id=netbox_default_api_credential_id,
+        netbox_default_ssh_credential_id=netbox_default_ssh_credential_id,
+        netbox_default_snmp_enabled=netbox_default_snmp_enabled == "true",
+        netbox_default_terminal_enabled=netbox_default_terminal_enabled == "true",
     )
 
 
@@ -264,6 +376,73 @@ async def test_github_connection(
     success, message = await client.test_connection()
 
     return GitHubTestResponse(success=success, message=message)
+
+
+# ============== NetBox Integration API ==============
+
+class NetBoxTestResponse(BaseModel):
+    success: bool
+    message: str
+    version: str | None = None
+
+
+class NetBoxFetchResponse(BaseModel):
+    success: bool
+    message: str
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    total: int = 0
+
+
+@router.post("/netbox/test", response_model=NetBoxTestResponse)
+async def test_netbox_connection(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Test NetBox connection with current settings."""
+    from app.core.netbox_client import NetBoxClient
+
+    netbox_url = await get_setting(db, "netbox_url", "")
+    netbox_token_encrypted = await get_setting(db, "netbox_token", "")
+
+    if not netbox_url:
+        return NetBoxTestResponse(success=False, message="NetBox URL not configured")
+
+    if not netbox_token_encrypted:
+        return NetBoxTestResponse(success=False, message="NetBox token not configured")
+
+    # Decrypt token
+    netbox_token = decrypt_credential(netbox_token_encrypted)
+
+    client = NetBoxClient(url=netbox_url, token=netbox_token)
+    result = await client.test_connection()
+
+    return NetBoxTestResponse(
+        success=result.success,
+        message=result.message,
+        version=result.version,
+    )
+
+
+@router.post("/netbox/fetch", response_model=NetBoxFetchResponse)
+async def fetch_netbox_devices(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Manually trigger a NetBox device sync."""
+    from app.core.netbox_scheduler import netbox_scheduler
+
+    result = await netbox_scheduler.sync_now()
+
+    return NetBoxFetchResponse(
+        success=result.get("success", False),
+        message=result.get("message", ""),
+        created=result.get("created", 0),
+        updated=result.get("updated", 0),
+        unchanged=result.get("unchanged", 0),
+        total=result.get("total", 0),
+    )
 
 
 # ============== System Logs API ==============

@@ -15,7 +15,9 @@ from sqlalchemy import select, delete, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Device, PendingDevice, EnrollmentKey, ConnectionMode, User
+from app.models import Device, PendingDevice, EnrollmentKey, ConnectionMode, User, SystemSettings
+from app.models.site import Site
+from app.models.credential import CredentialSet
 from app.api.deps import get_current_user, require_admin
 from app.core.mqtt_client import mqtt_client
 from app.core.agent_manager import agent_manager
@@ -56,6 +58,14 @@ class PendingDeviceResponse(BaseModel):
     architecture: str | None
     first_seen: datetime
     last_seen: datetime
+    # NetBox-specific fields
+    source: str = "agent"
+    netbox_id: int | None = None
+    netbox_url: str | None = None
+    ip_address: str | None = None
+    platform: str | None = None
+    netbox_site_name: str | None = None
+    netbox_location: str | None = None
 
     class Config:
         from_attributes = True
@@ -145,6 +155,35 @@ async def list_pending_devices(
     return result.scalars().all()
 
 
+async def _get_setting(db: AsyncSession, key: str, default: str = "") -> str:
+    """Get a setting value from the database."""
+    result = await db.execute(
+        select(SystemSettings).where(SystemSettings.key == key)
+    )
+    setting = result.scalar_one_or_none()
+    return setting.value if setting else default
+
+
+async def _get_or_create_site(db: AsyncSession, site_name: str) -> Site | None:
+    """Get or create a site by name."""
+    if not site_name:
+        return None
+
+    result = await db.execute(
+        select(Site).where(Site.name == site_name)
+    )
+    site = result.scalar_one_or_none()
+
+    if not site:
+        # Create new site
+        site = Site(name=site_name)
+        db.add(site)
+        await db.flush()
+        logger.info(f"Created new site: {site_name}")
+
+    return site
+
+
 @router.post("/adopt/{serial}", response_model=DeviceResponse)
 async def adopt_device(
     serial: str,
@@ -161,6 +200,141 @@ async def adopt_device(
     if not pending:
         raise HTTPException(status_code=404, detail="Pending device not found")
 
+    # Check if this is a NetBox device
+    is_netbox = pending.source == "netbox"
+
+    if is_netbox:
+        # NetBox device: create as direct mode with IP address
+        device = await _adopt_netbox_device(db, pending, data.name)
+    else:
+        # Agent device: create as agent mode
+        device = await _adopt_agent_device(db, pending, data.name)
+
+    # Remove from pending
+    await db.delete(pending)
+    await db.commit()
+    await db.refresh(device)
+
+    # Log adoption
+    await system_logger.info(
+        category="enrollment",
+        message=f"Device adopted: {device.name or device.serial}",
+        details={
+            "serial": device.serial,
+            "name": device.name,
+            "board": device.board,
+            "version": device.version,
+            "source": pending.source,
+            "connection_mode": device.connection_mode,
+        },
+        device_id=device.id,
+        user_id=current_user.id if current_user else None,
+    )
+
+    return DeviceResponse(
+        id=device.id,
+        uuid=str(device.uuid),
+        serial=device.serial,
+        identity=device.identity,
+        board=device.board,
+        version=device.version,
+        connection_mode=device.connection_mode,
+        status=device.status,
+        org_id=device.org_id,
+    )
+
+
+async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: str | None) -> Device:
+    """Adopt a NetBox device as a direct-mode device."""
+    # Get NetBox default settings
+    api_credential_id = await _get_setting(db, "netbox_default_api_credential_id", "")
+    ssh_credential_id = await _get_setting(db, "netbox_default_ssh_credential_id", "")
+    snmp_enabled = await _get_setting(db, "netbox_default_snmp_enabled", "false") == "true"
+    terminal_enabled = await _get_setting(db, "netbox_default_terminal_enabled", "true") == "true"
+
+    # Get credentials if specified (keep encrypted - Device model expects encrypted passwords)
+    api_user = None
+    api_password_encrypted = None
+    ssh_user = None
+    ssh_password_encrypted = None
+
+    if api_credential_id:
+        try:
+            cred_result = await db.execute(
+                select(CredentialSet).where(
+                    and_(
+                        CredentialSet.id == int(api_credential_id),
+                        CredentialSet.credential_type == "api"
+                    )
+                )
+            )
+            cred = cred_result.scalar_one_or_none()
+            if cred:
+                api_user = cred.username
+                api_password_encrypted = cred.encrypted_password  # Keep encrypted
+        except (ValueError, Exception) as e:
+            logger.warning(f"Failed to load API credential {api_credential_id}: {e}")
+
+    if ssh_credential_id:
+        try:
+            cred_result = await db.execute(
+                select(CredentialSet).where(
+                    and_(
+                        CredentialSet.id == int(ssh_credential_id),
+                        CredentialSet.credential_type == "ssh"
+                    )
+                )
+            )
+            cred = cred_result.scalar_one_or_none()
+            if cred:
+                ssh_user = cred.username
+                ssh_password_encrypted = cred.encrypted_password  # Keep encrypted
+        except (ValueError, Exception) as e:
+            logger.warning(f"Failed to load SSH credential {ssh_credential_id}: {e}")
+
+    # Get or create site from NetBox site name
+    site = await _get_or_create_site(db, pending.netbox_site_name)
+
+    # Create the device
+    device = Device(
+        connection_mode=ConnectionMode.DIRECT.value,
+        host=pending.ip_address,
+        api_port=8728,
+        api_ssl=False,
+        api_user=api_user,
+        api_password=api_password_encrypted,  # Already encrypted
+        ssh_user=ssh_user or api_user,  # Fall back to API user for SSH
+        ssh_password=ssh_password_encrypted or api_password_encrypted,  # Already encrypted
+        serial=pending.serial,
+        board=pending.board,
+        identity=pending.identity,
+        name=name or pending.identity or pending.serial,
+        location=pending.netbox_location,
+        org_id=pending.org_id,
+        site_id=site.id if site else None,
+        adopted_at=datetime.now(timezone.utc),
+        status="unknown",  # Will be updated on first health check
+        snmp_enabled=snmp_enabled,
+        notes=f"Imported from NetBox. Platform: {pending.platform or 'N/A'}",
+    )
+    db.add(device)
+    await db.flush()
+
+    # Auto-fetch device info (version, board, identity) by connecting to the device
+    # This uses the same function as manual device creation for consistency
+    from app.api.devices import fetch_device_info
+    fetch_result = await fetch_device_info(device)
+
+    if fetch_result["success"]:
+        logger.info(f"Adopted NetBox device {pending.identity} (IP: {pending.ip_address}) - fetched version={fetch_result['version']}")
+    else:
+        logger.warning(f"Adopted NetBox device {pending.identity} (IP: {pending.ip_address}) - could not fetch device info: {fetch_result.get('error')}")
+
+    return device
+
+
+async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: str | None) -> Device:
+    """Adopt an agent device as an agent-mode device."""
     # Generate device token
     device_token = secrets.token_hex(32)
 
@@ -188,12 +362,12 @@ async def adopt_device(
         device.version = pending.version
         device.identity = pending.identity
         device.architecture = pending.architecture
-        device.name = data.name or pending.identity or pending.serial
+        device.name = name or pending.identity or pending.serial
         device.adopted_at = datetime.now(timezone.utc)
         device.status = "online"
         device.last_seen = pending.last_seen
         device.agent_metrics = {"connection_type": connection_type}
-        logger.info(f"Re-adopting existing device {serial} (id={device.id})")
+        logger.info(f"Re-adopting existing device {pending.serial} (id={device.id})")
     else:
         # Create new adopted device
         device = Device(
@@ -203,7 +377,7 @@ async def adopt_device(
             version=pending.version,
             identity=pending.identity,
             architecture=pending.architecture,
-            name=data.name or pending.identity or pending.serial,
+            name=name or pending.identity or pending.serial,
             org_id=pending.org_id,
             device_token=device_token,
             mqtt_client_id=pending.serial,
@@ -214,10 +388,7 @@ async def adopt_device(
         )
         db.add(device)
 
-    # Remove from pending
-    await db.delete(pending)
-    await db.commit()
-    await db.refresh(device)
+    await db.flush()
 
     # Notify agent about adoption
     if connection_type == "websocket":
@@ -239,31 +410,7 @@ async def adopt_device(
         except Exception as e:
             logger.warning(f"Failed to publish adoption confirmation: {e}")
 
-    await system_logger.info(
-        category="enrollment",
-        message=f"Device adopted: {device.name or device.serial}",
-        details={
-            "serial": device.serial,
-            "name": device.name,
-            "board": device.board,
-            "version": device.version,
-            "connection_type": connection_type,
-        },
-        device_id=device.id,
-        user_id=current_user.id if current_user else None,
-    )
-
-    return DeviceResponse(
-        id=device.id,
-        uuid=str(device.uuid),
-        serial=device.serial,
-        identity=device.identity,
-        board=device.board,
-        version=device.version,
-        connection_mode=device.connection_mode,
-        status=device.status,
-        org_id=device.org_id,
-    )
+    return device
 
 
 @router.delete("/reject/{serial}")

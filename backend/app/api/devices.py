@@ -125,6 +125,92 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
     )
 
 
+async def fetch_device_info(device: Device) -> dict:
+    """Fetch system info from a direct-mode device and update the device record.
+
+    This connects to the device via RouterOS API and retrieves:
+    - identity (from /system/identity)
+    - version, board, architecture (from /system/resource)
+
+    Returns a dict with the fetched info, or error details if connection failed.
+    The device object is updated in place but NOT committed to DB.
+    """
+    result = {
+        "success": False,
+        "identity": None,
+        "version": None,
+        "board": None,
+        "architecture": None,
+        "error": None,
+    }
+
+    if not device.host or not device.api_user or not device.api_password:
+        result["error"] = "Missing host or credentials"
+        return result
+
+    try:
+        password = decrypt_credential(device.api_password)
+
+        connection = routeros_api.RouterOsApiPool(
+            device.host,
+            username=device.api_user,
+            password=password,
+            port=device.api_port or 8728,
+            use_ssl=device.api_ssl or False,
+            ssl_verify=False,
+            plaintext_login=True,
+        )
+        api = connection.get_api()
+
+        # Get system identity
+        try:
+            identity_resource = api.get_resource("/system/identity")
+            identity_result = identity_resource.get()
+            if identity_result:
+                result["identity"] = identity_result[0].get("name")
+                device.identity = result["identity"]
+        except Exception as e:
+            logger.debug(f"Failed to fetch identity: {e}")
+
+        # Get system resource info (version, board, architecture)
+        try:
+            resource = api.get_resource("/system/resource")
+            resource_result = resource.get()
+            if resource_result:
+                res = resource_result[0]
+                version = res.get("version", "")
+                result["version"] = version.split()[0] if version else None
+                result["board"] = res.get("board-name")
+                result["architecture"] = res.get("architecture-name")
+
+                device.version = result["version"]
+                device.board = result["board"]
+                device.architecture = result["architecture"]
+        except Exception as e:
+            logger.debug(f"Failed to fetch resource info: {e}")
+
+        connection.disconnect()
+
+        # Mark device as online since we connected successfully
+        device.status = "online"
+        device.last_seen = datetime.now(timezone.utc)
+        result["success"] = True
+
+        logger.info(f"Fetched device info for {device.host}: identity={result['identity']}, version={result['version']}, board={result['board']}")
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        device.status = "offline"
+        result["error"] = sanitize_error_message(str(e))
+        logger.warning(f"Failed to connect to device {device.host}: {result['error']}")
+
+    except Exception as e:
+        device.status = "unknown"
+        result["error"] = str(e)
+        logger.warning(f"Failed to fetch device info for {device.host}: {e}")
+
+    return result
+
+
 def get_api_connection(device: Device):
     """Create a RouterOS API connection to a device."""
     password = decrypt_credential(device.api_password) if device.api_password else ""
@@ -263,10 +349,21 @@ async def create_device(request: Request, device_data: DeviceCreate, db: DB, cur
     await db.commit()
     await db.refresh(device)
 
+    # Auto-fetch device info (version, board, identity) by connecting to the device
+    fetch_result = await fetch_device_info(device)
+    await db.commit()
+    await db.refresh(device)
+
     await system_logger.info(
         category="device",
         message=f"Device added: {device.name or device.host}",
-        details={"host": device.host, "name": device.name, "connection_mode": "direct"},
+        details={
+            "host": device.host,
+            "name": device.name,
+            "connection_mode": "direct",
+            "auto_fetch": fetch_result["success"],
+            "version": fetch_result.get("version"),
+        },
         device_id=device.id,
         user_id=current_user.id if current_user else None,
     )

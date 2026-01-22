@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, User, UserRole, Settings, CredentialSet } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText } from "lucide-react"
+import { api, User, UserRole, Settings, CredentialSet, NetBoxTestResponse, NetBoxFetchResponse } from "@/lib/api"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw } from "lucide-react"
 import { SettingsLogsSection } from "@/components/settings-logs-section"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -91,6 +91,26 @@ export default function SettingsPage() {
   const [snmpError, setSnmpError] = useState<string | null>(null)
   const [snmpSaved, setSnmpSaved] = useState(false)
 
+  // NetBox Integration state
+  const [netboxEnabled, setNetboxEnabled] = useState(false)
+  const [netboxUrl, setNetboxUrl] = useState("")
+  const [netboxToken, setNetboxToken] = useState("")
+  const [netboxTokenSet, setNetboxTokenSet] = useState(false)
+  const [netboxStatusFilter, setNetboxStatusFilter] = useState("active")
+  const [netboxPlatformFilter, setNetboxPlatformFilter] = useState("")
+  const [netboxSyncInterval, setNetboxSyncInterval] = useState("30")
+  const [netboxDefaultApiCredentialId, setNetboxDefaultApiCredentialId] = useState("")
+  const [netboxDefaultSshCredentialId, setNetboxDefaultSshCredentialId] = useState("")
+  const [netboxDefaultSnmpEnabled, setNetboxDefaultSnmpEnabled] = useState(false)
+  const [netboxDefaultTerminalEnabled, setNetboxDefaultTerminalEnabled] = useState(true)
+  const [netboxSaving, setNetboxSaving] = useState(false)
+  const [netboxError, setNetboxError] = useState<string | null>(null)
+  const [netboxSaved, setNetboxSaved] = useState(false)
+  const [netboxTesting, setNetboxTesting] = useState(false)
+  const [netboxTestResult, setNetboxTestResult] = useState<NetBoxTestResponse | null>(null)
+  const [netboxFetching, setNetboxFetching] = useState(false)
+  const [netboxFetchResult, setNetboxFetchResult] = useState<NetBoxFetchResponse | null>(null)
+
   // Credential sets state
   const [credentialSets, setCredentialSets] = useState<CredentialSet[]>([])
   const [credentialsLoading, setCredentialsLoading] = useState(true)
@@ -137,6 +157,17 @@ export default function SettingsPage() {
       setSnmpPort(settings.snmp_port)
       setHealthCheckInterval(settings.health_check_interval)
       setAgentTimeoutThreshold(settings.agent_timeout_threshold)
+      // NetBox settings
+      setNetboxEnabled(settings.netbox_enabled)
+      setNetboxUrl(settings.netbox_url)
+      setNetboxTokenSet(settings.netbox_token_set)
+      setNetboxStatusFilter(settings.netbox_status_filter)
+      setNetboxPlatformFilter(settings.netbox_platform_filter)
+      setNetboxSyncInterval(settings.netbox_sync_interval)
+      setNetboxDefaultApiCredentialId(settings.netbox_default_api_credential_id)
+      setNetboxDefaultSshCredentialId(settings.netbox_default_ssh_credential_id)
+      setNetboxDefaultSnmpEnabled(settings.netbox_default_snmp_enabled)
+      setNetboxDefaultTerminalEnabled(settings.netbox_default_terminal_enabled)
     } catch (err) {
       setSettingsError(err instanceof Error ? err.message : "Failed to fetch settings")
     } finally {
@@ -235,6 +266,80 @@ export default function SettingsPage() {
       setSnmpError(err instanceof Error ? err.message : "Failed to save SNMP settings")
     } finally {
       setSnmpSaving(false)
+    }
+  }
+
+  const saveNetboxSettings = async () => {
+    try {
+      setNetboxSaving(true)
+      setNetboxError(null)
+      setNetboxSaved(false)
+      setNetboxTestResult(null)
+      setNetboxFetchResult(null)
+
+      const updateData: any = {
+        netbox_enabled: netboxEnabled,
+        netbox_url: netboxUrl,
+        netbox_status_filter: netboxStatusFilter,
+        netbox_platform_filter: netboxPlatformFilter,
+        netbox_sync_interval: netboxSyncInterval,
+        netbox_default_api_credential_id: netboxDefaultApiCredentialId,
+        netbox_default_ssh_credential_id: netboxDefaultSshCredentialId,
+        netbox_default_snmp_enabled: netboxDefaultSnmpEnabled,
+        netbox_default_terminal_enabled: netboxDefaultTerminalEnabled,
+      }
+
+      // Only update token if a new one was entered
+      if (netboxToken) {
+        updateData.netbox_token = netboxToken
+      }
+
+      await api.updateSettings(updateData)
+      setNetboxSaved(true)
+      setNetboxToken("") // Clear token input after save
+      setNetboxTokenSet(!!netboxToken || netboxTokenSet)
+      setTimeout(() => setNetboxSaved(false), 3000)
+    } catch (err) {
+      setNetboxError(err instanceof Error ? err.message : "Failed to save NetBox settings")
+    } finally {
+      setNetboxSaving(false)
+    }
+  }
+
+  const testNetboxConnection = async () => {
+    try {
+      setNetboxTesting(true)
+      setNetboxTestResult(null)
+      const result = await api.testNetBoxConnection()
+      setNetboxTestResult(result)
+    } catch (err) {
+      setNetboxTestResult({
+        success: false,
+        message: err instanceof Error ? err.message : "Connection test failed",
+        version: null,
+      })
+    } finally {
+      setNetboxTesting(false)
+    }
+  }
+
+  const fetchNetboxDevices = async () => {
+    try {
+      setNetboxFetching(true)
+      setNetboxFetchResult(null)
+      const result = await api.fetchNetBoxDevices()
+      setNetboxFetchResult(result)
+    } catch (err) {
+      setNetboxFetchResult({
+        success: false,
+        message: err instanceof Error ? err.message : "Fetch failed",
+        created: 0,
+        updated: 0,
+        unchanged: 0,
+        total: 0,
+      })
+    } finally {
+      setNetboxFetching(false)
     }
   }
 
@@ -740,6 +845,269 @@ export default function SettingsPage() {
                       {snmpSaved ? "Saved" : "Save SNMP Settings"}
                     </Button>
                     {snmpSaved && (
+                      <span className="text-sm text-muted-foreground">Settings saved successfully</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* NetBox Integration Section */}
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-medium">NetBox Integration</h2>
+                <p className="text-sm text-muted-foreground">
+                  Import devices from NetBox for adoption
+                </p>
+              </div>
+
+              {settingsLoading ? (
+                <div className="flex items-center justify-center h-20">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="bg-card rounded-lg border border-border p-4 space-y-4">
+                  {/* Enable toggle */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Box className="h-5 w-5 text-muted-foreground" />
+                      <div>
+                        <Label htmlFor="netbox-enabled" className="text-sm font-medium">
+                          Enable NetBox Sync
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Import devices from NetBox as pending devices
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      id="netbox-enabled"
+                      type="checkbox"
+                      checked={netboxEnabled}
+                      onChange={(e) => setNetboxEnabled(e.target.checked)}
+                      className="h-5 w-5"
+                    />
+                  </div>
+
+                  {netboxEnabled && (
+                    <div className="space-y-4 pt-2 border-t border-border">
+                      {/* URL and Token */}
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="netbox-url">NetBox URL</Label>
+                          <Input
+                            id="netbox-url"
+                            value={netboxUrl}
+                            onChange={(e) => setNetboxUrl(e.target.value)}
+                            placeholder="https://netbox.example.com"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Base URL of your NetBox instance
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="netbox-token">API Token</Label>
+                          <Input
+                            id="netbox-token"
+                            type="password"
+                            value={netboxToken}
+                            onChange={(e) => setNetboxToken(e.target.value)}
+                            placeholder={netboxTokenSet ? "Token is set (enter new to change)" : "Enter API token"}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            NetBox API token with read access
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Filters */}
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="netbox-status-filter">Status Filter</Label>
+                          <Input
+                            id="netbox-status-filter"
+                            value={netboxStatusFilter}
+                            onChange={(e) => setNetboxStatusFilter(e.target.value)}
+                            placeholder="active"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Comma-separated statuses (e.g., active,planned)
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="netbox-platform-filter">Platform Filter</Label>
+                          <Input
+                            id="netbox-platform-filter"
+                            value={netboxPlatformFilter}
+                            onChange={(e) => setNetboxPlatformFilter(e.target.value)}
+                            placeholder="mikrotik,routeros"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Comma-separated platforms (optional)
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="netbox-sync-interval">Sync Interval</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              id="netbox-sync-interval"
+                              value={netboxSyncInterval}
+                              onChange={(e) => setNetboxSyncInterval(e.target.value)}
+                              placeholder="30"
+                              className="w-20"
+                            />
+                            <span className="text-sm text-muted-foreground">minutes</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Default Credentials */}
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Default Credentials for Adopted Devices</Label>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label htmlFor="netbox-api-cred" className="text-xs text-muted-foreground">
+                              API Credentials
+                            </Label>
+                            <Select
+                              value={netboxDefaultApiCredentialId || "_none"}
+                              onValueChange={(v) => setNetboxDefaultApiCredentialId(v === "_none" ? "" : v)}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="None" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="_none">None</SelectItem>
+                                {credentialSets
+                                  .filter((c) => c.credential_type === "api")
+                                  .map((cred) => (
+                                    <SelectItem key={cred.id} value={String(cred.id)}>
+                                      {cred.name}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="netbox-ssh-cred" className="text-xs text-muted-foreground">
+                              SSH Credentials
+                            </Label>
+                            <Select
+                              value={netboxDefaultSshCredentialId || "_none"}
+                              onValueChange={(v) => setNetboxDefaultSshCredentialId(v === "_none" ? "" : v)}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="None" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="_none">None</SelectItem>
+                                {credentialSets
+                                  .filter((c) => c.credential_type === "ssh")
+                                  .map((cred) => (
+                                    <SelectItem key={cred.id} value={String(cred.id)}>
+                                      {cred.name}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Default Settings */}
+                      <div className="flex items-center gap-6">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            id="netbox-snmp-enabled"
+                            checked={netboxDefaultSnmpEnabled}
+                            onChange={(e) => setNetboxDefaultSnmpEnabled(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <Label htmlFor="netbox-snmp-enabled" className="text-sm font-normal">
+                            Enable SNMP by default
+                          </Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            id="netbox-terminal-enabled"
+                            checked={netboxDefaultTerminalEnabled}
+                            onChange={(e) => setNetboxDefaultTerminalEnabled(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <Label htmlFor="netbox-terminal-enabled" className="text-sm font-normal">
+                            Enable SSH terminal by default
+                          </Label>
+                        </div>
+                      </div>
+
+                      {/* Test/Fetch results */}
+                      {netboxTestResult && (
+                        <div
+                          className={`p-3 rounded-md text-sm ${
+                            netboxTestResult.success
+                              ? "bg-secondary text-foreground"
+                              : "bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {netboxTestResult.message}
+                        </div>
+                      )}
+                      {netboxFetchResult && (
+                        <div
+                          className={`p-3 rounded-md text-sm ${
+                            netboxFetchResult.success
+                              ? "bg-secondary text-foreground"
+                              : "bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {netboxFetchResult.message}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {netboxError && (
+                    <p className="text-sm text-destructive">{netboxError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <Button onClick={saveNetboxSettings} disabled={netboxSaving} size="sm">
+                      {netboxSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : netboxSaved ? (
+                        <Check className="h-4 w-4 mr-2" />
+                      ) : null}
+                      {netboxSaved ? "Saved" : "Save NetBox Settings"}
+                    </Button>
+                    {netboxEnabled && netboxTokenSet && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={testNetboxConnection}
+                          disabled={netboxTesting}
+                        >
+                          {netboxTesting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                          Test Connection
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={fetchNetboxDevices}
+                          disabled={netboxFetching}
+                        >
+                          {netboxFetching ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-4 w-4 mr-2" />
+                          )}
+                          Fetch Now
+                        </Button>
+                      </>
+                    )}
+                    {netboxSaved && (
                       <span className="text-sm text-muted-foreground">Settings saved successfully</span>
                     )}
                   </div>

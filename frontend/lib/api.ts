@@ -369,6 +369,18 @@ class ApiClient {
     });
   }
 
+  async testNetBoxConnection(): Promise<NetBoxTestResponse> {
+    return this.request<NetBoxTestResponse>("/settings/netbox/test", {
+      method: "POST",
+    });
+  }
+
+  async fetchNetBoxDevices(): Promise<NetBoxFetchResponse> {
+    return this.request<NetBoxFetchResponse>("/settings/netbox/fetch", {
+      method: "POST",
+    });
+  }
+
   // Backups
   async createBackup(deviceId: number): Promise<Backup> {
     return this.request<Backup>(`/devices/${deviceId}/backups`, {
@@ -852,6 +864,14 @@ export interface PendingDevice {
   architecture: string | null;
   first_seen: string;
   last_seen: string;
+  // NetBox-specific fields
+  source: "agent" | "netbox";
+  netbox_id: number | null;
+  netbox_url: string | null;
+  ip_address: string | null;
+  platform: string | null;
+  netbox_site_name: string | null;
+  netbox_location: string | null;
 }
 
 export interface AdoptDeviceRequest {
@@ -889,6 +909,17 @@ export interface Settings {
   snmp_port: string;
   health_check_interval: string;
   agent_timeout_threshold: string;
+  // NetBox settings
+  netbox_enabled: boolean;
+  netbox_url: string;
+  netbox_token_set: boolean;
+  netbox_status_filter: string;
+  netbox_platform_filter: string;
+  netbox_sync_interval: string;
+  netbox_default_api_credential_id: string;
+  netbox_default_ssh_credential_id: string;
+  netbox_default_snmp_enabled: boolean;
+  netbox_default_terminal_enabled: boolean;
 }
 
 export interface SettingsUpdate {
@@ -904,11 +935,37 @@ export interface SettingsUpdate {
   snmp_port?: string;
   health_check_interval?: string;
   agent_timeout_threshold?: string;
+  // NetBox settings
+  netbox_enabled?: boolean;
+  netbox_url?: string;
+  netbox_token?: string;
+  netbox_status_filter?: string;
+  netbox_platform_filter?: string;
+  netbox_sync_interval?: string;
+  netbox_default_api_credential_id?: string;
+  netbox_default_ssh_credential_id?: string;
+  netbox_default_snmp_enabled?: boolean;
+  netbox_default_terminal_enabled?: boolean;
 }
 
 export interface GitHubTestResponse {
   success: boolean;
   message: string;
+}
+
+export interface NetBoxTestResponse {
+  success: boolean;
+  message: string;
+  version: string | null;
+}
+
+export interface NetBoxFetchResponse {
+  success: boolean;
+  message: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  total: number;
 }
 
 // Backup types
