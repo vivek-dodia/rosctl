@@ -49,6 +49,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [sshUser, setSshUser] = useState("")
   const [sshPassword, setSshPassword] = useState("")
   const [name, setName] = useState("")
+  const [location, setLocation] = useState("")
   const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
   const [sites, setSites] = useState<Site[]>([])
   const [sitesLoaded, setSitesLoaded] = useState(false)
@@ -140,6 +141,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
     setSshUser("")
     setSshPassword("")
     setName("")
+    setLocation("")
     setSelectedSiteId(null)
     setSitesLoaded(false)
     setError(null)
@@ -203,6 +205,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         ssh_user: enableTerminal && !selectedSshCredentialId ? (sshUser.trim() || undefined) : undefined,
         ssh_password: effectiveSshPassword,
         name: name.trim() || undefined,
+        location: location.trim() || undefined,
         site_id: selectedSiteId || undefined,
         // SNMP monitoring
         snmp_enabled: enableSnmp,
@@ -1062,6 +1065,22 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   disabled={loading}
                 />
                 <p className="text-xs text-muted-foreground">Optional display name</p>
+              </div>
+
+              {/* Location (optional) */}
+              <div className="grid gap-2">
+                <Label htmlFor="location">
+                  Location
+                </Label>
+                <Input
+                  id="location"
+                  placeholder="e.g., Server Room A, Rack 12"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="bg-background border-border"
+                  disabled={loading}
+                />
+                <p className="text-xs text-muted-foreground">Physical location of the device</p>
               </div>
 
               {/* Site (optional) */}
