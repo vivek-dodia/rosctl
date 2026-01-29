@@ -10,9 +10,17 @@
       "Bash(brew install:*)",
       "Bash(pnpm add:*)",
       "Bash(docker buildx create:*)",
-      "Bash(docker buildx inspect:*)"
+      "Bash(docker buildx inspect:*)",
+      "Bash(ls:*)",
+      "Bash(dir C:UsersVivekDocumentsrosctl*.md)",
+      "Bash(docker exec:*)",
+      "Bash(docker logs:*)"
     ],
     "deny": [],
     "ask": []
-  }
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "shadcn"
+  ]
 }

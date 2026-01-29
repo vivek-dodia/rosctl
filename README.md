@@ -24,6 +24,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Section Overviews** - Quick summary dashboards for Interfaces, IP, Firewall, Routing, VPN, Tools, Switch, and Hotspot menus
 - **System Operations** - Reboot and shutdown devices directly from the UI
 - **Device Enrollment** - Self-registration flow for agent mode devices
+- **NetBox Integration** - Import devices from NetBox DCIM with automatic sync and default credential assignment
 - **Global Search** - Quick device search with Cmd+K command palette
 - **Session Management** - Automatic logout on token expiry with toast notifications
 - **Full-Height UI** - Terminal, logs, and topology views use full available screen space
@@ -182,6 +183,27 @@ For full-featured agent support on RouterOS devices with container capability:
 /system/device-mode/update container=yes
 ```
 This requires physical confirmation (power cycle or reset button press) on the device.
+
+#### Option 4: NetBox Import
+
+For organizations using NetBox for DCIM:
+
+1. Go to **Settings** → **NetBox Integration**
+2. Enable NetBox and configure:
+   - **NetBox URL**: Your NetBox instance URL
+   - **API Token**: NetBox API token with read access to devices
+   - **Status Filter**: Comma-separated statuses to import (e.g., "active")
+   - **Platform Filter**: Optional platform name filter (e.g., "mikrotik")
+   - **Sync Interval**: Minutes between automatic syncs (default: 30)
+3. Configure default credentials for adopted devices:
+   - **Default API Credential**: Saved credential set for RouterOS API access
+   - **Default SSH Credential**: Saved credential set for SSH terminal access
+4. Click **Test Connection** to verify NetBox API access
+5. Click **Fetch Now** to immediately sync devices
+6. Go to **Enrollment** - NetBox devices appear with a purple badge
+7. Click **Adopt** to add a device to your fleet with the configured defaults
+
+**Note**: NetBox devices are imported as direct-mode devices. The device's primary IP from NetBox is used as the host address. Device info (version, board, identity) is automatically fetched from the device upon adoption.
 
 ### View Device Details
 
@@ -353,6 +375,8 @@ Once the backend is running:
 | GET | `/api/v1/settings/logs` | List system logs with filtering and pagination |
 | GET | `/api/v1/settings/logs/stats` | Get log statistics (counts by level/category) |
 | DELETE | `/api/v1/settings/logs` | Clear all system logs (superuser only) |
+| POST | `/api/v1/settings/netbox/test` | Test NetBox connection |
+| POST | `/api/v1/settings/netbox/fetch` | Trigger manual NetBox sync |
 
 ## Development
 

@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard, ScrollText, GitPullRequest } from "lucide-react"
+import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard, ScrollText, GitPullRequest, Database } from "lucide-react"
 
 export default function DocsPage() {
   return (
@@ -63,6 +63,9 @@ export default function DocsPage() {
           </li>
           <li>
             <span className="text-foreground font-medium">System logs</span> — Track connection errors, health check failures, and system events
+          </li>
+          <li>
+            <span className="text-foreground font-medium">NetBox integration</span> — Import devices from NetBox DCIM with automatic sync and credential assignment
           </li>
         </ul>
       </div>
@@ -180,6 +183,20 @@ export default function DocsPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               Review and approve changes before execution
+            </p>
+          </Link>
+
+          <Link
+            href="/docs/features/netbox"
+            className="group flex flex-col gap-2 p-4 border border-border rounded-lg hover:border-foreground/20 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <Database className="h-5 w-5" />
+              <span className="font-medium">NetBox Integration</span>
+              <ArrowRight className="h-4 w-4 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Import devices from NetBox DCIM
             </p>
           </Link>
         </div>
