@@ -107,6 +107,7 @@ For full-featured agent support with persistent WebSocket connection:
 | RouterOS API | librouteros |
 | MQTT | aiomqtt |
 | SNMP | pysnmp-lextudio |
+| HTTP Client | httpx (for NetBox API) |
 | Rate Limiting | slowapi |
 | Auth | JWT (PyJWT) |
 | Validation | Pydantic v2 |
@@ -199,6 +200,8 @@ POST   /api/v1/agent/ws/send/{serial}  # Send command to connected agent
 GET    /api/v1/settings/public         # Public settings (no auth)
 GET    /api/v1/settings                # Get settings (auth required)
 PUT    /api/v1/settings                # Update settings (admin+)
+POST   /api/v1/settings/netbox/test    # Test NetBox connection
+POST   /api/v1/settings/netbox/fetch   # Trigger manual NetBox sync
 ```
 
 ### System Logs
@@ -521,6 +524,7 @@ CREATE TABLE devices (
 
     -- Organizational
     name            VARCHAR(255),
+    location        VARCHAR(255),           -- Physical location (rack/room)
     tags            TEXT[],
     "group"         VARCHAR(100),
     notes           TEXT,
@@ -594,9 +598,22 @@ CREATE TABLE pending_devices (
     architecture    VARCHAR(20),
     payload         JSONB,
     first_seen      TIMESTAMP DEFAULT NOW(),
-    last_seen       TIMESTAMP DEFAULT NOW()
+    last_seen       TIMESTAMP DEFAULT NOW(),
+
+    -- NetBox integration fields
+    source          VARCHAR(20) DEFAULT 'agent',     -- 'agent' or 'netbox'
+    netbox_id       INT UNIQUE,                      -- NetBox device ID
+    netbox_url      VARCHAR(500),                    -- Link to device in NetBox
+    ip_address      VARCHAR(45),                     -- Primary IP from NetBox
+    platform        VARCHAR(100),                    -- Platform name from NetBox
+    netbox_site_name    VARCHAR(100),               -- Site name from NetBox
+    netbox_location     VARCHAR(100)                -- Location (rack/room) from NetBox
 );
 ```
+
+Pending devices can come from two sources:
+- **agent**: Registered via MQTT or Container Agent enrollment
+- **netbox**: Imported from NetBox DCIM during sync
 
 ### Device Command (Agent Mode Command Queue)
 
@@ -640,6 +657,16 @@ Current settings:
 - `health_check_interval` - Minutes between health checks (default: 5)
 - `agent_timeout_threshold` - Minutes before marking agent devices offline (default: 2)
 - `system_log_retention_days` - Days to retain system logs (default: 7)
+- `netbox_enabled` - Enable NetBox integration
+- `netbox_url` - NetBox instance URL
+- `netbox_token` - NetBox API token (encrypted)
+- `netbox_status_filter` - Device status filter (comma-separated)
+- `netbox_platform_filter` - Platform name filter
+- `netbox_sync_interval` - Minutes between syncs (default: 30)
+- `netbox_default_api_credential_id` - Default API credential for adopted devices
+- `netbox_default_ssh_credential_id` - Default SSH credential for adopted devices
+- `netbox_default_snmp_enabled` - Enable SNMP on adopted NetBox devices
+- `netbox_default_terminal_enabled` - Enable terminal on adopted NetBox devices
 
 ### System Log
 
@@ -674,6 +701,7 @@ Log categories:
 - `settings` - System configuration changes
 - `user` - User management operations
 - `staging` - Configuration staging mode changes, approvals, rejections, executions
+- `netbox` - NetBox sync operations, connection tests
 
 ### Staged Change
 
@@ -910,6 +938,75 @@ For agent-mode devices (MQTT and Container):
 2. Marks device offline if no heartbeat received within threshold (default 2 min)
 3. Agent heartbeats reset `last_seen` timestamp
 
+## NetBox Integration
+
+The `NetBoxScheduler` class provides periodic device synchronization with NetBox DCIM:
+
+```python
+class NetBoxScheduler:
+    """
+    Background task that periodically syncs devices from NetBox.
+    - Fetches devices matching status/platform filters
+    - Creates/updates PendingDevice records with source="netbox"
+    - Deduplicates by netbox_id
+    """
+
+    async def start():
+        # Start background task at configured interval (default 30 min)
+
+    async def sync_now() -> dict:
+        # Perform immediate sync, return counts (created, updated, unchanged)
+
+    async def stop():
+        # Cancel background task
+```
+
+### NetBox Client
+
+The `NetBoxClient` class handles API communication with NetBox:
+
+```python
+class NetBoxClient:
+    """
+    Async HTTP client for NetBox API.
+    """
+
+    async def test_connection() -> dict:
+        # Verify credentials, return NetBox version
+
+    async def fetch_devices(status_filter, platform_filter) -> list:
+        # Fetch devices from /api/dcim/devices/
+        # Returns list of NetBoxDevice dataclass objects
+```
+
+### NetBox Device Mapping
+
+| NetBox Field | PendingDevice Field |
+|--------------|---------------------|
+| id | netbox_id |
+| name | identity |
+| device_type.display | board |
+| primary_ip.address | ip_address |
+| site.name | netbox_site_name |
+| location.name | netbox_location |
+| platform.name | platform |
+| url | netbox_url |
+
+### NetBox Adoption Flow
+
+1. NetBox scheduler syncs devices to `pending_devices` table with `source="netbox"`
+2. Admin views pending devices on Enrollment page (NetBox devices show purple badge)
+3. Admin clicks "Adopt" on a NetBox device
+4. Backend creates `Device` record with:
+   - `connection_mode="direct"`
+   - `host=ip_address` from NetBox
+   - Default credentials from settings
+   - SNMP/terminal settings from defaults
+   - Site created/mapped from `netbox_site_name`
+   - Location from `netbox_location`
+5. Device info (version, board, identity) is fetched from the device via RouterOS API
+6. Device appears in fleet with full direct-mode capabilities
+
 ## Rate Limiting
 
 API endpoints are protected with rate limiting using slowapi:
@@ -1143,7 +1240,9 @@ rosctl/
 │   │   │   ├── snmp_client.py   # SNMP health checks
 │   │   │   ├── health_scheduler.py # Background health monitoring
 │   │   │   ├── system_logger.py # Internal system logging
-│   │   │   └── rate_limiter.py  # API rate limiting config
+│   │   │   ├── rate_limiter.py  # API rate limiting config
+│   │   │   ├── netbox_client.py # NetBox API client
+│   │   │   └── netbox_scheduler.py # Background NetBox sync
 │   │   ├── models/              # SQLAlchemy models (device, user, staged_change, etc.)
 │   │   └── schemas/             # Pydantic schemas (staging.py, etc.)
 │   ├── Dockerfile

@@ -173,6 +173,20 @@ Content-Type: application/json
             </div>
             <p className="text-sm text-muted-foreground">Clear all system logs (superuser only)</p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/settings/netbox/test</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Test NetBox connection and return version</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/settings/netbox/fetch</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Trigger manual NetBox device sync</p>
+          </div>
         </div>
       </div>
 
