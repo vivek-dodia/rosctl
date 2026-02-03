@@ -1335,49 +1335,38 @@ MQTT_BASE_TOPIC=rosctl
 NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 ```
 
-## Docker Development
+## Docker Deployment
 
 ### Container Setup
 
-The `docker-compose.yml` configures all services for development:
+The `docker-compose.yml` pulls pre-built images from GitHub Container Registry (GHCR):
 
 ```yaml
 services:
+  backend:
+    image: ghcr.io/vivek-dodia/rosctl-backend:latest
+
   frontend:
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
-      CI: "true"  # Suppress pnpm interactive prompts
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules  # Anonymous volume for node_modules
-      - /app/.next         # Anonymous volume for build cache
-    command: sh -c "pnpm install && pnpm dev"
+    image: ghcr.io/vivek-dodia/rosctl-frontend:latest
 ```
 
-### Why `pnpm install` on Startup
+Images are automatically built and pushed to GHCR on every push to `main` via GitHub Actions.
 
-The frontend container runs `pnpm install` before `pnpm dev` to handle:
+### Running
 
-1. **Branch switching** - Different branches may have different dependencies
-2. **Lockfile changes** - Pulling changes may update `pnpm-lock.yaml`
-3. **Anonymous volumes** - The `node_modules` volume may be empty or stale
-4. **Team collaboration** - Other developers may have added packages
+```bash
+# Pull latest images and start
+docker compose pull
+docker compose up -d
 
-Without this, you'd see `Module not found` errors when dependencies change.
+# View logs
+docker compose logs -f
 
-### Volume Mount Strategy
-
-```yaml
-volumes:
-  - ./frontend:/app           # Mount source code for live reload
-  - /app/node_modules         # Isolate node_modules from host
-  - /app/.next                # Isolate Next.js build cache
+# Rebuild after code changes (pushes trigger CI/CD)
+git push origin main  # Wait for GitHub Actions to complete
+docker compose pull
+docker compose up -d
 ```
-
-The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
-- Platform-specific native modules from conflicting (Windows vs Linux)
-- Slow file system performance on Docker Desktop
-- Build cache corruption between host and container
 
 ### Ports
 
