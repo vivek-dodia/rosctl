@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
 import { api, User, UserRole, Settings, CredentialSet, NetBoxTestResponse, NetBoxFetchResponse } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw } from "lucide-react"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw, ChevronDown } from "lucide-react"
 import { SettingsLogsSection } from "@/components/settings-logs-section"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -124,6 +124,21 @@ export default function SettingsPage() {
   const [credentialDescription, setCredentialDescription] = useState("")
   const [credentialSaving, setCredentialSaving] = useState(false)
   const [credentialError, setCredentialError] = useState<string | null>(null)
+
+  // Collapsible section states (empty set = all collapsed by default)
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set())
+
+  const toggleSection = (section: string) => {
+    setExpandedSections(prev => {
+      const next = new Set(prev)
+      if (next.has(section)) {
+        next.delete(section)
+      } else {
+        next.add(section)
+      }
+      return next
+    })
+  }
 
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -526,14 +541,20 @@ export default function SettingsPage() {
 
             {/* Agent Settings Section */}
             <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-medium">Agent Settings</h2>
-                <p className="text-sm text-muted-foreground">
-                  Configure MQTT broker address for agent-based devices
-                </p>
-              </div>
+              <button
+                onClick={() => toggleSection('agent')}
+                className="flex items-center justify-between w-full text-left"
+              >
+                <div>
+                  <h2 className="text-lg font-medium">Agent Settings</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Configure MQTT broker address for agent-based devices
+                  </p>
+                </div>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('agent') ? 'rotate-180' : ''}`} />
+              </button>
 
-              {settingsLoading ? (
+              {expandedSections.has('agent') && (settingsLoading ? (
                 <div className="flex items-center justify-center h-20">
                   <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
@@ -589,19 +610,25 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
-              )}
+              ))}
             </div>
 
             {/* GitHub Integration Section */}
             <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-medium">GitHub Integration</h2>
-                <p className="text-sm text-muted-foreground">
-                  Configure GitHub for backup synchronization
-                </p>
-              </div>
+              <button
+                onClick={() => toggleSection('github')}
+                className="flex items-center justify-between w-full text-left"
+              >
+                <div>
+                  <h2 className="text-lg font-medium">GitHub Integration</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Configure GitHub for backup synchronization
+                  </p>
+                </div>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('github') ? 'rotate-180' : ''}`} />
+              </button>
 
-              {settingsLoading ? (
+              {expandedSections.has('github') && (settingsLoading ? (
                 <div className="flex items-center justify-center h-20">
                   <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
@@ -714,19 +741,25 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
-              )}
+              ))}
             </div>
 
             {/* SNMP Health Check Section */}
             <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-medium">SNMP Health Checks</h2>
-                <p className="text-sm text-muted-foreground">
-                  Configure background health monitoring for direct-mode devices
-                </p>
-              </div>
+              <button
+                onClick={() => toggleSection('snmp')}
+                className="flex items-center justify-between w-full text-left"
+              >
+                <div>
+                  <h2 className="text-lg font-medium">SNMP Health Checks</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Configure background health monitoring for direct-mode devices
+                  </p>
+                </div>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('snmp') ? 'rotate-180' : ''}`} />
+              </button>
 
-              {settingsLoading ? (
+              {expandedSections.has('snmp') && (settingsLoading ? (
                 <div className="flex items-center justify-center h-20">
                   <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
@@ -850,19 +883,25 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
-              )}
+              ))}
             </div>
 
             {/* NetBox Integration Section */}
             <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-medium">NetBox Integration</h2>
-                <p className="text-sm text-muted-foreground">
-                  Import devices from NetBox for adoption
-                </p>
-              </div>
+              <button
+                onClick={() => toggleSection('netbox')}
+                className="flex items-center justify-between w-full text-left"
+              >
+                <div>
+                  <h2 className="text-lg font-medium">NetBox Integration</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Import devices from NetBox for adoption
+                  </p>
+                </div>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('netbox') ? 'rotate-180' : ''}`} />
+              </button>
 
-              {settingsLoading ? (
+              {expandedSections.has('netbox') && (settingsLoading ? (
                 <div className="flex items-center justify-center h-20">
                   <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
@@ -1113,26 +1152,34 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
-              )}
+              ))}
             </div>
 
             {/* Saved Credentials Section */}
             {canManageUsers && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-lg font-medium">Saved Credentials</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {credentialSets.length} credential set{credentialSets.length !== 1 ? "s" : ""} saved
-                    </p>
-                  </div>
-                  <Button onClick={() => setIsCreateCredentialOpen(true)} size="sm">
-                    <Plus className="h-4 w-4 mr-1" />
-                    Add Credentials
-                  </Button>
+                  <button
+                    onClick={() => toggleSection('credentials')}
+                    className="flex items-center gap-2 text-left"
+                  >
+                    <div>
+                      <h2 className="text-lg font-medium">Saved Credentials</h2>
+                      <p className="text-sm text-muted-foreground">
+                        {credentialSets.length} credential set{credentialSets.length !== 1 ? "s" : ""} saved
+                      </p>
+                    </div>
+                    <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('credentials') ? 'rotate-180' : ''}`} />
+                  </button>
+                  {expandedSections.has('credentials') && (
+                    <Button onClick={() => setIsCreateCredentialOpen(true)} size="sm">
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add Credentials
+                    </Button>
+                  )}
                 </div>
 
-                {credentialsLoading ? (
+                {expandedSections.has('credentials') && (credentialsLoading ? (
                   <div className="flex items-center justify-center h-20">
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                   </div>
@@ -1188,7 +1235,7 @@ export default function SettingsPage() {
                       </tbody>
                     </table>
                   </div>
-                )}
+                ))}
               </div>
             )}
 
@@ -1196,19 +1243,27 @@ export default function SettingsPage() {
             {canManageUsers ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-lg font-medium">User Management</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {users.length} user{users.length !== 1 ? "s" : ""} registered
-                    </p>
-                  </div>
-                  <Button onClick={openCreateDialog} size="sm">
-                    <Plus className="h-4 w-4 mr-1" />
-                    Add User
-                  </Button>
+                  <button
+                    onClick={() => toggleSection('users')}
+                    className="flex items-center gap-2 text-left"
+                  >
+                    <div>
+                      <h2 className="text-lg font-medium">User Management</h2>
+                      <p className="text-sm text-muted-foreground">
+                        {users.length} user{users.length !== 1 ? "s" : ""} registered
+                      </p>
+                    </div>
+                    <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('users') ? 'rotate-180' : ''}`} />
+                  </button>
+                  {expandedSections.has('users') && (
+                    <Button onClick={openCreateDialog} size="sm">
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add User
+                    </Button>
+                  )}
                 </div>
 
-                {loading ? (
+                {expandedSections.has('users') && (loading ? (
                   <div className="flex items-center justify-center h-32">
                     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                   </div>
@@ -1293,7 +1348,7 @@ export default function SettingsPage() {
                       </tbody>
                     </table>
                   </div>
-                )}
+                ))}
               </div>
             ) : (
               <div className="bg-card rounded-lg border border-border p-6 text-center">
@@ -1308,7 +1363,22 @@ export default function SettingsPage() {
             )}
 
             {/* System Logs Section */}
-            <SettingsLogsSection />
+            <div className="space-y-4">
+              <button
+                onClick={() => toggleSection('logs')}
+                className="flex items-center justify-between w-full text-left"
+              >
+                <div>
+                  <h2 className="text-lg font-medium">System Logs</h2>
+                  <p className="text-sm text-muted-foreground">
+                    View system activity and event logs
+                  </p>
+                </div>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('logs') ? 'rotate-180' : ''}`} />
+              </button>
+
+              {expandedSections.has('logs') && <SettingsLogsSection />}
+            </div>
           </div>
         </main>
       </div>
