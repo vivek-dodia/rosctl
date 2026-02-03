@@ -24,6 +24,8 @@ jobs:
             image: backend
           - context: ./frontend
             image: frontend
+          - context: ./agent
+            image: agent
 
     steps:
       - name: Checkout repository
