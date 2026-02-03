@@ -77,7 +77,7 @@ export default function ApiDevicesPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
-            <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
+            <code className="text-sm font-mono">/api/v1/devices/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Get detailed information about a specific device.</p>
         </div>
@@ -88,7 +88,7 @@ export default function ApiDevicesPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">PUT</span>
-            <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
+            <code className="text-sm font-mono">/api/v1/devices/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Update device configuration.</p>
         </div>
@@ -99,7 +99,7 @@ export default function ApiDevicesPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">DELETE</span>
-            <code className="text-sm font-mono">/api/devices/{`{id}`}</code>
+            <code className="text-sm font-mono">/api/v1/devices/{`{id}`}</code>
           </div>
           <p className="text-sm text-muted-foreground">Remove a device from rosctl.</p>
         </div>

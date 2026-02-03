@@ -13,7 +13,7 @@ export default function ApiCommandsPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
-            <code className="text-sm font-mono">/api/devices/{`{id}`}/command</code>
+            <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/command</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
             Execute a RouterOS API command on the specified device.
@@ -87,7 +87,7 @@ export default function ApiCommandsPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
-            <code className="text-sm font-mono">/api/devices/{`{id}`}/resource</code>
+            <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/resource</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
             Perform CRUD operations on RouterOS resources with safety guards.
