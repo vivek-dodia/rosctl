@@ -35,7 +35,13 @@ export default function SystemLogsPage() {
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Connection</div>
             <p className="text-sm text-muted-foreground">
-              API connection tests, SSH failures, credential errors, command execution results
+              API connection tests, SSH failures, credential errors
+            </p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Command</div>
+            <p className="text-sm text-muted-foreground">
+              RouterOS command execution success/failure, resource CRUD operations
             </p>
           </div>
           <div className="p-4 border border-border rounded-lg">
@@ -84,6 +90,12 @@ export default function SystemLogsPage() {
             <div className="font-medium">Staging</div>
             <p className="text-sm text-muted-foreground">
               Configuration staging mode changes, approvals, rejections, executions
+            </p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">NetBox</div>
+            <p className="text-sm text-muted-foreground">
+              NetBox sync operations, device imports, connection tests
             </p>
           </div>
         </div>
@@ -222,6 +234,7 @@ Response:
           <li><strong>Health check failures</strong> - Filter by &quot;health_check&quot; to see offline devices</li>
           <li><strong>Command execution errors</strong> - Look at &quot;command&quot; category with error level</li>
           <li><strong>Agent disconnections</strong> - Filter &quot;agent&quot; category for connect/disconnect events</li>
+          <li><strong>NetBox sync issues</strong> - Filter &quot;netbox&quot; category for sync and import events</li>
         </ul>
       </div>
     </div>

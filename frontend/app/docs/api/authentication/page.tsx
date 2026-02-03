@@ -13,7 +13,7 @@ export default function ApiAuthPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
-            <code className="text-sm font-mono">/api/auth/login</code>
+            <code className="text-sm font-mono">/api/v1/auth/login</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
             Authenticate and receive an access token.
@@ -47,7 +47,7 @@ export default function ApiAuthPage() {
         <div className="p-4 border border-border rounded-lg">
           <div className="flex items-center gap-2 mb-3">
             <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
-            <code className="text-sm font-mono">/api/auth/me</code>
+            <code className="text-sm font-mono">/api/v1/users/me</code>
           </div>
           <p className="text-sm text-muted-foreground mb-3">
             Get the currently authenticated user's information.
