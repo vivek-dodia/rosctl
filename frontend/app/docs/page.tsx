@@ -67,6 +67,12 @@ export default function DocsPage() {
           <li>
             <span className="text-foreground font-medium">NetBox integration</span> — Import devices from NetBox DCIM with automatic sync and credential assignment
           </li>
+          <li>
+            <span className="text-foreground font-medium">MAC vendor lookup</span> — Identify device manufacturers with hover tooltips showing vendor info from IEEE OUI database
+          </li>
+          <li>
+            <span className="text-foreground font-medium">VPN support</span> — View and manage WireGuard, IPsec, ZeroTier, L2TP, and PPP configurations
+          </li>
         </ul>
       </div>
 

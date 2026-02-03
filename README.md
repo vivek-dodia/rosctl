@@ -29,6 +29,8 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Session Management** - Automatic logout on token expiry with toast notifications
 - **Full-Height UI** - Terminal, logs, and topology views use full available screen space
 - **System Logs** - Track connection errors, health check failures, command execution, auth events with 7-day retention
+- **MAC Vendor Lookup** - Identify device manufacturers with hover tooltips using local IEEE OUI database
+- **VPN Support** - View WireGuard, IPsec, ZeroTier, L2TP, and PPP configurations
 
 ## Security
 
@@ -377,6 +379,10 @@ Once the backend is running:
 | DELETE | `/api/v1/settings/logs` | Clear all system logs (superuser only) |
 | POST | `/api/v1/settings/netbox/test` | Test NetBox connection |
 | POST | `/api/v1/settings/netbox/fetch` | Trigger manual NetBox sync |
+| GET | `/api/v1/mac-vendor/lookup` | Look up vendor for a MAC address |
+| POST | `/api/v1/mac-vendor/lookup/batch` | Batch lookup (max 100 MACs) |
+| GET | `/api/v1/mac-vendor/stats` | OUI database statistics |
+| POST | `/api/v1/mac-vendor/update` | Update OUI database from IEEE |
 
 ## Development
 
