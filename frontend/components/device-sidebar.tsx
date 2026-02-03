@@ -46,6 +46,7 @@ import {
   MessageSquare,
   Bluetooth,
   Archive,
+  Pencil,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -53,7 +54,8 @@ interface NavItem {
   icon: React.ElementType
   label: string
   id: string
-  children?: { label: string; id: string }[]
+  hasCrud?: boolean
+  children?: { label: string; id: string; hasCrud?: boolean }[]
 }
 
 const navItems: NavItem[] = [
@@ -64,7 +66,7 @@ const navItems: NavItem[] = [
     children: [
       { label: "Overview", id: "interfaces-overview" },
       { label: "All Interfaces", id: "interfaces" },
-      { label: "VLANs", id: "vlans" },
+      { label: "VLANs", id: "vlans", hasCrud: true },
       { label: "Bonding", id: "bonding" },
       { label: "Tunnels", id: "tunnels" },
       { label: "Interface Lists", id: "interface-lists" },
@@ -79,8 +81,8 @@ const navItems: NavItem[] = [
     id: "bridge-menu",
     children: [
       { label: "Overview", id: "bridge-overview" },
-      { label: "Bridges", id: "bridge" },
-      { label: "Ports", id: "bridge-ports" },
+      { label: "Bridges", id: "bridge", hasCrud: true },
+      { label: "Ports", id: "bridge-ports", hasCrud: true },
       { label: "VLANs", id: "bridge-vlans" },
       { label: "Hosts", id: "bridge-hosts" },
     ],
@@ -469,6 +471,9 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                         }`}
                       >
                         <span className="text-sm whitespace-nowrap">{child.label}</span>
+                        {child.hasCrud && (
+                          <Pencil className="h-3 w-3 text-muted-foreground/50" />
+                        )}
                       </button>
                     ))}
                   </div>
@@ -548,6 +553,9 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                     }`}
                   >
                     <span className="text-sm whitespace-nowrap">{child.label}</span>
+                    {child.hasCrud && (
+                      <Pencil className="h-3 w-3 text-muted-foreground/50" />
+                    )}
                   </button>
                 ))}
               </div>
