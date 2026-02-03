@@ -23,7 +23,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor
+from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
 from app.models import User, UserRole
 from app.core.security import get_password_hash
@@ -74,6 +75,14 @@ async def lifespan(app: FastAPI):
     await netbox_scheduler.start()
     logger.info("NetBox scheduler started")
 
+    # Load OUI database for MAC vendor lookup
+    if not OUI_FILE.exists():
+        logger.info("OUI database not found, downloading...")
+        await download_oui_database()
+    else:
+        load_oui_database()
+    logger.info("OUI database loaded")
+
     yield
 
     # Shutdown
@@ -119,6 +128,7 @@ app.include_router(firmware.router, prefix="/api/v1/firmware", tags=["firmware"]
 app.include_router(credentials.router, prefix="/api/v1/credentials", tags=["credentials"])
 app.include_router(sites.router, prefix="/api/v1/sites", tags=["sites"])
 app.include_router(staging.router, prefix="/api/v1/devices", tags=["staging"])
+app.include_router(mac_vendor.router, prefix="/api/v1", tags=["mac-vendor"])
 
 
 @app.get("/")

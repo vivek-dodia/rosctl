@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
@@ -337,7 +338,11 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
                         />
                       </td>
                       <td className="p-3">
-                        <code className="text-sm font-medium text-foreground">{host.mac_address || "-"}</code>
+                        {host.mac_address ? (
+                          <MacAddress mac={host.mac_address} className="text-sm font-medium text-foreground" />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="text-sm text-muted-foreground">{host.on_interface || host.interface || "-"}</span>
