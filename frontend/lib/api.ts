@@ -1071,7 +1071,7 @@ export interface SiteListResponse {
 
 // System Log types
 export type LogLevel = "debug" | "info" | "warning" | "error" | "critical";
-export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user";
+export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user" | "staging" | "netbox";
 
 export interface SystemLog {
   id: number;

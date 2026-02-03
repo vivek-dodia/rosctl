@@ -448,7 +448,10 @@ async def fetch_netbox_devices(
 # ============== System Logs API ==============
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
-LogCategory = Literal["health_check", "connection", "command", "agent", "auth"]
+LogCategory = Literal[
+    "health_check", "connection", "command", "agent", "auth",
+    "device", "backup", "enrollment", "settings", "user", "staging", "netbox",
+]
 
 
 class SystemLogResponse(BaseModel):

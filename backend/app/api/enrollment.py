@@ -111,6 +111,18 @@ async def create_enrollment_key(
     await db.commit()
     await db.refresh(enrollment_key)
 
+    await system_logger.info(
+        category="enrollment",
+        message=f"Enrollment key created: {data.description or key[:16] + '...'}",
+        details={
+            "key_id": enrollment_key.id,
+            "org_id": data.org_id,
+            "max_uses": data.max_uses,
+            "description": data.description,
+        },
+        user_id=current_user.id if current_user else None,
+    )
+
     return enrollment_key
 
 
@@ -136,8 +148,17 @@ async def delete_enrollment_key(
     if not key:
         raise HTTPException(status_code=404, detail="Enrollment key not found")
 
+    key_desc = key.description or key.key[:16] + "..."
     await db.delete(key)
     await db.commit()
+
+    await system_logger.info(
+        category="enrollment",
+        message=f"Enrollment key deleted: {key_desc}",
+        details={"key_id": key_id, "uses": key.uses},
+        user_id=current_user.id if current_user else None,
+    )
+
     return {"message": "Enrollment key deleted"}
 
 
@@ -215,18 +236,28 @@ async def adopt_device(
     await db.commit()
     await db.refresh(device)
 
-    # Log adoption
+    # Final adoption summary
+    details = {
+        "serial": device.serial,
+        "name": device.name,
+        "board": device.board,
+        "version": device.version,
+        "source": pending.source,
+        "connection_mode": device.connection_mode,
+    }
+    if is_netbox:
+        details["host"] = device.host
+        details["api_user"] = device.api_user or "not set"
+        details["ssh_user"] = device.ssh_user or "not set"
+        details["snmp_enabled"] = device.snmp_enabled
+        details["site"] = device.site_id
+    else:
+        details["agent_connection_type"] = (device.agent_metrics or {}).get("connection_type", "unknown")
+
     await system_logger.info(
         category="enrollment",
-        message=f"Device adopted: {device.name or device.serial}",
-        details={
-            "serial": device.serial,
-            "name": device.name,
-            "board": device.board,
-            "version": device.version,
-            "source": pending.source,
-            "connection_mode": device.connection_mode,
-        },
+        message=f"Device adoption complete: {device.name or device.serial} ({pending.source}, {device.connection_mode})",
+        details=details,
         device_id=device.id,
         user_id=current_user.id if current_user else None,
     )
@@ -246,11 +277,30 @@ async def adopt_device(
 
 async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: str | None) -> Device:
     """Adopt a NetBox device as a direct-mode device."""
+    device_label = pending.identity or pending.serial
+
     # Get NetBox default settings
     api_credential_id = await _get_setting(db, "netbox_default_api_credential_id", "")
     ssh_credential_id = await _get_setting(db, "netbox_default_ssh_credential_id", "")
     snmp_enabled = await _get_setting(db, "netbox_default_snmp_enabled", "false") == "true"
     terminal_enabled = await _get_setting(db, "netbox_default_terminal_enabled", "true") == "true"
+
+    await system_logger.info(
+        category="enrollment",
+        message=f"Adopting NetBox device: {device_label} (IP: {pending.ip_address})",
+        details={
+            "serial": pending.serial,
+            "ip_address": pending.ip_address,
+            "platform": pending.platform,
+            "netbox_site": pending.netbox_site_name,
+            "settings": {
+                "api_credential_id": api_credential_id or "not set",
+                "ssh_credential_id": ssh_credential_id or "not set",
+                "snmp_enabled": snmp_enabled,
+                "terminal_enabled": terminal_enabled,
+            },
+        },
+    )
 
     # Get credentials if specified (keep encrypted - Device model expects encrypted passwords)
     api_user = None
@@ -272,8 +322,28 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
             if cred:
                 api_user = cred.username
                 api_password_encrypted = cred.encrypted_password  # Keep encrypted
+                await system_logger.info(
+                    category="enrollment",
+                    message=f"Resolved API credential set '{cred.name}' (user: {api_user}) for {device_label}",
+                    details={"credential_id": cred.id, "credential_name": cred.name, "username": api_user},
+                )
+            else:
+                await system_logger.warning(
+                    category="enrollment",
+                    message=f"API credential set (id={api_credential_id}) not found or type mismatch for {device_label}",
+                    details={"credential_id": api_credential_id, "expected_type": "api"},
+                )
         except (ValueError, Exception) as e:
-            logger.warning(f"Failed to load API credential {api_credential_id}: {e}")
+            await system_logger.error(
+                category="enrollment",
+                message=f"Failed to load API credential for {device_label}: {e}",
+                details={"credential_id": api_credential_id, "error": str(e)},
+            )
+    else:
+        await system_logger.warning(
+            category="enrollment",
+            message=f"No default API credential configured — {device_label} will have no API credentials",
+        )
 
     if ssh_credential_id:
         try:
@@ -289,11 +359,37 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
             if cred:
                 ssh_user = cred.username
                 ssh_password_encrypted = cred.encrypted_password  # Keep encrypted
+                await system_logger.info(
+                    category="enrollment",
+                    message=f"Resolved SSH credential set '{cred.name}' (user: {ssh_user}) for {device_label}",
+                    details={"credential_id": cred.id, "credential_name": cred.name, "username": ssh_user},
+                )
+            else:
+                await system_logger.warning(
+                    category="enrollment",
+                    message=f"SSH credential set (id={ssh_credential_id}) not found or type mismatch for {device_label}",
+                    details={"credential_id": ssh_credential_id, "expected_type": "ssh"},
+                )
         except (ValueError, Exception) as e:
-            logger.warning(f"Failed to load SSH credential {ssh_credential_id}: {e}")
+            await system_logger.error(
+                category="enrollment",
+                message=f"Failed to load SSH credential for {device_label}: {e}",
+                details={"credential_id": ssh_credential_id, "error": str(e)},
+            )
+
+    if not api_user or not api_password_encrypted:
+        await system_logger.warning(
+            category="enrollment",
+            message=f"Device {device_label} will be created WITHOUT API credentials — connection will fail until credentials are added",
+        )
 
     # Get or create site from NetBox site name
     site = await _get_or_create_site(db, pending.netbox_site_name)
+    if site and pending.netbox_site_name:
+        await system_logger.info(
+            category="enrollment",
+            message=f"Mapped NetBox site '{pending.netbox_site_name}' to site id={site.id} for {device_label}",
+        )
 
     # Create the device
     device = Device(
@@ -321,20 +417,36 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
     await db.flush()
 
     # Auto-fetch device info (version, board, identity) by connecting to the device
-    # This uses the same function as manual device creation for consistency
     from app.api.devices import fetch_device_info
     fetch_result = await fetch_device_info(device)
 
     if fetch_result["success"]:
-        logger.info(f"Adopted NetBox device {pending.identity} (IP: {pending.ip_address}) - fetched version={fetch_result['version']}")
+        await system_logger.info(
+            category="enrollment",
+            message=f"Connected to {device_label} — fetched device info (version: {fetch_result['version']})",
+            details={
+                "version": fetch_result.get("version"),
+                "board": fetch_result.get("board"),
+                "architecture": fetch_result.get("architecture"),
+                "identity": fetch_result.get("identity"),
+            },
+            device_id=device.id,
+        )
     else:
-        logger.warning(f"Adopted NetBox device {pending.identity} (IP: {pending.ip_address}) - could not fetch device info: {fetch_result.get('error')}")
+        await system_logger.warning(
+            category="enrollment",
+            message=f"Could not connect to {device_label} after adoption: {fetch_result.get('error')}",
+            details={"error": fetch_result.get("error"), "ip_address": pending.ip_address},
+            device_id=device.id,
+        )
 
     return device
 
 
 async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: str | None) -> Device:
     """Adopt an agent device as an agent-mode device."""
+    device_label = pending.identity or pending.serial
+
     # Generate device token
     device_token = secrets.token_hex(32)
 
@@ -342,6 +454,18 @@ async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: st
     connection_type = "mqtt"  # Default for MQTT agents
     if pending.payload and pending.payload.get("connection_type"):
         connection_type = pending.payload.get("connection_type")
+
+    await system_logger.info(
+        category="enrollment",
+        message=f"Adopting agent device: {device_label} (type: {connection_type})",
+        details={
+            "serial": pending.serial,
+            "board": pending.board,
+            "version": pending.version,
+            "architecture": pending.architecture,
+            "connection_type": connection_type,
+        },
+    )
 
     # Check if a device with this serial already exists (re-adoption scenario)
     existing_result = await db.execute(
@@ -367,7 +491,12 @@ async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: st
         device.status = "online"
         device.last_seen = pending.last_seen
         device.agent_metrics = {"connection_type": connection_type}
-        logger.info(f"Re-adopting existing device {pending.serial} (id={device.id})")
+        await system_logger.info(
+            category="enrollment",
+            message=f"Re-adopting existing device {device_label} (id={device.id})",
+            details={"device_id": device.id, "serial": pending.serial},
+            device_id=device.id,
+        )
     else:
         # Create new adopted device
         device = Device(
@@ -394,7 +523,11 @@ async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: st
     if connection_type == "websocket":
         # Send via WebSocket for container agents
         await agent_manager.mark_adopted(device.serial, device.id, device_token)
-        logger.info(f"Sent adoption via WebSocket to {device.serial}")
+        await system_logger.info(
+            category="enrollment",
+            message=f"Sent adoption notification via WebSocket to {device_label}",
+            device_id=device.id,
+        )
     else:
         # Publish to MQTT for MQTT agents
         adoption_topic = f"rosctl/{device.org_id}/devices/{device.serial}/adoption"
@@ -406,9 +539,19 @@ async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: st
         })
         try:
             await mqtt_client.publish(adoption_topic, adoption_payload, qos=1)
-            logger.info(f"Published adoption confirmation to {adoption_topic}")
+            await system_logger.info(
+                category="enrollment",
+                message=f"Sent adoption notification via MQTT to {device_label}",
+                details={"topic": adoption_topic},
+                device_id=device.id,
+            )
         except Exception as e:
-            logger.warning(f"Failed to publish adoption confirmation: {e}")
+            await system_logger.error(
+                category="enrollment",
+                message=f"Failed to send MQTT adoption notification to {device_label}: {e}",
+                details={"topic": adoption_topic, "error": str(e)},
+                device_id=device.id,
+            )
 
     return device
 
