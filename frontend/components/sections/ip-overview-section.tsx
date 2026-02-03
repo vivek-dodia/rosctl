@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Globe, MapPin, Route, Server, Users, Database, Arro
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 
 interface IpAddress {
   _index?: string
@@ -460,7 +461,11 @@ export function IpOverviewSection({ deviceId, onNavigate }: IpOverviewSectionPro
                         <code className="text-sm font-medium text-foreground">{lease.address || "-"}</code>
                       </td>
                       <td className="p-3">
-                        <code className="text-sm text-muted-foreground">{lease.mac_address || "-"}</code>
+                        {lease.mac_address ? (
+                          <MacAddress mac={lease.mac_address} className="text-muted-foreground" />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="text-sm text-muted-foreground">{lease.host_name || "-"}</span>

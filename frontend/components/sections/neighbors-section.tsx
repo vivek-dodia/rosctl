@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { NeighborsTopology } from "./neighbors-topology"
+import { MacAddress } from "@/components/mac-address"
 
 interface NeighborData {
   _index?: string
@@ -216,7 +217,11 @@ export function NeighborsSection({ deviceId, refreshKey, deviceInfo }: Neighbors
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">MAC:</span>
-                      <code className="text-xs text-muted-foreground">{neighbor.mac_address || "-"}</code>
+                      {neighbor.mac_address ? (
+                        <MacAddress mac={neighbor.mac_address} className="text-muted-foreground" />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">-</span>
+                      )}
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Interface:</span>

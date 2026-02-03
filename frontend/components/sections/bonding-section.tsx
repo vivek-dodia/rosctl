@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Link2, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 
 interface BondingInterface {
   _index?: string

@@ -10,6 +10,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { MacAddress } from "@/components/mac-address"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -815,7 +816,11 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                           </div>
                         </td>
                         <td className="p-4">
-                          <code className="text-sm text-muted-foreground">{bridge.mac_address || "-"}</code>
+                          {bridge.mac_address ? (
+                            <MacAddress mac={bridge.mac_address} className="text-muted-foreground" />
+                          ) : (
+                            <span className="text-sm text-muted-foreground">-</span>
+                          )}
                         </td>
                         <td className="p-4">
                           <span className="text-sm text-muted-foreground">{bridge.protocol_mode || "-"}</span>

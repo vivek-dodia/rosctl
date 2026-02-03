@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Server, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 
 interface DhcpServerData {
   _index?: string
@@ -278,7 +279,11 @@ export function IpDhcpServerSection({ deviceId, refreshKey }: IpDhcpServerSectio
                         </code>
                       </td>
                       <td className="p-4">
-                        <code className="text-sm text-muted-foreground">{lease.mac_address || "-"}</code>
+                        {lease.mac_address ? (
+                          <MacAddress mac={lease.mac_address} className="text-muted-foreground" />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
                       </td>
                       <td className="p-4">
                         <span className="text-sm text-foreground">{lease.host_name || "-"}</span>
