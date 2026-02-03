@@ -89,7 +89,11 @@ export default function DeviceManagementPage() {
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Interfaces</div>
-            <p className="text-sm text-muted-foreground">Network ports, VLANs, bridges</p>
+            <p className="text-sm text-muted-foreground">Network ports, VLANs, bonding, tunnels</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Bridge</div>
+            <p className="text-sm text-muted-foreground">Bridges, ports, VLANs, MAC hosts</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Wireless</div>
@@ -108,6 +112,24 @@ export default function DeviceManagementPage() {
             <p className="text-sm text-muted-foreground">Routes, BGP, OSPF</p>
           </div>
         </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Bridge Management</h2>
+        <p className="text-muted-foreground leading-7">
+          The Bridge submenu provides comprehensive management of bridge interfaces and related configurations:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>Overview</strong> - Dashboard with stats for bridges, ports, VLANs, and hosts with quick access to each section</li>
+          <li><strong>Bridges</strong> - Create and manage bridge interfaces with STP settings</li>
+          <li><strong>Ports</strong> - Add interfaces to bridges, configure PVID, priority, and path cost</li>
+          <li><strong>VLANs</strong> - Bridge VLAN table entries showing tagged and untagged interfaces per VLAN</li>
+          <li><strong>Hosts</strong> - MAC address table (FDB) with filtering by dynamic, static, or local entries</li>
+        </ul>
+        <p className="text-muted-foreground leading-7">
+          The VLANs view displays tagged and untagged interfaces as color-coded badges for easy identification
+          of port membership across multiple VLANs.
+        </p>
       </div>
 
       <div className="space-y-4">

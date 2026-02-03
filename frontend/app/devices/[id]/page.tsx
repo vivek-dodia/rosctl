@@ -26,6 +26,10 @@ import { SystemRebootSection } from "@/components/sections/system-reboot-section
 import { NeighborsSection } from "@/components/sections/neighbors-section"
 import { WirelessSection } from "@/components/sections/wireless-section"
 import { BridgeSection } from "@/components/sections/bridge-section"
+import { BridgeOverviewSection } from "@/components/sections/bridge-overview-section"
+import { BridgePortsSection } from "@/components/sections/bridge-ports-section"
+import { BridgeVlansSection } from "@/components/sections/bridge-vlans-section"
+import { BridgeHostsSection } from "@/components/sections/bridge-hosts-section"
 import { ToolsSection } from "@/components/sections/tools-section"
 import { UserManagerSection } from "@/components/sections/user-manager-section"
 import { QueuesSection } from "@/components/sections/queues-section"
@@ -287,6 +291,14 @@ export default function DevicePage() {
         return <WirelessSection deviceId={device.id} refreshKey={refreshKey} />
       case "bridge":
         return <BridgeSection deviceId={device.id} refreshKey={refreshKey} />
+      case "bridge-overview":
+        return <BridgeOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
+      case "bridge-ports":
+        return <BridgePortsSection deviceId={device.id} refreshKey={refreshKey} />
+      case "bridge-vlans":
+        return <BridgeVlansSection deviceId={device.id} refreshKey={refreshKey} />
+      case "bridge-hosts":
+        return <BridgeHostsSection deviceId={device.id} refreshKey={refreshKey} />
       case "tools":
         return <ToolsSection deviceId={device.id} refreshKey={refreshKey} />
       case "user-manager":
