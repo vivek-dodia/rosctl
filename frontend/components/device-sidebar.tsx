@@ -242,7 +242,6 @@ const navItems: NavItem[] = [
   { icon: Gauge, label: "Queues", id: "queues" },
   { icon: Users, label: "User Manager", id: "user-manager" },
   { icon: MapPin, label: "Neighbors", id: "neighbors" },
-  { icon: Activity, label: "Graphs", id: "graphs" },
   { icon: Archive, label: "Backups", id: "backups" },
   { icon: Terminal, label: "Terminal", id: "terminal" },
 ]
@@ -297,7 +296,6 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "queues",
     "user-manager",
     "neighbors",
-    "graphs",
     "tools",
     // Switch submenu
     "switch-overview",
