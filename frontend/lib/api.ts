@@ -1,3 +1,5 @@
+import { apiCache } from "./api-cache";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 interface ApiError {
@@ -199,19 +201,40 @@ class ApiClient {
   }
 
   // Execute RouterOS command (whitelisted resources only - for UI sections)
-  async executeCommand(deviceId: number, command: string): Promise<RouterOSResponse> {
-    return this.request<RouterOSResponse>(`/devices/${deviceId}/command`, {
-      method: "POST",
-      body: JSON.stringify({ command }),
-    });
+  async executeCommand(deviceId: number, command: string, bypassCache = false): Promise<RouterOSResponse> {
+    const cacheKey = `cmd:${deviceId}:${command}`;
+    return apiCache.get(
+      cacheKey,
+      () =>
+        this.request<RouterOSResponse>(`/devices/${deviceId}/command`, {
+          method: "POST",
+          body: JSON.stringify({ command }),
+        }),
+      bypassCache
+    );
+  }
+
+  // Invalidate cache for a device (call after mutations)
+  invalidateDeviceCache(deviceId: number): void {
+    apiCache.invalidateDevice(deviceId);
+  }
+
+  // Invalidate all cache
+  invalidateAllCache(): void {
+    apiCache.clear();
   }
 
   // Execute CRUD action on a RouterOS resource
   async resourceAction(deviceId: number, request: ResourceActionRequest): Promise<ResourceActionResponse> {
-    return this.request<ResourceActionResponse>(`/devices/${deviceId}/resource`, {
+    const result = await this.request<ResourceActionResponse>(`/devices/${deviceId}/resource`, {
       method: "POST",
       body: JSON.stringify(request),
     });
+    // Invalidate cache for this device after any mutation
+    if (result.success) {
+      this.invalidateDeviceCache(deviceId);
+    }
+    return result;
   }
 
   // Execute any RouterOS command (full terminal access)
@@ -1241,3 +1264,6 @@ export interface MacVendorBatchResponse {
 
 // Singleton instance
 export const api = new ApiClient();
+
+// Re-export apiCache for direct access if needed
+export { apiCache } from "./api-cache";

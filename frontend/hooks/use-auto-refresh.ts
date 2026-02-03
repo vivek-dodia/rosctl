@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useCallback } from "react"
 interface UseAutoRefreshOptions {
   interval?: number // in milliseconds
   enabled?: boolean
-  onRefresh: () => void | Promise<void>
+  onRefresh: (forceRefresh?: boolean) => void | Promise<void>
 }
 
 export function useAutoRefresh({
@@ -17,11 +17,11 @@ export function useAutoRefresh({
   const [isRefreshing, setIsRefreshing] = useState(false)
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (forceRefresh = false) => {
     if (isRefreshing) return
     setIsRefreshing(true)
     try {
-      await onRefresh()
+      await onRefresh(forceRefresh)
       setLastRefresh(new Date())
     } finally {
       setIsRefreshing(false)
@@ -38,7 +38,7 @@ export function useAutoRefresh({
     }
 
     intervalRef.current = setInterval(() => {
-      refresh()
+      refresh(false) // Auto-refresh uses cache
     }, interval)
 
     return () => {
