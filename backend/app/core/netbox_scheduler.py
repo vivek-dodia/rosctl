@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from app.database import async_session_maker
-from app.models import PendingDevice
+from app.models import PendingDevice, Device
 from app.core.netbox_client import NetBoxClient
 from app.core.security import decrypt_credential
 from app.core.system_logger import system_logger
@@ -140,17 +140,28 @@ class NetBoxScheduler:
 
                 result["total"] = len(devices)
 
-                # Get existing NetBox devices by netbox_id
+                # Get existing pending NetBox devices by netbox_id
                 existing_result = await session.execute(
                     select(PendingDevice).where(PendingDevice.source == "netbox")
                 )
                 existing_devices = {d.netbox_id: d for d in existing_result.scalars().all()}
+
+                # Get already-adopted devices by netbox_id (to skip them)
+                adopted_result = await session.execute(
+                    select(Device.netbox_id).where(Device.netbox_id.isnot(None))
+                )
+                adopted_netbox_ids = {row[0] for row in adopted_result.fetchall()}
 
                 # Track which netbox_ids we've seen (for removal detection if needed)
                 seen_netbox_ids = set()
 
                 for device in devices:
                     seen_netbox_ids.add(device.id)
+
+                    # Skip devices that have already been adopted
+                    if device.id in adopted_netbox_ids:
+                        result["unchanged"] += 1
+                        continue
 
                     if device.id in existing_devices:
                         # Update existing device

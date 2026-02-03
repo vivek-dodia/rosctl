@@ -79,6 +79,9 @@ class Device(Base):
     staging_enabled: Mapped[bool] = mapped_column(default=False)
     staging_require_different_approver: Mapped[bool] = mapped_column(default=False)
 
+    # NetBox integration
+    netbox_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
