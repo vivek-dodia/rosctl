@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Users, Clock, CheckCircle, XCircle, AlertCircle, Se
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 
 interface DhcpLease {
   _index?: string
@@ -230,7 +231,11 @@ export function DhcpLeasesSection({ deviceId, refreshKey }: DhcpLeasesSectionPro
                       <code className="text-sm text-foreground">{lease.address || lease.active_address || "-"}</code>
                     </td>
                     <td className="p-4">
-                      <code className="text-sm text-muted-foreground">{lease.mac_address || lease.active_mac_address || "-"}</code>
+                      {(lease.mac_address || lease.active_mac_address) ? (
+                        <MacAddress mac={lease.mac_address || lease.active_mac_address || ""} className="text-muted-foreground" />
+                      ) : (
+                        <span className="text-sm text-muted-foreground">-</span>
+                      )}
                     </td>
                     <td className="p-4">
                       <span className="text-sm text-foreground">{lease.host_name || "-"}</span>

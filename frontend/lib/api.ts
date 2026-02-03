@@ -570,6 +570,18 @@ class ApiClient {
       body: JSON.stringify(data || {}),
     });
   }
+
+  // MAC Vendor Lookup
+  async lookupMacVendor(mac: string): Promise<MacVendorResponse> {
+    return this.request<MacVendorResponse>(`/mac-vendor/lookup?mac=${encodeURIComponent(mac)}`);
+  }
+
+  async lookupMacVendorsBatch(macs: string[]): Promise<MacVendorBatchResponse> {
+    return this.request<MacVendorBatchResponse>("/mac-vendor/lookup/batch", {
+      method: "POST",
+      body: JSON.stringify({ macs }),
+    });
+  }
 }
 
 // Types
@@ -1214,6 +1226,17 @@ export interface ExecutionResult {
     error?: string;
     result?: Record<string, any>;
   }>;
+}
+
+// MAC Vendor types
+export interface MacVendorResponse {
+  mac: string;
+  vendor: string | null;
+  oui: string;
+}
+
+export interface MacVendorBatchResponse {
+  results: Record<string, string | null>;
 }
 
 // Singleton instance
