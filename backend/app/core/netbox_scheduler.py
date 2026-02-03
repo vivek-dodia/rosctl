@@ -218,11 +218,21 @@ class NetBoxScheduler:
                         session.add(pending)
                         result["created"] += 1
 
+                # Clean up any pending devices that have already been adopted
+                from sqlalchemy import delete
+                cleanup_result = await session.execute(
+                    delete(PendingDevice).where(
+                        PendingDevice.netbox_id.in_(adopted_netbox_ids)
+                    )
+                )
+                cleaned_up = cleanup_result.rowcount
+
                 await session.commit()
 
                 self._last_sync = datetime.now(timezone.utc)
                 result["success"] = True
-                result["message"] = f"Synced {result['total']} devices: {result['created']} new, {result['updated']} updated"
+                result["cleaned_up"] = cleaned_up
+                result["message"] = f"Synced {result['total']} devices: {result['created']} new, {result['updated']} updated, {cleaned_up} cleaned up"
 
                 # Log sync result
                 await system_logger.info(
@@ -233,6 +243,7 @@ class NetBoxScheduler:
                         "created": result["created"],
                         "updated": result["updated"],
                         "unchanged": result["unchanged"],
+                        "cleaned_up": cleaned_up,
                     },
                 )
 
