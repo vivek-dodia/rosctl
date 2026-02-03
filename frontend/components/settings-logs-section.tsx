@@ -58,6 +58,8 @@ const categoryLabels: Record<string, string> = {
   enrollment: "Enrollment",
   settings: "Settings",
   user: "User",
+  staging: "Staging",
+  netbox: "NetBox",
 }
 
 const PAGE_SIZE = 50
@@ -254,6 +256,8 @@ export function SettingsLogsSection() {
                 <SelectItem value="enrollment">Enrollment</SelectItem>
                 <SelectItem value="settings">Settings</SelectItem>
                 <SelectItem value="user">User</SelectItem>
+                <SelectItem value="staging">Staging</SelectItem>
+                <SelectItem value="netbox">NetBox</SelectItem>
               </SelectContent>
             </Select>
           </div>

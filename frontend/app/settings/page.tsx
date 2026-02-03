@@ -55,7 +55,7 @@ const roleIcons: Record<UserRole, typeof Shield> = {
 }
 
 export default function SettingsPage() {
-  const { user: currentUser, canManageUsers } = useAuth()
+  const { user: currentUser, canManageUsers, canManageDevices } = useAuth()
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -344,7 +344,8 @@ export default function SettingsPage() {
   }
 
   const fetchCredentialSets = async () => {
-    if (!canManageUsers) {
+    // Admins need credentials for NetBox adoption settings, superusers for credential management
+    if (!canManageDevices) {
       setCredentialsLoading(false)
       return
     }
@@ -418,7 +419,7 @@ export default function SettingsPage() {
     fetchSettings()
     fetchUsers()
     fetchCredentialSets()
-  }, [canManageUsers])
+  }, [canManageUsers, canManageDevices])
 
   const resetForm = () => {
     setFormUsername("")

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Loader2, CheckCircle2, Terminal, Activity } from "lucide-react"
 import {
   Dialog,
@@ -98,9 +98,10 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
     }
   }, [open, credentialsLoaded])
 
-  // Load device data when dialog opens
+  // Load device data only when dialog first opens (not on every device prop update)
+  const prevOpen = useRef(false)
   useEffect(() => {
-    if (device && open) {
+    if (device && open && !prevOpen.current) {
       setHost(device.host || "")
       setApiPort(device.api_port.toString())
       setApiSsl(device.api_ssl)
@@ -125,6 +126,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       setError(null)
       setTestResult(null)
     }
+    prevOpen.current = open
   }, [device, open])
 
   const handleClose = () => {
