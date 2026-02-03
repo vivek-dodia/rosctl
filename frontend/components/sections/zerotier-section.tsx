@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Globe, Network, Users, CheckCircle, XCircle } from 
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 
 interface ZerotierSettings {
   zt_instance?: string
@@ -203,7 +204,11 @@ export function ZerotierSection({ deviceId }: ZerotierSectionProps) {
                 <div className="grid grid-cols-4 gap-3 text-sm">
                   <div>
                     <div className="text-muted-foreground">MAC</div>
-                    <code className="text-xs text-foreground">{network.mac || "-"}</code>
+                    {network.mac ? (
+                      <MacAddress mac={network.mac} className="text-foreground" />
+                    ) : (
+                      <span className="text-xs text-muted-foreground">-</span>
+                    )}
                   </div>
                   <div>
                     <div className="text-muted-foreground">MTU</div>

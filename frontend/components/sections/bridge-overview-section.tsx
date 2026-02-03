@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Layers, Cable, Network, ArrowRight, Filter, Server 
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { MacAddress } from "@/components/mac-address"
 
 interface BridgeData {
   ".id"?: string
@@ -291,7 +292,11 @@ export function BridgeOverviewSection({ deviceId, onNavigate }: BridgeOverviewSe
                         <span className="text-sm font-medium text-foreground">{bridge.name || "-"}</span>
                       </td>
                       <td className="p-3">
-                        <code className="text-sm text-muted-foreground">{bridge.mac_address || "-"}</code>
+                        {bridge.mac_address ? (
+                          <MacAddress mac={bridge.mac_address} className="text-muted-foreground" />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="text-sm text-muted-foreground">{bridge.mtu || "-"}</span>
@@ -473,7 +478,11 @@ export function BridgeOverviewSection({ deviceId, onNavigate }: BridgeOverviewSe
                       className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
                     >
                       <td className="p-3">
-                        <code className="text-sm font-medium text-foreground">{host.mac_address || "-"}</code>
+                        {host.mac_address ? (
+                          <MacAddress mac={host.mac_address} className="font-medium text-foreground" />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="text-sm text-muted-foreground">{host.on_interface || host.interface || "-"}</span>
