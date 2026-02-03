@@ -1389,6 +1389,34 @@ The anonymous volumes (`/app/node_modules`, `/app/.next`) prevent:
 | MQTT | 1883 | 1883 |
 | MQTT WebSocket | 8083 | 8083 |
 
+## CI/CD
+
+### GitHub Actions
+
+The project uses GitHub Actions for automated Docker image builds.
+
+**Workflow:** `.github/workflows/docker-build.yml`
+
+| Trigger | Action |
+|---------|--------|
+| Push to `main` | Build and push images to GHCR |
+| Pull request | Build only (no push) |
+
+**Images Built:**
+
+| Image | Registry | Description |
+|-------|----------|-------------|
+| `rosctl-backend` | `ghcr.io/vivek-dodia/rosctl-backend` | FastAPI backend |
+| `rosctl-frontend` | `ghcr.io/vivek-dodia/rosctl-frontend` | Next.js frontend |
+| `rosctl-agent` | `ghcr.io/vivek-dodia/rosctl-agent` | Go container agent |
+
+**Tags:**
+- `latest` - Latest main branch build
+- `main` - Main branch
+- `<sha>` - Commit SHA
+
+**Caching:** Uses GitHub Actions cache (`type=gha`) for faster rebuilds.
+
 ## Future Considerations
 
 1. ~~**Command execution via MQTT** - Send commands to agent mode devices~~ ✅ Implemented
