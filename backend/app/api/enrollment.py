@@ -411,6 +411,7 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
         adopted_at=datetime.now(timezone.utc),
         status="unknown",  # Will be updated on first health check
         snmp_enabled=snmp_enabled,
+        netbox_id=pending.netbox_id,  # Track NetBox ID to prevent duplicate imports
         notes=f"Imported from NetBox. Platform: {pending.platform or 'N/A'}",
     )
     db.add(device)
