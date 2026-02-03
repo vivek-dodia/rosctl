@@ -32,9 +32,7 @@ services:
       start_period: 5s
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: ghcr.io/vivek-dodia/rosctl-backend:latest
     container_name: rosctl-backend
     ports:
       - "8000:8000"
@@ -52,27 +50,16 @@ services:
         condition: service_healthy
       mqtt:
         condition: service_healthy
-    volumes:
-      - ./backend:/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
+    image: ghcr.io/vivek-dodia/rosctl-frontend:latest
     container_name: rosctl-frontend
     ports:
       - "3200:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
-      CI: "true"
     depends_on:
       - backend
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
-    command: sh -c "pnpm install && pnpm dev"
 
 volumes:
   postgres_data:
