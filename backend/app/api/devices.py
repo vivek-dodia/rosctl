@@ -1078,6 +1078,9 @@ async def execute_command(
         # IoT
         "/iot/mqtt/brokers",
         "/iot/mqtt/publish",
+        # ZeroTier
+        "/zerotier",
+        "/zerotier/interface",
         # Misc
         "/snmp",
         "/snmp/community",
