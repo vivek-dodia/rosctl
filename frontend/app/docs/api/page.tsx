@@ -187,6 +187,83 @@ Content-Type: application/json
             </div>
             <p className="text-sm text-muted-foreground">Trigger manual NetBox device sync</p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/mac-vendor/lookup</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Look up vendor for a MAC address (query param: mac)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/mac-vendor/lookup/batch</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Look up vendors for multiple MAC addresses (max 100)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/mac-vendor/stats</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Get OUI database statistics</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/mac-vendor/update</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Download/update the OUI database from IEEE</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/resource</code>
+            </div>
+            <p className="text-sm text-muted-foreground">CRUD operations (add/set/remove/enable/disable) on RouterOS resources</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/system/reboot</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Reboot device (admin+ only)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/system/shutdown</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Shutdown device (admin+ only)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/firmware</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Get latest RouterOS versions (stable + LTS)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/firmware/check</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Check if update available for a specific version</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">WS</span>
+              <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/terminal</code>
+            </div>
+            <p className="text-sm text-muted-foreground">SSH terminal WebSocket proxy (direct mode)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">WS</span>
+              <code className="text-sm font-mono">/api/v1/agent/ws</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Container agent WebSocket connection</p>
+          </div>
         </div>
       </div>
 

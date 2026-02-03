@@ -111,7 +111,35 @@ export default function DeviceManagementPage() {
             <div className="font-medium">Routing</div>
             <p className="text-sm text-muted-foreground">Routes, BGP, OSPF</p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">VPN</div>
+            <p className="text-sm text-muted-foreground">WireGuard, IPsec, ZeroTier, L2TP, PPP</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Neighbors</div>
+            <p className="text-sm text-muted-foreground">LLDP/CDP topology with interactive graph</p>
+          </div>
         </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">MAC Vendor Lookup</h2>
+        <p className="text-muted-foreground leading-7">
+          rosctl automatically identifies device manufacturers using the IEEE OUI database. When viewing
+          MAC addresses in sections like ARP, DHCP Leases, Bridge Hosts, and Neighbors, hover over any
+          MAC address to see the vendor name in a tooltip.
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>ARP Table</strong> - See vendor for each MAC in ARP entries</li>
+          <li><strong>DHCP Leases</strong> - Identify client devices by manufacturer</li>
+          <li><strong>Bridge Hosts</strong> - View vendor info in MAC address table</li>
+          <li><strong>Neighbors</strong> - Identify neighbor devices by MAC vendor</li>
+          <li><strong>Bonding</strong> - View member interface MAC vendors</li>
+        </ul>
+        <p className="text-muted-foreground leading-7">
+          The OUI database is downloaded from IEEE on backend startup and cached in memory. You can
+          manually update it via the API if needed.
+        </p>
       </div>
 
       <div className="space-y-4">

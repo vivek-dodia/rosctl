@@ -230,6 +230,17 @@ GET    /api/v1/firmware                # Get latest RouterOS versions (stable + 
 POST   /api/v1/firmware/check          # Check if update available for a version
 ```
 
+### MAC Vendor Lookup
+
+```
+GET    /api/v1/mac-vendor/lookup       # Look up vendor for a MAC address (query: mac)
+POST   /api/v1/mac-vendor/lookup/batch # Batch lookup (body: {"macs": [...]}, max 100)
+GET    /api/v1/mac-vendor/stats        # Get OUI database statistics
+POST   /api/v1/mac-vendor/update       # Download/update OUI database from IEEE
+```
+
+MAC vendor lookup uses a local IEEE OUI database downloaded on backend startup. The database is cached in memory for fast lookups. Used in UI sections: ARP table, DHCP leases, bridge hosts, neighbors, bonding interfaces.
+
 ### Sites
 
 ```
@@ -1060,7 +1071,6 @@ WRITABLE_RESOURCES = [
     "/interface/bridge",
     "/interface/bridge/port",
     "/interface/bridge/vlan",
-    "/interface/bridge/host",
     "/interface/bonding",
     "/interface/list",
     "/interface/list/member",
@@ -1082,6 +1092,8 @@ WRITABLE_RESOURCES = [
     "/system/script",
     "/ppp/secret",
     "/ppp/profile",
+    "/ip/traffic-flow/target",
+    "/tool/netwatch",
 ]
 ```
 
