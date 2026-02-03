@@ -446,6 +446,9 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                 >
                   <item.icon className="h-5 w-5 flex-shrink-0" />
                   <span className="text-sm flex-1 whitespace-nowrap">{item.label}</span>
+                  {(item.hasCrud || item.children?.some(child => child.hasCrud)) && (
+                    <Pencil className="h-3 w-3 text-muted-foreground/50" />
+                  )}
                   {isTerminal && !terminalEnabled && (
                     <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
                   )}
@@ -529,6 +532,9 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                 <span className="text-sm flex-1 whitespace-nowrap">
                   {item.label}
                 </span>
+                {(item.hasCrud || item.children?.some(child => child.hasCrud)) && (
+                  <Pencil className="h-3 w-3 text-muted-foreground/50" />
+                )}
                 {isDisabled && (
                   <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
                 )}
