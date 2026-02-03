@@ -1060,6 +1060,7 @@ WRITABLE_RESOURCES = [
     "/interface/bridge",
     "/interface/bridge/port",
     "/interface/bridge/vlan",
+    "/interface/bridge/host",
     "/interface/bonding",
     "/interface/list",
     "/interface/list/member",
@@ -1171,6 +1172,13 @@ This prevents RouterOS API errors (which include the full login command) from ex
 /devices/[id]/vlans/*   # VLAN CRUD pages (create, edit)
 /devices/[id]/bridge/*  # Bridge CRUD pages (create, edit, ports)
                         #
+                        # Bridge sidebar submenu:
+                        #   - Overview: stats dashboard with bridges, ports, VLANs, hosts
+                        #   - Bridges: bridge interface management
+                        #   - Ports: bridge port assignments (interface → bridge)
+                        #   - VLANs: bridge VLAN table (tagged/untagged per VLAN)
+                        #   - Hosts: MAC address table (FDB) with type filtering
+                        #
                         # Device detail sidebar menu sections:
                         #
                         #   Overview Sections (summary dashboards):
@@ -1181,6 +1189,7 @@ This prevents RouterOS API errors (which include the full login command) from ex
                         #   - VPN Overview: WireGuard, IPsec, PPP, L2TP
                         #   - Tools Overview: Netwatch, Traffic Flow, Email, Graphing
                         #   - Switch Overview: chips, ports, VLANs (hardware)
+                        #   - Bridge Overview: bridges, ports, VLANs, hosts
                         #   - Hotspot Overview: servers, users, active, walled garden
                         #
                         #   Detailed Sections:
@@ -1262,7 +1271,11 @@ rosctl/
 │   │   ├── edit-device-dialog.tsx
 │   │   ├── settings-logs-section.tsx # System logs viewer
 │   │   ├── sections/            # Device detail sections
-│   │   │   ├── *-overview-section.tsx     # Overview dashboards (8 total)
+│   │   │   ├── *-overview-section.tsx     # Overview dashboards (9 total)
+│   │   │   ├── bridge-overview-section.tsx  # Bridge stats dashboard
+│   │   │   ├── bridge-ports-section.tsx     # Bridge port management
+│   │   │   ├── bridge-vlans-section.tsx     # Bridge VLAN table
+│   │   │   ├── bridge-hosts-section.tsx     # MAC address table (FDB)
 │   │   │   ├── neighbors-section.tsx      # Neighbors list/topology toggle
 │   │   │   ├── neighbors-topology.tsx     # React Flow topology graph
 │   │   │   └── ...              # Other section components

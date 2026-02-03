@@ -73,7 +73,18 @@ const navItems: NavItem[] = [
     ],
   },
   { icon: Wifi, label: "Wireless", id: "wireless" },
-  { icon: Layers, label: "Bridge", id: "bridge" },
+  {
+    icon: Layers,
+    label: "Bridge",
+    id: "bridge-menu",
+    children: [
+      { label: "Overview", id: "bridge-overview" },
+      { label: "Bridges", id: "bridge" },
+      { label: "Ports", id: "bridge-ports" },
+      { label: "VLANs", id: "bridge-vlans" },
+      { label: "Hosts", id: "bridge-hosts" },
+    ],
+  },
   {
     icon: Cpu,
     label: "Switch",
@@ -266,7 +277,12 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "vrrp",
     "poe",
     "wireless",
+    // Bridge submenu
+    "bridge-overview",
     "bridge",
+    "bridge-ports",
+    "bridge-vlans",
+    "bridge-hosts",
     "ipv6",
     "snmp",
     "radius",
