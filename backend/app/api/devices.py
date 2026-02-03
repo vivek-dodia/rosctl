@@ -904,226 +904,32 @@ async def execute_command(
             detail="Device not found",
         )
 
-    # Whitelist of allowed resource paths for security
-    allowed_resources = [
-        # Interface
-        "/interface",
-        "/interface/ethernet",
-        "/interface/wireless",
-        "/interface/wireless/registration-table",
-        "/interface/wireless/security-profiles",
-        "/interface/wireless/access-list",
-        "/interface/wireless/connect-list",
-        "/interface/bridge",
-        "/interface/bridge/port",
-        "/interface/bridge/host",
-        "/interface/bridge/vlan",
-        "/interface/bridge/msti",
-        "/interface/vlan",
-        "/interface/veth",
-        "/interface/bonding",
-        "/interface/gre",
-        "/interface/eoip",
-        "/interface/ipip",
-        "/interface/l2tp-client",
-        "/interface/l2tp-server",
-        "/interface/l2tp-server/server",
-        "/interface/pptp-client",
-        "/interface/pptp-server",
-        "/interface/sstp-client",
-        "/interface/sstp-server",
-        "/interface/sstp-server/server",
-        "/interface/ovpn-client",
-        "/interface/ovpn-server",
-        "/interface/ovpn-server/server",
-        "/interface/wireguard",
-        "/interface/wireguard/peers",
-        "/interface/pppoe-client",
-        "/interface/pppoe-server",
-        "/interface/pppoe-server/server",
-        "/interface/list",
-        "/interface/list/member",
-        # IP
-        "/ip/address",
-        "/ip/route",
-        "/ip/ipsec/peer",
-        "/ip/ipsec/policy",
-        "/ip/ipsec/active-peers",
-        "/ip/ipsec/installed-sa",
-        "/ip/ipsec/identity",
-        "/ip/ipsec/profile",
-        "/ip/ipsec/proposal",
-        "/ip/ipsec/mode-config",
-        "/ip/ipsec/key",
-        "/ip/firewall/filter",
-        "/ip/firewall/nat",
-        "/ip/firewall/mangle",
-        "/ip/firewall/raw",
-        "/ip/firewall/address-list",
-        "/ip/firewall/connection",
-        "/ip/arp",
-        "/ip/dhcp-server",
-        "/ip/dhcp-server/lease",
-        "/ip/dhcp-server/network",
-        "/ip/dhcp-server/option",
-        "/ip/dhcp-client",
-        "/ip/dns",
-        "/ip/dns/cache",
-        "/ip/dns/static",
-        "/ip/neighbor",
-        "/ip/pool",
-        "/ip/service",
-        "/ip/proxy",
-        "/ip/hotspot",
-        "/ip/hotspot/user",
-        "/ip/hotspot/active",
-        "/ip/hotspot/host",
-        "/ip/hotspot/ip-binding",
-        "/ip/hotspot/profile",
-        "/ip/hotspot/user/profile",
-        "/ip/socks",
-        "/ip/upnp",
-        "/ip/cloud",
-        "/ip/traffic-flow",
-        "/ip/traffic-flow/target",
-        "/ip/kid-control",
-        "/ip/kid-control/device",
-        # IPv6
-        "/ipv6/address",
-        "/ipv6/route",
-        "/ipv6/firewall/filter",
-        "/ipv6/firewall/nat",
-        "/ipv6/firewall/mangle",
-        "/ipv6/firewall/address-list",
-        "/ipv6/nd",
-        "/ipv6/nd/prefix",
-        "/ipv6/dhcp-client",
-        "/ipv6/dhcp-server",
-        "/ipv6/pool",
-        # System
-        "/system/resource",
-        "/system/identity",
-        "/system/routerboard",
-        "/system/package",
-        "/system/package/update",
-        "/system/scheduler",
-        "/system/script",
-        "/system/license",
-        "/system/clock",
-        "/system/ntp/client",
-        "/system/ntp/server",
-        "/system/logging",
-        "/system/logging/action",
-        "/system/note",
-        "/system/health",
-        "/system/history",
-        "/system/upgrade",
-        # User management
-        "/user",
-        "/user/group",
-        "/user/active",
-        "/user/ssh-keys",
-        # Routing
-        "/routing/ospf/instance",
-        "/routing/ospf/area",
-        "/routing/ospf/interface",
-        "/routing/ospf/neighbor",
-        "/routing/ospf/network",
-        "/routing/ospf/lsa",
-        "/routing/bgp/connection",
-        "/routing/bgp/session",
-        "/routing/bgp/peer",
-        "/routing/bgp/template",
-        "/routing/bgp/network",
-        "/routing/filter/rule",
-        "/routing/table",
-        "/routing/id",
-        # MPLS
-        "/mpls/interface",
-        "/mpls/ldp/interface",
-        "/mpls/ldp/neighbor",
-        # Queues
-        "/queue/simple",
-        "/queue/tree",
-        "/queue/type",
-        "/queue/interface",
-        # Tools
-        "/ping",
-        "/tool/traceroute",
-        "/tool/netwatch",
-        "/tool/bandwidth-server",
-        "/tool/graphing/interface",
-        "/tool/graphing/resource",
-        "/tool/mac-server",
-        "/tool/romon",
-        "/tool/sniffer",
-        "/tool/traffic-generator",
-        "/tool/e-mail",
-        # CAPsMAN / WiFi
-        "/caps-man/interface",
-        "/caps-man/registration-table",
-        "/caps-man/configuration",
-        "/caps-man/provisioning",
-        "/caps-man/access-list",
-        "/caps-man/channel",
-        "/caps-man/datapath",
-        "/caps-man/security",
-        "/caps-man/rates",
-        # PPP
-        "/ppp/profile",
-        "/ppp/secret",
-        "/ppp/active",
-        "/ppp/aaa",
-        # Radius
-        "/radius",
-        "/radius/incoming",
-        # Certificate
-        "/certificate",
-        # File
-        "/file",
-        # Log
-        "/log",
-        # Container
-        "/container",
-        "/container/config",
-        "/container/envs",
-        "/container/mounts",
-        # IoT
-        "/iot/mqtt/brokers",
-        "/iot/mqtt/publish",
-        # ZeroTier
-        "/zerotier",
-        "/zerotier/interface",
-        # Misc
-        "/snmp",
-        "/snmp/community",
-        "/special-login",
-        "/port",
-        "/disk",
-    ]
-
-    # Parse the command to extract the resource path
-    # Command format: "/path/to/resource/print detail" -> "/path/to/resource"
-    # Or: "/ping address=1.1.1.1 count=4" -> "/ping"
+    # Parse the command to extract the resource path and operation
     command = cmd.command.strip()
 
-    # First, extract the base command (before any space-separated arguments)
-    # This handles commands like "/ping address=1.1.1.1" -> "/ping"
-    resource_path = command.split()[0] if " " in command else command
+    # Extract the base command path (before any space-separated arguments)
+    base_command = command.split()[0] if " " in command else command
 
-    # Remove any print/detail suffix to get the base resource path
+    # Determine the operation type and resource path
+    is_print = base_command.endswith("/print")
+    resource_path = base_command
+
+    # Remove operation suffix to get the base resource path
     for suffix in ["/print", "/set", "/add", "/remove", "/enable", "/disable", "/start", "/stop"]:
         if resource_path.endswith(suffix):
             resource_path = resource_path[:-len(suffix)]
             break
 
-    # Check if resource is allowed
-    is_allowed = resource_path in allowed_resources
-    if not is_allowed:
-        return RouterOSResponse(
-            success=False,
-            error=f"Resource not allowed: {resource_path}",
-        )
+    # Allow all /print operations (read-only) without restriction
+    # Only restrict write operations if needed in the future
+    if not is_print:
+        # For non-print operations, only allow specific safe commands
+        safe_commands = ["/ping", "/tool/traceroute"]
+        if resource_path not in safe_commands and not base_command.startswith("/tool/"):
+            return RouterOSResponse(
+                success=False,
+                error=f"Only print (read) operations are allowed. Use '{resource_path}/print' instead.",
+            )
 
     # Handle agent mode devices differently
     if device.connection_mode == "agent":
