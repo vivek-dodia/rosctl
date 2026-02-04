@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard, ScrollText, GitPullRequest, Database } from "lucide-react"
+import { ArrowRight, Rocket, Wifi, Server, Code, Activity, LayoutDashboard, ScrollText, GitPullRequest, Database, Zap } from "lucide-react"
 
 export default function DocsPage() {
   return (
@@ -72,6 +72,9 @@ export default function DocsPage() {
           </li>
           <li>
             <span className="text-foreground font-medium">VPN support</span> — View and manage WireGuard, IPsec, ZeroTier, L2TP, and PPP configurations
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Smart API caching</span> — Request deduplication and tiered caching for faster UI interactions
           </li>
         </ul>
       </div>
@@ -203,6 +206,20 @@ export default function DocsPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               Import devices from NetBox DCIM
+            </p>
+          </Link>
+
+          <Link
+            href="/docs/features/performance"
+            className="group flex flex-col gap-2 p-4 border border-border rounded-lg hover:border-foreground/20 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <Zap className="h-5 w-5" />
+              <span className="font-medium">Performance</span>
+              <ArrowRight className="h-4 w-4 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Smart API caching and request optimization
             </p>
           </Link>
         </div>

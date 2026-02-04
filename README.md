@@ -31,6 +31,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **System Logs** - Track connection errors, health check failures, command execution, auth events with 7-day retention
 - **MAC Vendor Lookup** - Identify device manufacturers with hover tooltips using local IEEE OUI database
 - **VPN Support** - View WireGuard, IPsec, ZeroTier, L2TP, and PPP configurations
+- **Smart API Caching** - Request deduplication and tiered caching (static 5min, structural 30s, dynamic live) for faster UI
 
 ## Security
 
