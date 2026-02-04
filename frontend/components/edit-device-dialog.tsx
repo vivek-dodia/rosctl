@@ -171,7 +171,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       }
 
       if (name.trim() !== (device.name || "")) updateData.name = name.trim() || undefined
-      if (location.trim() !== (device.location || "")) updateData.location = location.trim() || null
+      if (location.trim() !== (device.location || "")) updateData.location = location.trim() || undefined
       if (selectedSiteId !== device.site_id) updateData.site_id = selectedSiteId
 
       // Handle SSH settings

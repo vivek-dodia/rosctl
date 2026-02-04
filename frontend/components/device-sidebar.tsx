@@ -48,9 +48,10 @@ import {
   Archive,
   Pencil,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, useMemo } from "react"
+import { useSettings } from "@/contexts/settings-context"
 
-interface NavItem {
+export interface NavItem {
   icon: React.ElementType
   label: string
   id: string
@@ -58,7 +59,35 @@ interface NavItem {
   children?: { label: string; id: string; hasCrud?: boolean }[]
 }
 
-const navItems: NavItem[] = [
+// Menu categories for visual grouping in settings (each menu still toggles independently)
+export const MENU_CATEGORIES: { name: string; menuIds: string[] }[] = [
+  {
+    name: "Network",
+    menuIds: ["interfaces-menu", "wireless", "bridge-menu", "switch-menu"],
+  },
+  {
+    name: "IP & Routing",
+    menuIds: ["ip", "ipv6", "routing"],
+  },
+  {
+    name: "Security",
+    menuIds: ["firewall-menu", "vpn"],
+  },
+  {
+    name: "Services",
+    menuIds: ["hotspot-menu", "proxy-menu", "snmp", "radius", "upnp", "user-manager"],
+  },
+  {
+    name: "System",
+    menuIds: ["system-overview", "tools-menu", "logs", "files", "containers", "capsman", "queues", "iot"],
+  },
+  {
+    name: "Utilities",
+    menuIds: ["neighbors", "backups", "terminal"],
+  },
+]
+
+export const navItems: NavItem[] = [
   {
     icon: Network,
     label: "Interfaces",
@@ -256,6 +285,7 @@ interface DeviceSidebarProps {
 
 export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false, isAgentMode = false }: DeviceSidebarProps) {
   const [expandedItems, setExpandedItems] = useState<string[]>([])
+  const { isMenuVisible } = useSettings()
 
   const toggleExpand = (id: string) => {
     if (expandedItems.includes(id)) {
@@ -264,6 +294,11 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
       setExpandedItems([...expandedItems, id])
     }
   }
+
+  // Filter nav items by visibility settings
+  const visibleNavItems = useMemo(() => {
+    return navItems.filter(item => isMenuVisible(item.id))
+  }, [isMenuVisible])
 
   // Sections that work with agent mode fetch
   // All sections use RouterOS API, so they all work with agent mode
@@ -400,8 +435,8 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
             <span>Agent Mode</span>
           </div>
 
-          {/* Show all nav items, enable those that work with agent fetch */}
-          {navItems.map((item) => {
+          {/* Show all visible nav items, enable those that work with agent fetch */}
+          {visibleNavItems.map((item) => {
             const hasChildren = item.children && item.children.length > 0
             const isTerminal = item.id === "terminal"
             const isEnabled = agentEnabledSections.includes(item.id) || isTerminal
@@ -490,7 +525,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   return (
     <aside className="sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden w-44">
       <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isExpanded = expandedItems.includes(item.id)
           const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`) ||
             (item.children?.some(child => activeSection === child.id))

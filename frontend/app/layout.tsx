@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next"
 import { ThemeProvider } from "@/components/theme-provider"
 import { SidebarProvider } from "@/components/sidebar-provider"
 import { AuthProvider } from "@/contexts/auth-context"
+import { SettingsProvider } from "@/contexts/settings-context"
 import { Toaster } from "@/components/ui/toaster"
 import { GlobalCommandPalette } from "@/components/global-command-palette"
 import "./globals.css"
@@ -60,10 +61,12 @@ export default function RootLayout({
       <body className={`${geist.className} antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
           <AuthProvider>
-            <SidebarProvider>
-              {children}
-            </SidebarProvider>
-            <GlobalCommandPalette />
+            <SettingsProvider>
+              <SidebarProvider>
+                {children}
+              </SidebarProvider>
+              <GlobalCommandPalette />
+            </SettingsProvider>
           </AuthProvider>
           <Toaster />
         </ThemeProvider>

@@ -955,6 +955,8 @@ export interface Settings {
   netbox_default_ssh_credential_id: string;
   netbox_default_snmp_enabled: boolean;
   netbox_default_terminal_enabled: boolean;
+  // Available menus
+  visible_menus: string[];
 }
 
 export interface SettingsUpdate {
@@ -981,6 +983,8 @@ export interface SettingsUpdate {
   netbox_default_ssh_credential_id?: string;
   netbox_default_snmp_enabled?: boolean;
   netbox_default_terminal_enabled?: boolean;
+  // Available menus
+  visible_menus?: string[];
 }
 
 export interface GitHubTestResponse {
