@@ -171,7 +171,11 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
         ? api.getAgentTerminalWebSocketUrl(deviceId)
         : api.getTerminalWebSocketUrl(deviceId)
 
-      const ws = new WebSocket(wsUrl)
+      // Pass token via Sec-WebSocket-Protocol header for security
+      // This avoids exposing the token in the URL (server logs, browser history)
+      const token = api.getWebSocketToken()
+      const protocols = token ? ["access_token", token] : undefined
+      const ws = new WebSocket(wsUrl, protocols)
       wsRef.current = ws
 
       ws.onopen = () => {

@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     auth_disabled: bool = False  # Set to True to disable auth (for internal/dev use)
 
+    # Initial admin password - if not set, a random password will be generated
+    # IMPORTANT: Change this in production or use ROSCTL_ADMIN_PASSWORD env var
+    admin_password: str = ""
+
     # Server
     host: str = "0.0.0.0"
     port: int = 8000
