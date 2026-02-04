@@ -5,8 +5,10 @@ import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
 import { api, User, UserRole, Settings, CredentialSet, NetBoxTestResponse, NetBoxFetchResponse } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw, ChevronDown } from "lucide-react"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw, ChevronDown, LayoutGrid } from "lucide-react"
 import { SettingsLogsSection } from "@/components/settings-logs-section"
+import { navItems, MENU_CATEGORIES } from "@/components/device-sidebar"
+import { useSettings } from "@/contexts/settings-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -111,6 +113,13 @@ export default function SettingsPage() {
   const [netboxFetching, setNetboxFetching] = useState(false)
   const [netboxFetchResult, setNetboxFetchResult] = useState<NetBoxFetchResponse | null>(null)
 
+  // Available Menus state
+  const { refreshSettings: refreshGlobalSettings } = useSettings()
+  const [visibleMenus, setVisibleMenus] = useState<string[]>([])
+  const [menusSaving, setMenusSaving] = useState(false)
+  const [menusError, setMenusError] = useState<string | null>(null)
+  const [menusSaved, setMenusSaved] = useState(false)
+
   // Credential sets state
   const [credentialSets, setCredentialSets] = useState<CredentialSet[]>([])
   const [credentialsLoading, setCredentialsLoading] = useState(true)
@@ -183,6 +192,8 @@ export default function SettingsPage() {
       setNetboxDefaultSshCredentialId(settings.netbox_default_ssh_credential_id)
       setNetboxDefaultSnmpEnabled(settings.netbox_default_snmp_enabled)
       setNetboxDefaultTerminalEnabled(settings.netbox_default_terminal_enabled)
+      // Available menus
+      setVisibleMenus(settings.visible_menus || [])
     } catch (err) {
       setSettingsError(err instanceof Error ? err.message : "Failed to fetch settings")
     } finally {
@@ -356,6 +367,58 @@ export default function SettingsPage() {
     } finally {
       setNetboxFetching(false)
     }
+  }
+
+  const saveMenusSettings = async () => {
+    try {
+      setMenusSaving(true)
+      setMenusError(null)
+      setMenusSaved(false)
+      await api.updateSettings({
+        visible_menus: visibleMenus,
+      })
+      setMenusSaved(true)
+      // Refresh global settings context so sidebar updates immediately
+      await refreshGlobalSettings()
+      setTimeout(() => setMenusSaved(false), 3000)
+    } catch (err) {
+      setMenusError(err instanceof Error ? err.message : "Failed to save menu settings")
+    } finally {
+      setMenusSaving(false)
+    }
+  }
+
+  const toggleMenuVisibility = (menuId: string) => {
+    setVisibleMenus(prev => {
+      if (prev.length === 0) {
+        // All menus currently visible, switching to explicit list
+        // Include all except the one being toggled
+        const allMenuIds = navItems.map(item => item.id)
+        return allMenuIds.filter(id => id !== menuId)
+      }
+      if (prev.includes(menuId)) {
+        return prev.filter(id => id !== menuId)
+      }
+      return [...prev, menuId]
+    })
+  }
+
+  const enableAllMenus = () => {
+    setVisibleMenus([]) // Empty array = all visible
+  }
+
+  const disableAllMenus = () => {
+    setVisibleMenus(["__none__"]) // Placeholder to represent empty selection
+  }
+
+  const isMenuEnabled = (menuId: string): boolean => {
+    if (visibleMenus.length === 0) return true // All visible
+    return visibleMenus.includes(menuId)
+  }
+
+  const getEnabledMenuCount = (): number => {
+    if (visibleMenus.length === 0) return navItems.length
+    return navItems.filter(item => visibleMenus.includes(item.id)).length
   }
 
   const fetchCredentialSets = async () => {
@@ -1154,6 +1217,112 @@ export default function SettingsPage() {
                 </div>
               ))}
             </div>
+
+            {/* Available Menus Section */}
+            {canManageDevices && (
+              <div className="space-y-4">
+                <button
+                  onClick={() => toggleSection('menus')}
+                  className="flex items-center justify-between w-full text-left"
+                >
+                  <div>
+                    <h2 className="text-lg font-medium">Available Menus</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {getEnabledMenuCount()} of {navItems.length} menus enabled
+                    </p>
+                  </div>
+                  <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('menus') ? 'rotate-180' : ''}`} />
+                </button>
+
+                {expandedSections.has('menus') && (settingsLoading ? (
+                  <div className="flex items-center justify-center h-20">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                  </div>
+                ) : (
+                  <div className="bg-card rounded-lg border border-border p-4 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <LayoutGrid className="h-5 w-5 text-muted-foreground" />
+                        <div>
+                          <p className="text-sm font-medium">
+                            Configure which menus appear in device sidebars
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Hidden menus will not be visible when viewing any device
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={enableAllMenus}
+                          disabled={visibleMenus.length === 0}
+                        >
+                          Enable All
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={disableAllMenus}
+                          disabled={getEnabledMenuCount() === 0}
+                        >
+                          Disable All
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4 pt-2 border-t border-border">
+                      {MENU_CATEGORIES.map((category) => (
+                        <div key={category.name}>
+                          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+                            {category.name}
+                          </h3>
+                          <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                            {category.menuIds.map((menuId) => {
+                              const menuItem = navItems.find(item => item.id === menuId)
+                              if (!menuItem) return null
+                              return (
+                                <label
+                                  key={menuId}
+                                  className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/50 cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isMenuEnabled(menuId)}
+                                    onChange={() => toggleMenuVisibility(menuId)}
+                                    className="h-4 w-4 rounded border-border"
+                                  />
+                                  <span className="text-sm">{menuItem.label}</span>
+                                </label>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {menusError && (
+                      <p className="text-sm text-destructive">{menusError}</p>
+                    )}
+
+                    <div className="flex items-center gap-3 pt-2 border-t border-border">
+                      <Button onClick={saveMenusSettings} disabled={menusSaving} size="sm">
+                        {menusSaving ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : menusSaved ? (
+                          <Check className="h-4 w-4 mr-2" />
+                        ) : null}
+                        {menusSaved ? "Saved" : "Save Menu Settings"}
+                      </Button>
+                      {menusSaved && (
+                        <span className="text-sm text-muted-foreground">Menu settings saved successfully</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Saved Credentials Section */}
             {canManageUsers && (

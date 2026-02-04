@@ -1,6 +1,7 @@
 """
 Settings API - manages system-wide configuration.
 """
+import json
 from datetime import datetime
 from typing import Literal
 
@@ -43,6 +44,8 @@ DEFAULT_SETTINGS = {
     "netbox_default_ssh_credential_id": "",
     "netbox_default_snmp_enabled": "false",
     "netbox_default_terminal_enabled": "true",
+    # Available menus setting (JSON array of menu IDs)
+    "visible_menus": "",  # Empty string = all menus visible (backward compatible)
 }
 
 
@@ -75,6 +78,8 @@ class SettingsResponse(BaseModel):
     netbox_default_ssh_credential_id: str
     netbox_default_snmp_enabled: bool
     netbox_default_terminal_enabled: bool
+    # Available menus
+    visible_menus: list[str]
 
 
 class SettingsUpdate(BaseModel):
@@ -101,6 +106,8 @@ class SettingsUpdate(BaseModel):
     netbox_default_ssh_credential_id: str | None = None
     netbox_default_snmp_enabled: bool | None = None
     netbox_default_terminal_enabled: bool | None = None
+    # Available menus
+    visible_menus: list[str] | None = None
 
 
 async def get_setting(db: AsyncSession, key: str, default: str = "") -> str:
@@ -172,6 +179,13 @@ async def get_settings(
     netbox_default_snmp_enabled = await get_setting(db, "netbox_default_snmp_enabled", DEFAULT_SETTINGS["netbox_default_snmp_enabled"])
     netbox_default_terminal_enabled = await get_setting(db, "netbox_default_terminal_enabled", DEFAULT_SETTINGS["netbox_default_terminal_enabled"])
 
+    # Available menus - parse JSON array
+    visible_menus_str = await get_setting(db, "visible_menus", DEFAULT_SETTINGS["visible_menus"])
+    try:
+        visible_menus = json.loads(visible_menus_str) if visible_menus_str else []
+    except json.JSONDecodeError:
+        visible_menus = []
+
     return SettingsResponse(
         mqtt_public_host=mqtt_host,
         mqtt_public_port=mqtt_port,
@@ -194,6 +208,7 @@ async def get_settings(
         netbox_default_ssh_credential_id=netbox_default_ssh_credential_id,
         netbox_default_snmp_enabled=netbox_default_snmp_enabled == "true",
         netbox_default_terminal_enabled=netbox_default_terminal_enabled == "true",
+        visible_menus=visible_menus,
     )
 
 
@@ -281,6 +296,10 @@ async def update_settings(
     if data.netbox_default_terminal_enabled is not None:
         await set_setting(db, "netbox_default_terminal_enabled", "true" if data.netbox_default_terminal_enabled else "false")
 
+    # Available menus - store as JSON array
+    if data.visible_menus is not None:
+        await set_setting(db, "visible_menus", json.dumps(data.visible_menus))
+
     await db.commit()
 
     # Log settings change
@@ -322,6 +341,13 @@ async def update_settings(
     netbox_default_snmp_enabled = await get_setting(db, "netbox_default_snmp_enabled", DEFAULT_SETTINGS["netbox_default_snmp_enabled"])
     netbox_default_terminal_enabled = await get_setting(db, "netbox_default_terminal_enabled", DEFAULT_SETTINGS["netbox_default_terminal_enabled"])
 
+    # Available menus - parse JSON array
+    visible_menus_str = await get_setting(db, "visible_menus", DEFAULT_SETTINGS["visible_menus"])
+    try:
+        visible_menus = json.loads(visible_menus_str) if visible_menus_str else []
+    except json.JSONDecodeError:
+        visible_menus = []
+
     return SettingsResponse(
         mqtt_public_host=mqtt_host,
         mqtt_public_port=mqtt_port,
@@ -344,6 +370,7 @@ async def update_settings(
         netbox_default_ssh_credential_id=netbox_default_ssh_credential_id,
         netbox_default_snmp_enabled=netbox_default_snmp_enabled == "true",
         netbox_default_terminal_enabled=netbox_default_terminal_enabled == "true",
+        visible_menus=visible_menus,
     )
 
 
