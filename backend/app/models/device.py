@@ -76,7 +76,7 @@ class Device(Base):
     snmp_port: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Default 161
 
     # Staging Mode
-    staging_enabled: Mapped[bool] = mapped_column(default=False)
+    staging_enabled: Mapped[bool] = mapped_column(default=True)  # Enabled by default for safety
     staging_require_different_approver: Mapped[bool] = mapped_column(default=False)
 
     # NetBox integration

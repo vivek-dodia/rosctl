@@ -552,7 +552,7 @@ CREATE TABLE devices (
     site_id             INT REFERENCES sites(id),
 
     -- Staging settings
-    staging_enabled                     BOOLEAN DEFAULT false,
+    staging_enabled                     BOOLEAN DEFAULT true,   -- Enabled by default
     staging_require_different_approver  BOOLEAN DEFAULT false,
 
     -- State
