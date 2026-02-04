@@ -122,6 +122,7 @@ For full-featured agent support with persistent WebSocket connection:
 | Terminal | xterm.js + xterm-addon-fit |
 | Topology | React Flow (@xyflow/react) |
 | Icons | Lucide React |
+| API Caching | Custom tiered cache with request deduplication |
 
 ### Infrastructure
 
@@ -1018,6 +1019,50 @@ class NetBoxClient:
 5. Device info (version, board, identity) is fetched from the device via RouterOS API
 6. Device appears in fleet with full direct-mode capabilities
 
+## Smart API Caching
+
+The frontend implements intelligent client-side caching to reduce API calls and improve responsiveness.
+
+### Request Deduplication
+
+When multiple UI components request the same data simultaneously, only one API call is made. This is especially useful when switching between device sections where multiple components may need the same data.
+
+### Tiered TTL Caching
+
+Different types of data have different cache durations based on volatility:
+
+| Category | TTL | Examples |
+|----------|-----|----------|
+| Static | 5 minutes | RouterBoard info, license, identity, packages, users |
+| Structural | 30 seconds | Interfaces, firewall rules, routes, DHCP config, BGP/OSPF config |
+| Dynamic | No cache | CPU/memory, connections, leases, ARP, logs, any `monitor`/`active` commands |
+
+### Cache Invalidation
+
+- **Automatic**: After any successful `resourceAction` (add/set/remove/enable/disable)
+- **Manual**: Refresh buttons bypass cache and fetch fresh data
+- **Per-device**: Cache is scoped by device ID
+
+### Implementation
+
+```typescript
+// frontend/lib/api-cache.ts
+class ApiCache {
+  private inFlight: Map<string, Promise<any>>  // Request deduplication
+  private cache: Map<string, { data: any, expires: number }>  // TTL cache
+
+  getTTL(command: string): number  // 300000 | 30000 | 0
+  async get(key, fetcher, bypassCache): Promise<any>
+  invalidateDevice(deviceId: number): void
+}
+
+// Usage in api.ts
+async executeCommand(deviceId, command, bypassCache = false) {
+  const cacheKey = `cmd:${deviceId}:${command}`
+  return apiCache.get(cacheKey, () => this.request(...), bypassCache)
+}
+```
+
 ## Rate Limiting
 
 API endpoints are protected with rate limiting using slowapi:
@@ -1295,7 +1340,8 @@ rosctl/
 │   ├── contexts/
 │   │   └── staging-context.tsx  # Staging mode state management
 │   ├── lib/
-│   │   └── api.ts               # API client (includes staging methods)
+│   │   ├── api.ts               # API client (includes staging methods)
+│   │   └── api-cache.ts         # Smart caching with request deduplication
 │   ├── Dockerfile
 │   └── package.json
 │

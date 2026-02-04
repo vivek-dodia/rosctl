@@ -37,6 +37,7 @@ const docsNav = [
       { title: "Terminal Access", href: "/docs/features/terminal" },
       { title: "Configuration Backups", href: "/docs/features/backup" },
       { title: "Monitoring", href: "/docs/features/monitoring" },
+      { title: "Performance", href: "/docs/features/performance" },
       { title: "NetBox Integration", href: "/docs/features/netbox" },
       { title: "System Logs", href: "/docs/features/system-logs" },
     ],
