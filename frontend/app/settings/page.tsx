@@ -1239,61 +1239,94 @@ export default function SettingsPage() {
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                   </div>
                 ) : (
-                  <div className="bg-card rounded-lg border border-border p-4 space-y-4">
-                    <div className="flex items-center justify-between">
+                  <div className="bg-card rounded-lg border border-border p-4 space-y-5">
+                    {/* Header */}
+                    <div className="flex items-center justify-between pb-4 border-b border-border">
                       <div className="flex items-center gap-3">
-                        <LayoutGrid className="h-5 w-5 text-muted-foreground" />
+                        <div className="h-9 w-9 rounded-lg bg-muted/50 flex items-center justify-center">
+                          <LayoutGrid className="h-4 w-4 text-muted-foreground" />
+                        </div>
                         <div>
                           <p className="text-sm font-medium">
-                            Configure which menus appear in device sidebars
+                            Device Sidebar Configuration
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            Hidden menus will not be visible when viewing any device
+                            Hidden menus won&apos;t appear when viewing any device
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           onClick={enableAllMenus}
                           disabled={visibleMenus.length === 0}
+                          className="text-xs h-8"
                         >
                           Enable All
                         </Button>
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           onClick={disableAllMenus}
                           disabled={getEnabledMenuCount() === 0}
+                          className="text-xs h-8"
                         >
                           Disable All
                         </Button>
                       </div>
                     </div>
 
-                    <div className="space-y-4 pt-2 border-t border-border">
+                    {/* Menu Categories */}
+                    <div className="space-y-5">
                       {MENU_CATEGORIES.map((category) => (
                         <div key={category.name}>
-                          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                            {category.name}
-                          </h3>
+                          <div className="flex items-center gap-2 mb-3">
+                            <h3 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                              {category.name}
+                            </h3>
+                            <div className="flex-1 h-px bg-border" />
+                            <span className="text-[10px] text-muted-foreground/60">
+                              {category.menuIds.filter(id => isMenuEnabled(id)).length}/{category.menuIds.length}
+                            </span>
+                          </div>
                           <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                             {category.menuIds.map((menuId) => {
                               const menuItem = navItems.find(item => item.id === menuId)
                               if (!menuItem) return null
+                              const isEnabled = isMenuEnabled(menuId)
+                              const MenuIcon = menuItem.icon
                               return (
                                 <label
                                   key={menuId}
-                                  className="flex items-center gap-2 p-2 rounded-md hover:bg-muted/50 cursor-pointer"
+                                  className={`
+                                    group flex items-center gap-3 p-2.5 rounded-lg cursor-pointer
+                                    border transition-all duration-150
+                                    ${isEnabled
+                                      ? 'border-border bg-muted/30 hover:bg-muted/50'
+                                      : 'border-transparent bg-muted/10 hover:bg-muted/20 opacity-60'
+                                    }
+                                  `}
                                 >
+                                  <div className={`
+                                    h-8 w-8 rounded-md flex items-center justify-center flex-shrink-0
+                                    transition-colors duration-150
+                                    ${isEnabled
+                                      ? 'bg-foreground/5 text-foreground'
+                                      : 'bg-muted/50 text-muted-foreground'
+                                    }
+                                  `}>
+                                    <MenuIcon className="h-4 w-4" />
+                                  </div>
+                                  <span className={`text-sm flex-1 ${isEnabled ? 'text-foreground' : 'text-muted-foreground'}`}>
+                                    {menuItem.label}
+                                  </span>
                                   <input
                                     type="checkbox"
-                                    checked={isMenuEnabled(menuId)}
+                                    checked={isEnabled}
                                     onChange={() => toggleMenuVisibility(menuId)}
-                                    className="h-4 w-4 rounded border-border"
+                                    className="h-4 w-4 rounded border-border accent-foreground"
                                   />
-                                  <span className="text-sm">{menuItem.label}</span>
                                 </label>
                               )
                             })}
@@ -1306,18 +1339,25 @@ export default function SettingsPage() {
                       <p className="text-sm text-destructive">{menusError}</p>
                     )}
 
-                    <div className="flex items-center gap-3 pt-2 border-t border-border">
-                      <Button onClick={saveMenusSettings} disabled={menusSaving} size="sm">
-                        {menusSaving ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : menusSaved ? (
-                          <Check className="h-4 w-4 mr-2" />
-                        ) : null}
-                        {menusSaved ? "Saved" : "Save Menu Settings"}
-                      </Button>
-                      {menusSaved && (
-                        <span className="text-sm text-muted-foreground">Menu settings saved successfully</span>
-                      )}
+                    {/* Footer */}
+                    <div className="flex items-center justify-between pt-4 border-t border-border">
+                      <p className="text-xs text-muted-foreground">
+                        Changes apply to all users viewing devices
+                      </p>
+                      <div className="flex items-center gap-3">
+                        {menusSaved && (
+                          <span className="text-xs text-muted-foreground flex items-center gap-1">
+                            <Check className="h-3 w-3" />
+                            Saved
+                          </span>
+                        )}
+                        <Button onClick={saveMenusSettings} disabled={menusSaving} size="sm">
+                          {menusSaving ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : null}
+                          Save Changes
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}
