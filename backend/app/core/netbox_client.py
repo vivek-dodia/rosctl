@@ -1,11 +1,90 @@
 """NetBox API client for device synchronization."""
+import ipaddress
 import logging
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+
+class SSRFValidationError(Exception):
+    """Raised when a URL fails SSRF validation."""
+    pass
+
+
+def validate_url_for_ssrf(url: str) -> None:
+    """
+    Validate a URL to prevent SSRF attacks.
+
+    Blocks:
+    - Private IP ranges (10.x, 172.16-31.x, 192.168.x)
+    - Loopback addresses (127.x)
+    - Link-local addresses (169.254.x)
+    - Cloud metadata endpoints
+    - Non-HTTP(S) schemes
+
+    Raises:
+        SSRFValidationError: If the URL is potentially dangerous
+    """
+    try:
+        parsed = urlparse(url)
+
+        # Only allow HTTP and HTTPS
+        if parsed.scheme not in ("http", "https"):
+            raise SSRFValidationError(f"Invalid URL scheme: {parsed.scheme}. Only HTTP(S) allowed.")
+
+        hostname = parsed.hostname
+        if not hostname:
+            raise SSRFValidationError("Invalid URL: no hostname")
+
+        # Check for common dangerous hostnames
+        dangerous_hosts = {
+            "localhost",
+            "127.0.0.1",
+            "0.0.0.0",
+            "::1",
+            "metadata.google.internal",
+            "169.254.169.254",  # AWS/GCP metadata
+            "metadata.azure.com",
+            "100.100.100.200",  # Alibaba Cloud metadata
+        }
+
+        if hostname.lower() in dangerous_hosts:
+            raise SSRFValidationError(f"Blocked hostname: {hostname}")
+
+        # Try to parse as IP address
+        try:
+            ip = ipaddress.ip_address(hostname)
+
+            # Block private networks
+            if ip.is_private:
+                raise SSRFValidationError(f"Private IP addresses are not allowed: {hostname}")
+
+            # Block loopback
+            if ip.is_loopback:
+                raise SSRFValidationError(f"Loopback addresses are not allowed: {hostname}")
+
+            # Block link-local
+            if ip.is_link_local:
+                raise SSRFValidationError(f"Link-local addresses are not allowed: {hostname}")
+
+            # Block reserved
+            if ip.is_reserved:
+                raise SSRFValidationError(f"Reserved addresses are not allowed: {hostname}")
+
+        except ValueError:
+            # Not an IP address, it's a hostname - that's OK
+            # DNS resolution could still resolve to a private IP,
+            # but we can't easily prevent that without async DNS lookup
+            pass
+
+    except SSRFValidationError:
+        raise
+    except Exception as e:
+        raise SSRFValidationError(f"URL validation failed: {e}")
 
 
 @dataclass
@@ -39,7 +118,13 @@ class NetBoxClient:
         Args:
             url: NetBox base URL (e.g., https://netbox.example.com)
             token: NetBox API token
+
+        Raises:
+            SSRFValidationError: If the URL fails SSRF validation
         """
+        # Validate URL to prevent SSRF attacks
+        validate_url_for_ssrf(url)
+
         self.base_url = url.rstrip("/")
         self.token = token
         self.headers = {

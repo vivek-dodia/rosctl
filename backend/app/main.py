@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import Response
 
 # Configure logging - output to both stdout and file
 log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
@@ -38,21 +40,75 @@ config = get_settings()
 logger = logging.getLogger(__name__)
 
 
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Middleware to add security headers to all responses."""
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        response = await call_next(request)
+
+        # Prevent clickjacking
+        response.headers["X-Frame-Options"] = "DENY"
+
+        # Prevent MIME type sniffing
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+        # XSS protection (legacy, but still useful for older browsers)
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+
+        # Control referrer information
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+        # Prevent caching of sensitive data
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            response.headers["Pragma"] = "no-cache"
+
+        return response
+
+
 async def create_default_admin():
-    """Create default superuser if no users exist."""
+    """Create default superuser if no users exist.
+
+    The admin password is determined by:
+    1. ROSCTL_ADMIN_PASSWORD environment variable (recommended for production)
+    2. admin_password setting in config
+    3. Auto-generated secure random password (printed to console)
+    """
+    import secrets
+
     async with async_session_maker() as session:
         result = await session.execute(select(User).limit(1))
         if result.scalar_one_or_none() is None:
+            # Determine password: env var > config > random
+            admin_password = config.admin_password
+            password_source = "config"
+
+            if not admin_password:
+                # Generate a secure random password
+                admin_password = secrets.token_urlsafe(16)
+                password_source = "generated"
+
             admin_user = User(
                 username="admin",
                 email="admin@rosctl.local",
-                password_hash=get_password_hash("admin"),
+                password_hash=get_password_hash(admin_password),
                 role=UserRole.SUPERUSER.value,
                 is_active=True,
             )
             session.add(admin_user)
             await session.commit()
-            print("Default superuser created (admin/admin)")
+
+            if password_source == "generated":
+                print("=" * 60)
+                print("⚠️  SECURITY: Default admin user created with random password")
+                print(f"   Username: admin")
+                print(f"   Password: {admin_password}")
+                print("")
+                print("   IMPORTANT: Save this password now! It will not be shown again.")
+                print("   To set a custom password, use ROSCTL_ADMIN_PASSWORD env var.")
+                print("=" * 60)
+            else:
+                print(f"Default superuser created (admin) - password from {password_source}")
 
 
 @asynccontextmanager
@@ -106,13 +162,22 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# CORS middleware
+# Security headers middleware
+app.add_middleware(SecurityHeadersMiddleware)
+
+# CORS middleware - tightened from allow_methods/headers=["*"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.cors_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "Origin",
+        "X-Requested-With",
+    ],
 )
 
 # Include routers

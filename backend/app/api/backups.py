@@ -8,7 +8,7 @@ import asyncssh
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import decrypt_credential
 from app.core.system_logger import system_logger
-from app.models import Device, DeviceBackup
+from app.models import Device, DeviceBackup, User
 from app.schemas.backup import (
     BackupResponse,
     BackupDetailResponse,
@@ -18,6 +18,52 @@ from app.schemas.backup import (
 
 
 router = APIRouter()
+
+
+async def verify_backup_access(
+    backup_id: int,
+    db,
+    join_device: bool = False
+) -> DeviceBackup | tuple[DeviceBackup, Device]:
+    """
+    Get backup and verify it exists.
+
+    For single-tenant deployments, we verify the backup exists.
+    Returns 404 for non-existent backups to prevent enumeration.
+
+    Args:
+        backup_id: The backup ID to verify
+        db: Database session
+        join_device: If True, also load and return the device
+
+    Returns:
+        DeviceBackup if join_device=False, or tuple (DeviceBackup, Device) if join_device=True
+
+    Raises:
+        HTTPException 404 if backup not found
+    """
+    if join_device:
+        result = await db.execute(
+            select(DeviceBackup, Device)
+            .join(Device, DeviceBackup.device_id == Device.id)
+            .where(DeviceBackup.id == backup_id)
+        )
+        row = result.one_or_none()
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Backup not found",
+            )
+        return row
+    else:
+        result = await db.execute(select(DeviceBackup).where(DeviceBackup.id == backup_id))
+        backup = result.scalar_one_or_none()
+        if backup is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Backup not found",
+            )
+        return backup
 
 
 async def fetch_config_direct(device: Device) -> tuple[str, str | None]:
@@ -232,29 +278,14 @@ async def list_backups(
 @router.get("/backups/{backup_id}", response_model=BackupDetailResponse)
 async def get_backup(backup_id: int, db: DB, current_user: CurrentUser):
     """Get a specific backup with full config content."""
-    result = await db.execute(select(DeviceBackup).where(DeviceBackup.id == backup_id))
-    backup = result.scalar_one_or_none()
-
-    if backup is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Backup not found",
-        )
-
+    backup = await verify_backup_access(backup_id, db)
     return backup
 
 
 @router.delete("/backups/{backup_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_backup(backup_id: int, db: DB, current_user: CurrentAdmin):
     """Delete a backup. Requires admin or superuser role."""
-    result = await db.execute(select(DeviceBackup).where(DeviceBackup.id == backup_id))
-    backup = result.scalar_one_or_none()
-
-    if backup is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Backup not found",
-        )
+    backup = await verify_backup_access(backup_id, db)
 
     device_id = backup.device_id
     await db.delete(backup)
@@ -272,20 +303,7 @@ async def delete_backup(backup_id: int, db: DB, current_user: CurrentAdmin):
 @router.get("/backups/{backup_id}/download")
 async def download_backup(backup_id: int, db: DB, current_user: CurrentUser):
     """Download backup as an .rsc file."""
-    result = await db.execute(
-        select(DeviceBackup, Device)
-        .join(Device, DeviceBackup.device_id == Device.id)
-        .where(DeviceBackup.id == backup_id)
-    )
-    row = result.one_or_none()
-
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Backup not found",
-        )
-
-    backup, device = row
+    backup, device = await verify_backup_access(backup_id, db, join_device=True)
 
     # Generate filename
     device_name = device.identity or device.name or f"device-{device.id}"
@@ -310,6 +328,9 @@ async def push_backup_to_github(backup_id: int, db: DB, current_user: CurrentAdm
     from app.core.github import GitHubClient
     from app.api.settings import get_setting
 
+    # Verify backup access first (before checking GitHub config)
+    backup, device = await verify_backup_access(backup_id, db, join_device=True)
+
     # Check GitHub is configured
     github_enabled = await get_setting(db, "github_enabled")
     if github_enabled != "true":
@@ -329,22 +350,6 @@ async def push_backup_to_github(backup_id: int, db: DB, current_user: CurrentAdm
 
     # Decrypt token
     github_token = decrypt_credential(github_token_encrypted)
-
-    # Get backup and device
-    result = await db.execute(
-        select(DeviceBackup, Device)
-        .join(Device, DeviceBackup.device_id == Device.id)
-        .where(DeviceBackup.id == backup_id)
-    )
-    row = result.one_or_none()
-
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Backup not found",
-        )
-
-    backup, device = row
 
     # Push to GitHub
     try:

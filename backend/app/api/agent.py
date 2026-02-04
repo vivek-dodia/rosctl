@@ -613,12 +613,14 @@ async def send_to_agent(
 async def agent_terminal_websocket(
     websocket: WebSocket,
     device_id: int,
-    token: str = Query(default="", description="JWT token for authentication"),
+    token: str = Query(default="", description="JWT token for authentication (deprecated - use subprotocol)"),
 ):
     """
     WebSocket endpoint for terminal access via container agent.
 
-    Connect with: ws://host/api/v1/agent/terminal/{device_id}?token=<jwt>
+    Authentication (in order of preference):
+    1. Sec-WebSocket-Protocol header with format "access_token, <jwt>" (recommended)
+    2. Query parameter ?token=<jwt> (deprecated - token appears in server logs)
 
     Messages from client (same as direct terminal):
     - {"type": "input", "data": "<base64>"}  - Send input to terminal
@@ -636,9 +638,20 @@ async def agent_terminal_websocket(
 
     settings = get_settings()
 
+    # Extract token from subprotocol header (preferred) or query param (deprecated)
+    auth_token = token
+    subprotocol = None
+
+    # Check for token in Sec-WebSocket-Protocol header
+    # Client sends: Sec-WebSocket-Protocol: access_token, <jwt_token>
+    protocols = websocket.headers.get("sec-websocket-protocol", "").split(", ")
+    if len(protocols) >= 2 and protocols[0] == "access_token":
+        auth_token = protocols[1]
+        subprotocol = "access_token"  # Echo back to confirm protocol
+
     # Verify token and check permissions (skip if auth is disabled)
     if not settings.auth_disabled:
-        payload = decode_access_token(token)
+        payload = decode_access_token(auth_token)
         if payload is None:
             await websocket.close(code=4001, reason="Invalid or expired token")
             return
@@ -682,7 +695,7 @@ async def agent_terminal_websocket(
         await websocket.close(code=4006, reason="Agent is not connected")
         return
 
-    await websocket.accept()
+    await websocket.accept(subprotocol=subprotocol)
     logger.info(f"Agent terminal WebSocket accepted for device {device_id} (serial={serial})")
 
     # Generate session ID

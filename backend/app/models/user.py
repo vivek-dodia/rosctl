@@ -59,6 +59,10 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # Timestamp when password was last changed - used to invalidate tokens issued before this time
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     def has_role(self, required_role: UserRole) -> bool:
         """Check if user has at least the required role level."""

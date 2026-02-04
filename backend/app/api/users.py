@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select, func
 
@@ -176,6 +177,8 @@ async def update_user(
 
     if user_data.password:
         user.password_hash = get_password_hash(user_data.password)
+        # Set password_changed_at to invalidate any existing tokens
+        user.password_changed_at = datetime.now(timezone.utc)
 
     if user_data.role:
         user.role = user_data.role.value

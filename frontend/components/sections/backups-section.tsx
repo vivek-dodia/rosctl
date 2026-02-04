@@ -113,9 +113,13 @@ export function BackupsSection({ deviceId, refreshKey }: BackupsSectionProps) {
     setTimeout(() => setViewingBackup(null), 300)
   }
 
-  const handleDownloadBackup = (backupId: number) => {
-    const url = api.getBackupDownloadUrl(backupId)
-    window.open(url, "_blank")
+  const handleDownloadBackup = async (backupId: number) => {
+    try {
+      // Use secure download method (Authorization header instead of URL token)
+      await api.downloadBackup(backupId)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to download backup")
+    }
   }
 
   const handleCopyConfig = async () => {

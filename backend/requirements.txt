@@ -38,3 +38,6 @@ slowapi>=0.1.9
 
 # Utilities
 python-dotenv>=1.0.1
+
+# Security
+defusedxml>=0.7.1  # Safe XML parsing (prevents XXE attacks)

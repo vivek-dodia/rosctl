@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+import logging
 from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -8,6 +10,11 @@ from app.database import get_db
 from app.core.security import decode_access_token
 from app.models import User, UserRole
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+# Track if we've already warned about AUTH_DISABLED
+_auth_disabled_warned = False
 
 security = HTTPBearer(auto_error=False)
 
@@ -20,10 +27,18 @@ async def get_current_user(
 
     If AUTH_DISABLED=true, returns None (allows anonymous access).
     """
+    global _auth_disabled_warned
     settings = get_settings()
 
     # If auth is disabled, allow anonymous access
     if settings.auth_disabled:
+        if not _auth_disabled_warned:
+            logger.warning(
+                "⚠️  SECURITY WARNING: AUTH_DISABLED=true - Authentication is bypassed! "
+                "All endpoints are accessible without authentication. "
+                "This should ONLY be used for development/testing."
+            )
+            _auth_disabled_warned = True
         return None
 
     # If no credentials provided
@@ -67,6 +82,18 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User is inactive",
         )
+
+    # Check if token was issued before password was changed (token revocation)
+    iat = payload.get("iat")
+    if iat and user.password_changed_at:
+        # Convert iat timestamp to datetime
+        token_issued_at = datetime.fromtimestamp(iat, tz=timezone.utc)
+        if token_issued_at < user.password_changed_at:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token invalidated due to password change",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
     return user
 

@@ -263,35 +263,22 @@ class ApiClient {
   }
 
   // Terminal WebSocket URL for SSH connection (direct mode)
+  // Note: Token is passed via Sec-WebSocket-Protocol header for security
+  // (avoiding token in URL which appears in server logs and browser history)
   getTerminalWebSocketUrl(deviceId: number): string {
-    // Ensure token is loaded from localStorage
-    let token = this.token;
-
-    if (!token && typeof window !== "undefined") {
-      token = localStorage.getItem("rosctl_token");
-      if (token) {
-        this.token = token;
-      }
-    }
-
     const wsBase = API_BASE_URL.replace(/^http/, "ws");
-    return `${wsBase}/devices/${deviceId}/terminal?token=${token || ""}`;
+    return `${wsBase}/devices/${deviceId}/terminal`;
+  }
+
+  // Get the token for WebSocket subprotocol authentication
+  getWebSocketToken(): string | null {
+    return this.getToken();
   }
 
   // Terminal WebSocket URL for agent devices (container agent mode)
   getAgentTerminalWebSocketUrl(deviceId: number): string {
-    // Ensure token is loaded from localStorage
-    let token = this.token;
-
-    if (!token && typeof window !== "undefined") {
-      token = localStorage.getItem("rosctl_token");
-      if (token) {
-        this.token = token;
-      }
-    }
-
     const wsBase = API_BASE_URL.replace(/^http/, "ws");
-    return `${wsBase}/agent/terminal/${deviceId}?token=${token || ""}`;
+    return `${wsBase}/agent/terminal/${deviceId}`;
   }
 
   // Get interface traffic data for a specific interface
@@ -435,7 +422,44 @@ class ApiClient {
     });
   }
 
+  // Download backup using fetch with Authorization header (more secure than URL token)
+  async downloadBackup(backupId: number): Promise<void> {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/backups/${backupId}/download`, {
+      headers: {
+        Authorization: token ? `Bearer ${token}` : "",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to download backup");
+    }
+
+    // Get filename from Content-Disposition header
+    const disposition = response.headers.get("Content-Disposition");
+    let filename = `backup-${backupId}.rsc`;
+    if (disposition) {
+      const match = disposition.match(/filename="?([^"]+)"?/);
+      if (match) {
+        filename = match[1];
+      }
+    }
+
+    // Create blob and trigger download
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  }
+
+  // Deprecated: Use downloadBackup() instead - this exposes token in URL
   getBackupDownloadUrl(backupId: number): string {
+    console.warn("getBackupDownloadUrl is deprecated - token in URL is a security risk. Use downloadBackup() instead.");
     const token = this.getToken();
     return `${API_BASE_URL}/backups/${backupId}/download?token=${token || ""}`;
   }

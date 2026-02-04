@@ -458,11 +458,15 @@ export default function SettingsPage() {
         credential_type: credentialType,
         description: credentialDescription || undefined,
       })
+      // Clear sensitive data immediately after submission
+      setCredentialPassword("")
       setIsCreateCredentialOpen(false)
       resetCredentialForm()
       fetchCredentialSets()
     } catch (err) {
       setCredentialError(err instanceof Error ? err.message : "Failed to create credential set")
+      // Clear password on error too to minimize exposure window
+      setCredentialPassword("")
     } finally {
       setCredentialSaving(false)
     }
@@ -539,10 +543,14 @@ export default function SettingsPage() {
         password: formPassword,
         role: formRole,
       })
+      // Clear sensitive data immediately after submission
+      setFormPassword("")
       setIsCreateOpen(false)
       fetchUsers()
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to create user")
+      // Clear password on error too to minimize exposure window
+      setFormPassword("")
     } finally {
       setFormLoading(false)
     }
@@ -561,10 +569,14 @@ export default function SettingsPage() {
       if (formIsActive !== selectedUser.is_active) updateData.is_active = formIsActive
 
       await api.updateUser(selectedUser.id, updateData)
+      // Clear sensitive data immediately after submission
+      setFormPassword("")
       setIsEditOpen(false)
       fetchUsers()
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to update user")
+      // Clear password on error too to minimize exposure window
+      setFormPassword("")
     } finally {
       setFormLoading(false)
     }

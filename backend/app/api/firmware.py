@@ -4,7 +4,7 @@ Firmware API - checks for latest RouterOS versions.
 import asyncio
 import logging
 import re
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET  # Use defusedxml to prevent XXE attacks
 from datetime import datetime, timedelta
 from typing import Optional
 

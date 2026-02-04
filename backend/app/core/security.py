@@ -28,14 +28,32 @@ def get_password_hash(password: str) -> str:
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
+    """Create a JWT access token.
+
+    Args:
+        data: Payload data. Should include 'sub' (user ID).
+        expires_delta: Optional custom expiration time.
+
+    Returns:
+        Encoded JWT token string.
+
+    Note:
+        Token includes 'iat' (issued at) timestamp which is checked against
+        user.password_changed_at during validation to invalidate tokens
+        issued before a password change.
+    """
     to_encode = data.copy()
+    now = datetime.now(timezone.utc)
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(
+        expire = now + timedelta(
             minutes=settings.access_token_expire_minutes
         )
-    to_encode.update({"exp": expire})
+    to_encode.update({
+        "exp": expire,
+        "iat": now,  # Issued at - used for token revocation on password change
+    })
     encoded_jwt = jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
     return encoded_jwt
 
