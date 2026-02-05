@@ -1,11 +1,19 @@
 "use client"
 
 import { useEffect, useState, useCallback, Fragment } from "react"
-import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown, Search, X } from "lucide-react"
+import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown, Search, X, Check } from "lucide-react"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { InterfaceTrafficInline } from "@/components/interface-traffic-inline"
+import { toast } from "@/hooks/use-toast"
+import { useStagingOptional } from "@/contexts/staging-context"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 interface InterfaceData {
   _index?: string
@@ -25,9 +33,12 @@ interface InterfaceData {
   bridge?: string
   pvid?: string
   frame_types?: string
+  bridgePortId?: string  // The .id of the bridge port for API calls
 }
 
 interface BridgePortData {
+  ".id"?: string
+  id?: string
   interface?: string
   bridge?: string
   pvid?: string
@@ -36,17 +47,32 @@ interface BridgePortData {
   hw?: string
 }
 
+interface BridgeVlanData {
+  ".id"?: string
+  id?: string
+  bridge?: string
+  vlan_ids?: string
+  tagged?: string
+  untagged?: string
+  disabled?: string
+}
+
 interface InterfacesSectionProps {
   deviceId: number
   refreshKey?: number
 }
 
 export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
+  const [bridgeVlans, setBridgeVlans] = useState<BridgeVlanData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
   const [searchQuery, setSearchQuery] = useState("")
+  const [pvidUpdating, setPvidUpdating] = useState<string | null>(null)  // Track which interface PVID is being updated
 
   // Filter interfaces based on search query
   const filteredInterfaces = interfaces.filter(iface => {
@@ -67,10 +93,11 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     if (showLoading) setLoading(true)
     setError(null)
     try {
-      // Fetch interfaces and bridge ports in parallel
-      const [interfacesResult, bridgePortsResult] = await Promise.all([
+      // Fetch interfaces, bridge ports, and bridge VLANs in parallel
+      const [interfacesResult, bridgePortsResult, bridgeVlansResult] = await Promise.all([
         api.executeCommand(deviceId, "/interface/print detail"),
-        api.executeCommand(deviceId, "/interface/bridge/port/print detail")
+        api.executeCommand(deviceId, "/interface/bridge/port/print detail"),
+        api.executeCommand(deviceId, "/interface/bridge/vlan/print detail")
       ])
 
       if (interfacesResult.success && interfacesResult.data) {
@@ -87,6 +114,11 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
           })
         }
 
+        // Store bridge VLANs for dropdown options
+        if (bridgeVlansResult.success && bridgeVlansResult.data) {
+          setBridgeVlans(bridgeVlansResult.data as BridgeVlanData[])
+        }
+
         // Enrich interface data with bridge port info
         const enrichedInterfaces = interfacesData.map(iface => {
           const bridgePort = iface.name ? bridgePortMap.get(iface.name) : undefined
@@ -95,7 +127,8 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
               ...iface,
               bridge: bridgePort.bridge,
               pvid: bridgePort.pvid,
-              frame_types: bridgePort.frame_types
+              frame_types: bridgePort.frame_types,
+              bridgePortId: bridgePort[".id"] || bridgePort.id
             }
           }
           return iface
@@ -148,6 +181,190 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
       }
       return newSet
     })
+  }
+
+  // Get available VLAN IDs for a specific bridge
+  const getAvailableVlans = (bridgeName: string | undefined): string[] => {
+    if (!bridgeName) return []
+    const vlans = bridgeVlans
+      .filter(v => v.bridge === bridgeName && v.disabled !== "true")
+      .flatMap(v => {
+        // vlan_ids can be a single ID or comma-separated list
+        const ids = v.vlan_ids?.split(",").map(id => id.trim()).filter(Boolean) || []
+        return ids
+      })
+    // Return unique sorted VLAN IDs
+    return [...new Set(vlans)].sort((a, b) => parseInt(a) - parseInt(b))
+  }
+
+  // Parse comma-separated interface list into array
+  const parseInterfaceList = (interfaces: string | undefined): string[] => {
+    if (!interfaces) return []
+    return interfaces.split(",").map(i => i.trim()).filter(Boolean)
+  }
+
+  // Handle PVID change for an interface
+  const handlePvidChange = async (iface: InterfaceData, newVlanId: string) => {
+    if (!iface.name || !iface.bridgePortId || !iface.bridge) return
+
+    const oldPvid = iface.pvid || "1"
+    if (oldPvid === newVlanId) return  // No change needed
+
+    setPvidUpdating(iface.name)
+
+    try {
+      if (stagingEnabled && staging) {
+        // Stage all changes for review
+        let stagedCount = 0
+
+        // Stage 1: Update PVID on the bridge port
+        const portStageResult = await staging.stageChange(
+          {
+            resource: "/interface/bridge/port",
+            action: "set",
+            resource_item_id: iface.bridgePortId,
+            data: { pvid: newVlanId },
+          },
+          `Set PVID to ${newVlanId} on ${iface.name}`
+        )
+        if (portStageResult) stagedCount++
+
+        // Stage 2: Add interface to new VLAN's untagged list
+        const newVlanEntry = bridgeVlans.find(v =>
+          v.bridge === iface.bridge &&
+          v.vlan_ids === newVlanId
+        )
+
+        if (newVlanEntry) {
+          const newVlanId_entry = newVlanEntry[".id"] || newVlanEntry.id
+          const currentUntagged = parseInterfaceList(newVlanEntry.untagged)
+
+          if (!currentUntagged.includes(iface.name) && newVlanId_entry) {
+            const updatedUntagged = [...currentUntagged, iface.name].join(",")
+            const addResult = await staging.stageChange(
+              {
+                resource: "/interface/bridge/vlan",
+                action: "set",
+                resource_item_id: newVlanId_entry,
+                data: { untagged: updatedUntagged },
+              },
+              `Add ${iface.name} to VLAN ${newVlanId} untagged list`
+            )
+            if (addResult) stagedCount++
+          }
+        }
+
+        // Stage 3: Remove interface from old VLAN's untagged list
+        if (oldPvid !== newVlanId) {
+          const oldVlanEntry = bridgeVlans.find(v =>
+            v.bridge === iface.bridge &&
+            v.vlan_ids === oldPvid
+          )
+
+          if (oldVlanEntry) {
+            const oldVlanId_entry = oldVlanEntry[".id"] || oldVlanEntry.id
+            const currentUntagged = parseInterfaceList(oldVlanEntry.untagged)
+
+            if (currentUntagged.includes(iface.name) && oldVlanId_entry) {
+              const updatedUntagged = currentUntagged.filter(i => i !== iface.name).join(",")
+              const removeResult = await staging.stageChange(
+                {
+                  resource: "/interface/bridge/vlan",
+                  action: "set",
+                  resource_item_id: oldVlanId_entry,
+                  data: { untagged: updatedUntagged || "" },
+                },
+                `Remove ${iface.name} from VLAN ${oldPvid} untagged list`
+              )
+              if (removeResult) stagedCount++
+            }
+          }
+        }
+
+        if (stagedCount > 0) {
+          toast({
+            title: "Changes Staged",
+            description: `${stagedCount} change(s) queued for review to set PVID ${newVlanId} on ${iface.name}`,
+          })
+        } else {
+          toast({
+            variant: "destructive",
+            description: "Failed to stage PVID changes",
+          })
+        }
+      } else {
+        // Execute directly without staging
+        // Step 1: Update PVID on the bridge port
+        const portResult = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge/port",
+          action: "set",
+          id: iface.bridgePortId,
+          data: { pvid: newVlanId }
+        })
+
+        if (!portResult.success) {
+          toast({ variant: "destructive", description: portResult.error || "Failed to update PVID" })
+          setPvidUpdating(null)
+          return
+        }
+
+        // Step 2: Update bridge VLAN table - add interface to new VLAN's untagged list
+        const newVlanEntry = bridgeVlans.find(v =>
+          v.bridge === iface.bridge &&
+          v.vlan_ids === newVlanId
+        )
+
+        if (newVlanEntry) {
+          const newVlanId_entry = newVlanEntry[".id"] || newVlanEntry.id
+          const currentUntagged = parseInterfaceList(newVlanEntry.untagged)
+
+          if (!currentUntagged.includes(iface.name)) {
+            const updatedUntagged = [...currentUntagged, iface.name].join(",")
+            await api.resourceAction(deviceId, {
+              resource: "/interface/bridge/vlan",
+              action: "set",
+              id: newVlanId_entry,
+              data: { untagged: updatedUntagged }
+            })
+          }
+        }
+
+        // Step 3: Remove interface from old VLAN's untagged list (if different)
+        if (oldPvid !== newVlanId) {
+          const oldVlanEntry = bridgeVlans.find(v =>
+            v.bridge === iface.bridge &&
+            v.vlan_ids === oldPvid
+          )
+
+          if (oldVlanEntry) {
+            const oldVlanId_entry = oldVlanEntry[".id"] || oldVlanEntry.id
+            const currentUntagged = parseInterfaceList(oldVlanEntry.untagged)
+
+            if (currentUntagged.includes(iface.name)) {
+              const updatedUntagged = currentUntagged.filter(i => i !== iface.name).join(",")
+              await api.resourceAction(deviceId, {
+                resource: "/interface/bridge/vlan",
+                action: "set",
+                id: oldVlanId_entry,
+                data: { untagged: updatedUntagged || "" }
+              })
+            }
+          }
+        }
+
+        toast({ description: `PVID changed to ${newVlanId} for ${iface.name}` })
+
+        // Refresh data to show updated state
+        fetchInterfaces(false)
+      }
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        description: err instanceof Error ? err.message : "Failed to change PVID"
+      })
+    } finally {
+      setPvidUpdating(null)
+    }
   }
 
   if (loading) {
@@ -264,7 +481,51 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                       <span className="text-sm text-muted-foreground">{iface.bridge || "-"}</span>
                     </td>
                     <td className="p-4">
-                      {iface.pvid ? (
+                      {iface.bridge && iface.bridgePortId ? (
+                        (() => {
+                          const availableVlans = getAvailableVlans(iface.bridge)
+                          const isUpdating = pvidUpdating === iface.name
+
+                          return (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild disabled={isUpdating || availableVlans.length === 0}>
+                                <button
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground hover:bg-secondary/80 transition-colors ${
+                                    isUpdating ? "opacity-50 cursor-wait" : "cursor-pointer"
+                                  } ${availableVlans.length === 0 ? "cursor-not-allowed" : ""}`}
+                                >
+                                  {isUpdating ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : null}
+                                  {iface.pvid || "1"}
+                                  {availableVlans.length > 0 && !isUpdating && (
+                                    <ChevronDown className="h-3 w-3 opacity-50" />
+                                  )}
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto">
+                                {availableVlans.map(vlanId => (
+                                  <DropdownMenuItem
+                                    key={vlanId}
+                                    onClick={() => handlePvidChange(iface, vlanId)}
+                                    className="flex items-center justify-between gap-2"
+                                  >
+                                    <span>VLAN {vlanId}</span>
+                                    {(iface.pvid || "1") === vlanId && (
+                                      <Check className="h-3 w-3 text-foreground" />
+                                    )}
+                                  </DropdownMenuItem>
+                                ))}
+                                {availableVlans.length === 0 && (
+                                  <DropdownMenuItem disabled>
+                                    <span className="text-muted-foreground">No VLANs configured</span>
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )
+                        })()
+                      ) : iface.pvid ? (
                         <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                           {iface.pvid}
                         </span>
