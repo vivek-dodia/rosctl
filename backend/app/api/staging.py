@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func, and_
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import DB, CurrentUser, CurrentAdmin
+from app.api.deps import DB, CurrentUser, CurrentAdmin, CurrentSuperuser
 from app.models import Device, StagedChange, StagedChangeStatus
 from app.core.system_logger import system_logger
 from app.schemas.staging import (
@@ -357,9 +357,9 @@ async def approve_staged_changes(
     device_id: int,
     request_data: BulkApproveRequest,
     db: DB,
-    current_user: CurrentAdmin,
+    current_user: CurrentSuperuser,
 ) -> BulkOperationResult:
-    """Approve multiple staged changes."""
+    """Approve multiple staged changes. Requires superuser role."""
     device = await get_device_or_404(db, device_id)
 
     # Check if different approver is required
@@ -438,9 +438,9 @@ async def reject_staged_changes(
     device_id: int,
     request_data: BulkRejectRequest,
     db: DB,
-    current_user: CurrentAdmin,
+    current_user: CurrentSuperuser,
 ) -> BulkOperationResult:
-    """Reject multiple staged changes."""
+    """Reject multiple staged changes. Requires superuser role."""
     await get_device_or_404(db, device_id)
 
     processed = 0
@@ -545,9 +545,9 @@ async def execute_staged_changes(
     device_id: int,
     request_data: BulkExecuteRequest,
     db: DB,
-    current_user: CurrentAdmin,
+    current_user: CurrentSuperuser,
 ) -> ExecutionResult:
-    """Execute approved staged changes on the device."""
+    """Execute approved staged changes on the device. Requires superuser role."""
     device = await get_device_or_404(db, device_id)
 
     # Build query for changes to execute
