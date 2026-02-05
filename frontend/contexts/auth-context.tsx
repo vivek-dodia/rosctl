@@ -119,9 +119,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [isAuthenticated, isLoading, isLoggingOut, pathname, router])
 
   const login = async (username: string, password: string) => {
-    const response = await api.login(username, password)
-    setUser(response.user)
-    saveUserToStorage(response.user)
+    await api.login(username, password)
+    // Fetch full user info (with permission flags) from /me endpoint
+    const currentUser = await api.getCurrentUser()
+    setUser(currentUser)
+    saveUserToStorage(currentUser)
     setIsAuthenticated(true)
     router.push("/dashboard")
   }

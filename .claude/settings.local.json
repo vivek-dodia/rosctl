@@ -14,7 +14,11 @@
       "Bash(ls:*)",
       "Bash(dir C:UsersVivekDocumentsrosctl*.md)",
       "Bash(docker exec:*)",
-      "Bash(docker logs:*)"
+      "Bash(docker logs:*)",
+      "Bash(wc:*)",
+      "mcp__plugin_playwright_playwright__browser_navigate",
+      "mcp__plugin_playwright_playwright__browser_click",
+      "mcp__plugin_playwright_playwright__browser_close"
     ],
     "deny": [],
     "ask": []
@@ -22,5 +26,8 @@
   "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "shadcn"
-  ]
+  ],
+  "enabledPlugins": {
+    "playwright@claude-plugins-official": true
+  }
 }
