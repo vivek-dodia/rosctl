@@ -18,7 +18,6 @@ limiter = Limiter(key_func=get_remote_address)
 RATE_LIMITS = {
     # Auth endpoints - stricter limits to prevent brute force
     "login": "5/minute",
-    "register": "3/minute",
 
     # Device operations - higher limits for dashboard usage
     # Each section makes API calls, and auto-refresh runs every 5-15 seconds
