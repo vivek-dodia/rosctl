@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback, Fragment } from "react"
-import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown, Search, X, Check } from "lucide-react"
+import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown, Search, X, Check, MessageSquare } from "lucide-react"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
@@ -15,8 +15,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { Input } from "@/components/ui/input"
 
 interface InterfaceData {
+  ".id"?: string
+  id?: string
   _index?: string
   name?: string
   default_name?: string
@@ -89,6 +97,9 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
   const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
   const [searchQuery, setSearchQuery] = useState("")
   const [pvidUpdating, setPvidUpdating] = useState<string | null>(null)  // Track which interface PVID is being updated
+  const [commentEditing, setCommentEditing] = useState<string | null>(null)
+  const [commentValue, setCommentValue] = useState("")
+  const [commentSaving, setCommentSaving] = useState(false)
 
   // Filter interfaces based on search query
   const filteredInterfaces = interfaces.filter(iface => {
@@ -271,6 +282,11 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
       if (change.resource === "/interface/bridge/vlan" && iface.name && change.description?.includes(iface.name)) {
         return true
       }
+      // Match interface comment changes by resource_item_id
+      const ifaceId = iface[".id"] || iface.id
+      if (change.resource === "/interface" && ifaceId && change.resource_item_id === ifaceId) {
+        return true
+      }
       return false
     })
 
@@ -280,6 +296,71 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     if (matchingChanges.some(c => c.status === "pending")) return "pending"
     if (matchingChanges.some(c => c.status === "approved")) return "approved"
     return null
+  }
+
+  // Handle comment save for an interface
+  const handleCommentSave = async (iface: InterfaceData) => {
+    const ifaceId = iface[".id"] || iface.id
+    if (!ifaceId || !iface.name) return
+
+    const newComment = commentValue.trim()
+    const oldComment = iface.comment || ""
+    if (newComment === oldComment) {
+      setCommentEditing(null)
+      return
+    }
+
+    setCommentSaving(true)
+    try {
+      if (stagingEnabled && staging) {
+        const result = await staging.stageChange(
+          {
+            resource: "/interface",
+            action: "set",
+            resource_item_id: ifaceId,
+            data: { comment: newComment },
+          },
+          newComment
+            ? `Set comment on ${iface.name} to "${newComment}"`
+            : `Remove comment from ${iface.name}`
+        )
+        if (result) {
+          toast({
+            title: "Change Staged",
+            description: newComment
+              ? `Comment change on ${iface.name} queued for review`
+              : `Comment removal on ${iface.name} queued for review`,
+          })
+        } else {
+          toast({ variant: "destructive", description: "Failed to stage comment change" })
+        }
+      } else {
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface",
+          action: "set",
+          id: ifaceId,
+          data: { comment: newComment },
+        })
+        if (result.success) {
+          toast({
+            description: newComment
+              ? `Comment updated on ${iface.name}`
+              : `Comment removed from ${iface.name}`,
+          })
+          fetchInterfaces(false)
+        } else {
+          toast({ variant: "destructive", description: result.error || "Failed to update comment" })
+        }
+      }
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        description: err instanceof Error ? err.message : "Failed to update comment",
+      })
+    } finally {
+      setCommentSaving(false)
+      setCommentEditing(null)
+    }
   }
 
   // Handle PVID change for an interface
@@ -554,9 +635,63 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                         {getInterfaceIcon(iface.type)}
                         <div className="flex flex-col">
                           <span className="font-medium text-foreground">{iface.name || "-"}</span>
-                          {iface.comment && (
+                          {canManageDevices && (iface[".id"] || iface.id) ? (
+                            <Popover
+                              open={commentEditing === iface.name}
+                              onOpenChange={(open) => {
+                                if (open) {
+                                  setCommentEditing(iface.name || null)
+                                  setCommentValue(iface.comment || "")
+                                } else {
+                                  setCommentEditing(null)
+                                }
+                              }}
+                            >
+                              <PopoverTrigger asChild>
+                                <button className="text-left group flex items-center gap-1">
+                                  {iface.comment ? (
+                                    <span className="text-xs text-muted-foreground group-hover:text-foreground transition-colors">
+                                      {iface.comment}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground/50 group-hover:text-muted-foreground transition-colors flex items-center gap-1">
+                                      <MessageSquare className="h-3 w-3" />
+                                      Add comment
+                                    </span>
+                                  )}
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-72 p-3" align="start">
+                                <div className="flex flex-col gap-2">
+                                  <label className="text-xs font-medium text-foreground">Comment</label>
+                                  <Input
+                                    value={commentValue}
+                                    onChange={(e) => setCommentValue(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !commentSaving) {
+                                        handleCommentSave(iface)
+                                      }
+                                    }}
+                                    placeholder="Enter comment..."
+                                    className="text-sm"
+                                    autoFocus
+                                    disabled={commentSaving}
+                                  />
+                                  <Button
+                                    size="sm"
+                                    onClick={() => handleCommentSave(iface)}
+                                    disabled={commentSaving}
+                                    className="self-end"
+                                  >
+                                    {commentSaving && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                                    Save
+                                  </Button>
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          ) : iface.comment ? (
                             <span className="text-xs text-muted-foreground">{iface.comment}</span>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </td>

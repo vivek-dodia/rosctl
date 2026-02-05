@@ -1035,6 +1035,7 @@ class ResourceActionResponse(BaseModel):
 
 # Resources that support write operations (CRUD)
 WRITABLE_RESOURCES = [
+    "/interface",
     "/interface/vlan",
     "/interface/bridge",
     "/interface/bridge/port",
