@@ -67,6 +67,7 @@ class PendingDeviceResponse(BaseModel):
     platform: str | None = None
     netbox_site_name: str | None = None
     netbox_location: str | None = None
+    device_role: str | None = None
 
     class Config:
         from_attributes = True
@@ -415,6 +416,7 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
         status="unknown",  # Will be updated on first health check
         snmp_enabled=snmp_enabled,
         netbox_id=pending.netbox_id,  # Track NetBox ID to prevent duplicate imports
+        device_role=pending.device_role,
         notes=f"Imported from NetBox. Platform: {pending.platform or 'N/A'}",
     )
     db.add(device)

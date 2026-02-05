@@ -119,6 +119,7 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
         org_id=device.org_id,
         agent_metrics=device.agent_metrics,
         site_name=site_name,
+        device_role=device.device_role,
         # SNMP fields
         snmp_enabled=device.snmp_enabled,
         snmp_use_custom=device.snmp_use_custom,

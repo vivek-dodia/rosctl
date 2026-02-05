@@ -82,6 +82,7 @@ class Device(Base):
 
     # NetBox integration
     netbox_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    device_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -129,6 +130,7 @@ class PendingDevice(Base):
     platform: Mapped[str | None] = mapped_column(String(100), nullable=True)
     netbox_site_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     netbox_location: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    device_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # Full registration payload
     payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)

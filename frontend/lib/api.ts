@@ -760,6 +760,7 @@ export interface Device {
   serial: string | null;
   version: string | null;
   architecture: string | null;
+  device_role: string | null;
   status: "online" | "offline" | "unknown";
   last_seen: string | null;
   created_at: string;
@@ -971,6 +972,7 @@ export interface PendingDevice {
   platform: string | null;
   netbox_site_name: string | null;
   netbox_location: string | null;
+  device_role: string | null;
 }
 
 export interface AdoptDeviceRequest {
