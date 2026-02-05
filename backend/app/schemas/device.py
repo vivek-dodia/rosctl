@@ -69,6 +69,7 @@ class DeviceBase(BaseModel):
         return v
     api_port: int = Field(default=8728, ge=1, le=65535, description="RouterOS API port")
     api_ssl: bool = Field(default=False, description="Use SSL for API connection (port 8729)")
+    api_ssl_verify: bool = Field(default=False, description="Verify SSL certificate (requires valid cert on device)")
     api_user: str | None = Field(default=None, max_length=100, description="API username (required for direct mode)")
     ssh_port: int = Field(default=22, ge=1, le=65535, description="SSH port for terminal")
     ssh_user: str | None = Field(default=None, max_length=100, description="SSH username (uses API user if not set)")
@@ -97,6 +98,7 @@ class DeviceUpdate(BaseModel):
     host: str | None = Field(default=None, max_length=255)
     api_port: int | None = Field(default=None, ge=1, le=65535)
     api_ssl: bool | None = None
+    api_ssl_verify: bool | None = None
     api_user: str | None = Field(default=None, min_length=1, max_length=100)
     api_password: str | None = None
     api_credential_id: int | None = Field(default=None, description="Use saved API credential set")

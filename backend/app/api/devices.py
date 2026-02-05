@@ -157,7 +157,7 @@ async def fetch_device_info(device: Device) -> dict:
             password=password,
             port=device.api_port or 8728,
             use_ssl=device.api_ssl or False,
-            ssl_verify=False,
+            ssl_verify=device.api_ssl_verify,
             plaintext_login=True,
         )
         api = connection.get_api()
@@ -221,7 +221,7 @@ def get_api_connection(device: Device):
         username=device.api_user,
         password=password,
         use_ssl=device.api_ssl,
-        ssl_verify=False,
+        ssl_verify=device.api_ssl_verify,
         plaintext_login=True,
     )
     return connection
@@ -1743,7 +1743,7 @@ async def terminal_execute(
             username=device.api_user,
             password=password,
             use_ssl=device.api_ssl,
-            ssl_verify=False,
+            ssl_verify=device.api_ssl_verify,
             plaintext_login=True,
         )
 
@@ -1939,7 +1939,7 @@ async def system_reboot(
             username=device.api_user,
             password=password,
             use_ssl=device.api_ssl,
-            ssl_verify=False,
+            ssl_verify=device.api_ssl_verify,
             plaintext_login=True,
         )
 
@@ -2061,7 +2061,7 @@ async def system_shutdown(
             username=device.api_user,
             password=password,
             use_ssl=device.api_ssl,
-            ssl_verify=False,
+            ssl_verify=device.api_ssl_verify,
             plaintext_login=True,
         )
 

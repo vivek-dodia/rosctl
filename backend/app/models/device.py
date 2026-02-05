@@ -35,6 +35,7 @@ class Device(Base):
     host: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Made nullable for agent mode
     api_port: Mapped[int] = mapped_column(Integer, default=8728)
     api_ssl: Mapped[bool] = mapped_column(default=False)
+    api_ssl_verify: Mapped[bool] = mapped_column(default=False)  # Verify SSL certificate (requires valid cert)
     api_user: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Made nullable for agent mode
     api_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
