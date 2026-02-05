@@ -637,7 +637,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Agent Settings Section */}
-            <div className="space-y-4">
+            {canManageUsers && <div className="space-y-4">
               <button
                 onClick={() => toggleSection('agent')}
                 className="flex items-center justify-between w-full text-left"
@@ -708,10 +708,10 @@ export default function SettingsPage() {
                   </div>
                 </div>
               ))}
-            </div>
+            </div>}
 
             {/* GitHub Integration Section */}
-            <div className="space-y-4">
+            {canManageUsers && <div className="space-y-4">
               <button
                 onClick={() => toggleSection('github')}
                 className="flex items-center justify-between w-full text-left"
@@ -839,10 +839,10 @@ export default function SettingsPage() {
                   </div>
                 </div>
               ))}
-            </div>
+            </div>}
 
             {/* SNMP Health Check Section */}
-            <div className="space-y-4">
+            {canManageUsers && <div className="space-y-4">
               <button
                 onClick={() => toggleSection('snmp')}
                 className="flex items-center justify-between w-full text-left"
@@ -981,10 +981,10 @@ export default function SettingsPage() {
                   </div>
                 </div>
               ))}
-            </div>
+            </div>}
 
             {/* NetBox Integration Section */}
-            <div className="space-y-4">
+            {canManageUsers && <div className="space-y-4">
               <button
                 onClick={() => toggleSection('netbox')}
                 className="flex items-center justify-between w-full text-left"
@@ -1250,7 +1250,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               ))}
-            </div>
+            </div>}
 
             {/* Available Menus Section */}
             {canManageDevices && (

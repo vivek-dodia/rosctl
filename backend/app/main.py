@@ -29,6 +29,7 @@ from app.api import auth, devices, terminal, users, enrollment, settings as sett
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
 from app.models import User, UserRole
+from app.models.permission_set import PermissionSet
 from app.core.security import get_password_hash
 from app.core.mqtt_client import mqtt_client
 from app.core.mqtt_handlers import register_handlers
@@ -111,12 +112,19 @@ async def create_default_admin():
                 admin_password = secrets.token_urlsafe(16)
                 password_source = "generated"
 
+            # Find or note the Superuser permission set (created by migration 019)
+            ps_result = await session.execute(
+                select(PermissionSet).where(PermissionSet.name == "Superuser")
+            )
+            superuser_ps = ps_result.scalar_one_or_none()
+
             admin_user = User(
                 username="admin",
                 email="admin@rosctl.local",
                 password_hash=get_password_hash(admin_password),
                 role=UserRole.SUPERUSER.value,
                 is_active=True,
+                permission_set_id=superuser_ps.id if superuser_ps else None,
             )
             session.add(admin_user)
             await session.commit()
