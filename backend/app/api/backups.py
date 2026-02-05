@@ -1,12 +1,13 @@
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request
 from fastapi.responses import Response
 from sqlalchemy import select, func
 import asyncssh
 
 from app.api.deps import DB, CurrentUser, CurrentAdmin
 from app.core.security import decrypt_credential
+from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.system_logger import system_logger
 from app.models import Device, DeviceBackup, User
 from app.schemas.backup import (
@@ -283,7 +284,8 @@ async def get_backup(backup_id: int, db: DB, current_user: CurrentUser):
 
 
 @router.delete("/backups/{backup_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_backup(backup_id: int, db: DB, current_user: CurrentAdmin):
+@limiter.limit(RATE_LIMITS["delete"])
+async def delete_backup(request: Request, backup_id: int, db: DB, current_user: CurrentAdmin):
     """Delete a backup. Requires admin or superuser role."""
     backup = await verify_backup_access(backup_id, db)
 

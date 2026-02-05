@@ -7,7 +7,8 @@ import secrets
 from datetime import datetime, timezone
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
+from app.core.rate_limiter import limiter, RATE_LIMITS
 
 logger = logging.getLogger(__name__)
 from pydantic import BaseModel
@@ -137,7 +138,9 @@ async def list_enrollment_keys(
 
 
 @router.delete("/keys/{key_id}")
+@limiter.limit(RATE_LIMITS["delete"])
 async def delete_enrollment_key(
+    request: Request,
     key_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),

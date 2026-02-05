@@ -702,7 +702,8 @@ async def update_device(
 
 
 @router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_device(device_id: int, db: DB, current_user: CurrentAdmin):
+@limiter.limit(RATE_LIMITS["delete"])
+async def delete_device(request: Request, device_id: int, db: DB, current_user: CurrentAdmin):
     """Delete a device. Requires admin or superuser role."""
     result = await db.execute(select(Device).where(Device.id == device_id))
     device = result.scalar_one_or_none()
