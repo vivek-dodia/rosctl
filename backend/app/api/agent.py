@@ -24,6 +24,25 @@ from app.core.system_logger import system_logger
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# Maximum WebSocket message size (64KB) - prevents memory exhaustion attacks
+MAX_WS_MESSAGE_SIZE = 64 * 1024  # 64KB
+
+
+async def receive_json_safe(websocket: WebSocket) -> dict | None:
+    """Receive JSON from WebSocket with size limit check.
+
+    Returns None if message is too large or invalid JSON.
+    """
+    data = await websocket.receive_text()
+    if len(data) > MAX_WS_MESSAGE_SIZE:
+        logger.warning(f"WebSocket message too large: {len(data)} bytes")
+        return None
+    try:
+        return json.loads(data)
+    except json.JSONDecodeError:
+        logger.warning("Invalid JSON received on WebSocket")
+        return None
+
 
 class CommandResponse(BaseModel):
     """Command to be executed by agent."""
@@ -255,7 +274,11 @@ async def agent_websocket(
 
     try:
         # Wait for registration message
-        data = await websocket.receive_json()
+        data = await receive_json_safe(websocket)
+
+        if data is None:
+            await websocket.close(code=4001, reason="Invalid or oversized message")
+            return
 
         if data.get("type") != "register":
             await websocket.close(code=4002, reason="Expected register message")
@@ -458,7 +481,11 @@ async def agent_websocket(
         # Main message loop
         while True:
             try:
-                data = await websocket.receive_json()
+                data = await receive_json_safe(websocket)
+                if data is None:
+                    logger.warning(f"Invalid/oversized message from agent {agent_serial}")
+                    continue
+
                 msg_type = data.get("type")
                 payload = data.get("payload", {})
                 msg_id = data.get("id")
@@ -722,7 +749,14 @@ async def agent_terminal_websocket(
         # Handle incoming messages from frontend
         while True:
             try:
-                data = await websocket.receive_json()
+                data = await receive_json_safe(websocket)
+                if data is None:
+                    await websocket.send_json({
+                        "type": "error",
+                        "message": "Invalid or oversized message"
+                    })
+                    continue
+
                 msg_type = data.get("type")
 
                 if msg_type == "input":
