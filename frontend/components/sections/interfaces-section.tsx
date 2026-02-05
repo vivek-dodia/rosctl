@@ -58,7 +58,8 @@ interface BridgeVlanData {
 }
 
 interface VlanInterfaceData {
-  vlan_id?: string
+  "vlan-id"?: string
+  vlan_id?: string  // Fallback in case API normalizes
   name?: string
   comment?: string
 }
@@ -206,10 +207,12 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     if (!bridgeName) return []
 
     // Create a map of VLAN ID -> comment from /interface/vlan
+    // RouterOS uses "vlan-id" (hyphenated), check both formats
     const vlanCommentMap = new Map<string, string>()
     vlanInterfaces.forEach(v => {
-      if (v.vlan_id && v.comment) {
-        vlanCommentMap.set(v.vlan_id, v.comment)
+      const vlanId = v["vlan-id"] || v.vlan_id
+      if (vlanId && v.comment) {
+        vlanCommentMap.set(vlanId, v.comment)
       }
     })
 
