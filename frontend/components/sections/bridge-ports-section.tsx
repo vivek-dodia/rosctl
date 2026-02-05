@@ -149,16 +149,28 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
 
     setActionLoading(portId)
     try {
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/bridge/port",
-        action: action,
-        id: portId,
-      })
-      if (result.success) {
-        toast({ description: `Port ${action}d successfully` })
-        fetchData(false)
+      if (stagingEnabled && staging) {
+        await staging.stageChange(
+          {
+            resource: "/interface/bridge/port",
+            action: action,
+            resource_item_id: portId,
+          },
+          `${action === "enable" ? "Enable" : "Disable"} bridge port ${port.interface || portId}`
+        )
+        toast({ description: `Staged: ${action} port ${port.interface || portId}` })
       } else {
-        toast({ variant: "destructive", description: result.error || `Failed to ${action} port` })
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge/port",
+          action: action,
+          id: portId,
+        })
+        if (result.success) {
+          toast({ description: `Port ${action}d successfully` })
+          fetchData(false)
+        } else {
+          toast({ variant: "destructive", description: result.error || `Failed to ${action} port` })
+        }
       }
     } catch (err) {
       toast({ variant: "destructive", description: `Failed to ${action} port` })
@@ -176,34 +188,54 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
     let successCount = 0
     let failCount = 0
 
-    for (const id of ids) {
-      try {
-        const result = await api.resourceAction(deviceId, {
-          resource: "/interface/bridge/port",
-          action: action,
-          id: id,
-        })
-        if (result.success) {
+    if (stagingEnabled && staging) {
+      for (const id of ids) {
+        try {
+          await staging.stageChange(
+            {
+              resource: "/interface/bridge/port",
+              action: action,
+              resource_item_id: id,
+            },
+            `${action === "remove" ? "Remove" : action === "enable" ? "Enable" : "Disable"} bridge port ${id}`
+          )
           successCount++
-        } else {
+        } catch {
           failCount++
         }
-      } catch {
-        failCount++
       }
-    }
-
-    setBulkActionLoading(false)
-    setSelectedIds(new Set())
-    fetchData(false)
-
-    if (failCount === 0) {
-      toast({ description: `${successCount} port(s) ${action === "remove" ? "removed" : action + "d"} successfully` })
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      if (failCount === 0) {
+        toast({ description: `Staged ${successCount} port change(s)` })
+      } else {
+        toast({ variant: "destructive", description: `${successCount} staged, ${failCount} failed` })
+      }
     } else {
-      toast({
-        variant: "destructive",
-        description: `${successCount} succeeded, ${failCount} failed`,
-      })
+      for (const id of ids) {
+        try {
+          const result = await api.resourceAction(deviceId, {
+            resource: "/interface/bridge/port",
+            action: action,
+            id: id,
+          })
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
+          failCount++
+        }
+      }
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      fetchData(false)
+      if (failCount === 0) {
+        toast({ description: `${successCount} port(s) ${action === "remove" ? "removed" : action + "d"} successfully` })
+      } else {
+        toast({ variant: "destructive", description: `${successCount} succeeded, ${failCount} failed` })
+      }
     }
   }
 

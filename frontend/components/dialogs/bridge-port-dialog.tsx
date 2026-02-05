@@ -29,6 +29,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { api } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional } from "@/contexts/staging-context"
 
 interface BridgePortData {
   id?: string
@@ -113,6 +114,8 @@ export function BridgePortDialog({
   bridges,
   onSuccess,
 }: BridgePortDialogProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
   const isEditing = !!port
 
   // Basic settings (required)
@@ -327,22 +330,51 @@ export function BridgePortDialog({
         data.comment = comment.trim()
       }
 
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/bridge/port",
-        action: isEditing ? "set" : "add",
-        id: isEditing ? (port?.id || port?.[".id"]) : undefined,
-        data,
-      })
-
-      if (result.success) {
+      if (stagingEnabled && staging) {
+        if (isEditing) {
+          await staging.stageChange(
+            {
+              resource: "/interface/bridge/port",
+              action: "set",
+              resource_item_id: port?.id || port?.[".id"],
+              data,
+            },
+            `Update bridge port ${iface} on ${bridge}`
+          )
+        } else {
+          await staging.stageChange(
+            {
+              resource: "/interface/bridge/port",
+              action: "add",
+              data,
+            },
+            `Add ${iface} to bridge ${bridge}`
+          )
+        }
         toast({
-          title: isEditing ? "Bridge Port Updated" : "Bridge Port Added",
-          description: `${iface} has been ${isEditing ? "updated" : "added to"} ${bridge}.`,
+          title: "Staged",
+          description: `Bridge port ${isEditing ? "update" : "addition"} has been staged.`,
         })
         onSuccess()
         onOpenChange(false)
       } else {
-        setError(result.error || "Operation failed")
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge/port",
+          action: isEditing ? "set" : "add",
+          id: isEditing ? (port?.id || port?.[".id"]) : undefined,
+          data,
+        })
+
+        if (result.success) {
+          toast({
+            title: isEditing ? "Bridge Port Updated" : "Bridge Port Added",
+            description: `${iface} has been ${isEditing ? "updated" : "added to"} ${bridge}.`,
+          })
+          onSuccess()
+          onOpenChange(false)
+        } else {
+          setError(result.error || "Operation failed")
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Operation failed")

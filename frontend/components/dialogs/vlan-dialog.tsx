@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select"
 import { api } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional } from "@/contexts/staging-context"
 
 interface VlanData {
   id?: string
@@ -54,6 +55,8 @@ export function VlanDialog({
   interfaces,
   onSuccess,
 }: VlanDialogProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
   const isEditing = !!vlan
 
   // Form state
@@ -138,22 +141,51 @@ export function VlanDialog({
         data.disabled = disabled ? "true" : "false"
       }
 
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/vlan",
-        action: isEditing ? "set" : "add",
-        id: isEditing ? (vlan?.id || vlan?.[".id"]) : undefined,
-        data,
-      })
-
-      if (result.success) {
+      if (stagingEnabled && staging) {
+        if (isEditing) {
+          await staging.stageChange(
+            {
+              resource: "/interface/vlan",
+              action: "set",
+              resource_item_id: vlan?.id || vlan?.[".id"],
+              data,
+            },
+            `Update VLAN ${name}`
+          )
+        } else {
+          await staging.stageChange(
+            {
+              resource: "/interface/vlan",
+              action: "add",
+              data,
+            },
+            `Create VLAN ${name} (ID ${vlanId})`
+          )
+        }
         toast({
-          title: isEditing ? "VLAN Updated" : "VLAN Created",
-          description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
+          title: "Staged",
+          description: `VLAN ${isEditing ? "update" : "creation"} has been staged.`,
         })
         onSuccess()
         onOpenChange(false)
       } else {
-        setError(result.error || "Operation failed")
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/vlan",
+          action: isEditing ? "set" : "add",
+          id: isEditing ? (vlan?.id || vlan?.[".id"]) : undefined,
+          data,
+        })
+
+        if (result.success) {
+          toast({
+            title: isEditing ? "VLAN Updated" : "VLAN Created",
+            description: `${name} has been ${isEditing ? "updated" : "created"} successfully.`,
+          })
+          onSuccess()
+          onOpenChange(false)
+        } else {
+          setError(result.error || "Operation failed")
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Operation failed")
