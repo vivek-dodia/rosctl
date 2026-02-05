@@ -104,13 +104,6 @@ class ApiClient {
     return result;
   }
 
-  async register(username: string, password: string, email?: string): Promise<User> {
-    return this.request<User>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ username, password, email }),
-    });
-  }
-
   logout() {
     this.setToken(null);
     localStorage.removeItem("rosctl_user");
