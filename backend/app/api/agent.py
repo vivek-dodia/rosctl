@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db, async_session_maker
 from app.models import Device, DeviceCommand, CommandStatus, PendingDevice, EnrollmentKey, ConnectionMode
 from app.core.agent_manager import agent_manager
+from app.core.rate_limiter import ws_rate_limiter
 
 from app.core.system_logger import system_logger
 
@@ -262,6 +263,12 @@ async def agent_websocket(
     - {"type": "command", "payload": {"id": "...", "command": "..."}}
     - {"type": "fetch", "payload": {"id": "...", "resource": "..."}}
     """
+    # Check rate limit before accepting connection
+    allowed, reason = await ws_rate_limiter.check_rate_limit(websocket)
+    if not allowed:
+        await websocket.close(code=4029, reason=f"Rate limit exceeded: {reason}")
+        return
+
     # Validate auth params
     if not enrollment_key and not device_token:
         await websocket.close(code=4001, reason="Missing enrollment_key or device_token")
@@ -558,6 +565,9 @@ async def agent_websocket(
                     device.last_seen = datetime.now(timezone.utc)
                     await db.commit()
 
+        # Notify rate limiter that connection is closed
+        await ws_rate_limiter.connection_closed(websocket)
+
 
 async def handle_agent_heartbeat(serial: str, payload: dict):
     """Process heartbeat from agent and update database."""
@@ -659,6 +669,12 @@ async def agent_terminal_websocket(
     - {"type": "status", "connected": true/false}  - Connection status
     - {"type": "error", "message": "..."}  - Error message
     """
+    # Check rate limit before accepting connection
+    allowed, reason = await ws_rate_limiter.check_rate_limit(websocket)
+    if not allowed:
+        await websocket.close(code=4029, reason=f"Rate limit exceeded: {reason}")
+        return
+
     from app.core.security import decode_access_token
     from app.models import User, UserRole
     from app.config import get_settings
@@ -793,3 +809,5 @@ async def agent_terminal_websocket(
     finally:
         # Clean up terminal session
         await agent_manager.close_terminal_session(serial, session_id)
+        # Notify rate limiter that connection is closed
+        await ws_rate_limiter.connection_closed(websocket)
