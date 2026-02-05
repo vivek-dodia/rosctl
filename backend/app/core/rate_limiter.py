@@ -17,6 +17,9 @@ RATE_LIMITS = {
     "device_create": "10/minute",
     "device_test": "30/minute",
 
+    # Destructive operations - strict limits to prevent accidental/malicious data loss
+    "delete": "10/minute",
+
     # General API - relaxed limits
     "default": "100/minute",
 }

@@ -1,10 +1,11 @@
 """
 Sites API - manages site-based grouping for devices.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select, func
 
 from app.api.deps import DB, CurrentAdmin, CurrentUser
+from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models.site import Site
 from app.models.device import Device
 from app.schemas.site import (
@@ -146,7 +147,9 @@ async def update_site(
 
 
 @router.delete("/{site_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(RATE_LIMITS["delete"])
 async def delete_site(
+    request: Request,
     site_id: int,
     db: DB,
     current_user: CurrentAdmin,

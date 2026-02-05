@@ -1,10 +1,72 @@
+import re
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+# Hostname validation pattern (RFC 1123)
+# Allows alphanumeric, hyphens, and dots for FQDN
+_HOSTNAME_PATTERN = re.compile(
+    r'^(?=.{1,253}$)'  # Total length 1-253
+    r'(?!-)'  # Cannot start with hyphen
+    r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*'  # Subdomains
+    r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$'  # Final label
+)
+
+# IPv4 pattern
+_IPV4_PATTERN = re.compile(
+    r'^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}'
+    r'(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$'
+)
+
+# IPv6 pattern (simplified - accepts most valid IPv6 formats)
+_IPV6_PATTERN = re.compile(
+    r'^(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|'  # Full form
+    r'(?:[0-9a-fA-F]{1,4}:){1,7}:|'  # With trailing ::
+    r'(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|'  # :: in middle
+    r'(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|'
+    r'(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|'
+    r'[0-9a-fA-F]{1,4}:(?::[0-9a-fA-F]{1,4}){1,6}|'
+    r':(?::[0-9a-fA-F]{1,4}){1,7}|'  # Leading ::
+    r'::)$'  # Just ::
+)
+
+
+def _looks_like_ipv4(value: str) -> bool:
+    """Check if value looks like an IPv4 address (numbers and dots only)."""
+    return bool(re.match(r'^[\d.]+$', value))
+
+
+def _is_valid_host(value: str) -> bool:
+    """Check if value is a valid IP address or hostname."""
+    # Check IPv4 first - if it looks like an IP, it must be valid
+    if _looks_like_ipv4(value):
+        return bool(_IPV4_PATTERN.match(value))
+    # Check IPv6 (contains colons)
+    if ':' in value:
+        return bool(_IPV6_PATTERN.match(value))
+    # Otherwise, validate as hostname
+    return bool(_HOSTNAME_PATTERN.match(value))
 
 
 class DeviceBase(BaseModel):
     host: str | None = Field(default=None, description="IP address or hostname (required for direct mode)")
+
+    @field_validator('host')
+    @classmethod
+    def validate_host(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip()
+        if not v:
+            return None
+        if not _is_valid_host(v):
+            raise ValueError(
+                'Invalid host format. Must be a valid IPv4 address, IPv6 address, or hostname'
+            )
+        return v
     api_port: int = Field(default=8728, ge=1, le=65535, description="RouterOS API port")
     api_ssl: bool = Field(default=False, description="Use SSL for API connection (port 8729)")
     api_user: str | None = Field(default=None, max_length=100, description="API username (required for direct mode)")
@@ -51,6 +113,20 @@ class DeviceUpdate(BaseModel):
     # SNMP Monitoring
     snmp_enabled: bool | None = None
     snmp_use_custom: bool | None = None
+
+    @field_validator('host')
+    @classmethod
+    def validate_host(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.strip()
+        if not v:
+            return None
+        if not _is_valid_host(v):
+            raise ValueError(
+                'Invalid host format. Must be a valid IPv4 address, IPv6 address, or hostname'
+            )
+        return v
     snmp_version: str | None = None
     snmp_community: str | None = None
     snmp_port: int | None = Field(default=None, ge=1, le=65535)

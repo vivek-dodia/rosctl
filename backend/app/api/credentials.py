@@ -1,10 +1,11 @@
 """
 Credential Sets API - manages encrypted credentials for device connections.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select
 
 from app.api.deps import DB, CurrentAdmin
+from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.security import encrypt_credential
 from app.models.credential import CredentialSet
 from app.schemas.credential import (
@@ -81,7 +82,9 @@ async def get_credential_set(
 
 
 @router.delete("/{credential_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(RATE_LIMITS["delete"])
 async def delete_credential_set(
+    request: Request,
     credential_id: int,
     db: DB,
     current_user: CurrentAdmin,

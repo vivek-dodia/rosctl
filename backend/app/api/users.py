@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select, func
 
 from app.api.deps import DB, CurrentUser, CurrentSuperuser
 from app.core.security import get_password_hash
+from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.system_logger import system_logger
 from app.models import User, UserRole
 from app.schemas import (
@@ -202,7 +203,9 @@ async def update_user(
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(RATE_LIMITS["delete"])
 async def delete_user(
+    request: Request,
     user_id: int,
     db: DB,
     current_user: CurrentSuperuser,
