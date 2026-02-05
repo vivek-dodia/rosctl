@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { toast } from "@/hooks/use-toast"
+import { useAuth } from "@/contexts/auth-context"
 
 interface DnsSettingsData {
   servers?: string
@@ -41,6 +42,7 @@ interface IpDnsSectionProps {
 type TabType = "settings" | "cache" | "static"
 
 export function IpDnsSection({ deviceId, refreshKey }: IpDnsSectionProps) {
+  const { canManageDevices } = useAuth()
   const [settings, setSettings] = useState<DnsSettingsData | null>(null)
   const [cache, setCache] = useState<DnsCacheData[]>([])
   const [staticEntries, setStaticEntries] = useState<DnsCacheData[]>([])
@@ -278,24 +280,26 @@ export function IpDnsSection({ deviceId, refreshKey }: IpDnsSectionProps) {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium text-foreground">Cache Settings</h3>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleFlushCache}
-                  disabled={flushing}
-                >
-                  {flushing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Flushing...
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Flush Cache
-                    </>
-                  )}
-                </Button>
+                {canManageDevices && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleFlushCache}
+                    disabled={flushing}
+                  >
+                    {flushing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Flushing...
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Flush Cache
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
               <div className="space-y-3">
                 <div className="flex justify-between">
@@ -327,24 +331,26 @@ export function IpDnsSection({ deviceId, refreshKey }: IpDnsSectionProps) {
               <span className="text-sm text-muted-foreground">
                 {filteredCache.length} cached entries
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleFlushCache}
-                disabled={flushing}
-              >
-                {flushing ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Flushing...
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Flush Cache
-                  </>
-                )}
-              </Button>
+              {canManageDevices && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleFlushCache}
+                  disabled={flushing}
+                >
+                  {flushing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Flushing...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Flush Cache
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           )}
           <div className="overflow-x-auto">

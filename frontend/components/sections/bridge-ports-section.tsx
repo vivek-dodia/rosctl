@@ -10,6 +10,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +58,7 @@ interface BridgePortsSectionProps {
 export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
 
   const [ports, setPorts] = useState<BridgePortData[]>([])
   const [loading, setLoading] = useState(true)
@@ -269,12 +271,14 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
             <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-          <Link href={`/devices/${deviceId}/bridge/ports/new`}>
-            <Button size="sm">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Port
-            </Button>
-          </Link>
+          {canManageDevices && (
+            <Link href={`/devices/${deviceId}/bridge/ports/new`}>
+              <Button size="sm">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Port
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -299,7 +303,7 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
           )}
         </div>
 
-        {selectedIds.size > 0 && (
+        {canManageDevices && selectedIds.size > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{selectedIds.size} selected</span>
             <Button
@@ -342,7 +346,7 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
           <p className="text-sm text-muted-foreground mb-4">
             {searchQuery ? "No ports match your search" : "No interfaces are added to any bridge"}
           </p>
-          {!searchQuery && (
+          {!searchQuery && canManageDevices && (
             <Link href={`/devices/${deviceId}/bridge/ports/new`}>
               <Button size="sm">
                 <Plus className="h-4 w-4 mr-2" />
@@ -358,10 +362,12 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
               <thead>
                 <tr className="text-muted-foreground text-sm border-b border-border">
                   <th className="p-3 text-left">
-                    <Checkbox
-                      checked={selectedIds.size === filteredPorts.length && filteredPorts.length > 0}
-                      onCheckedChange={toggleSelectAll}
-                    />
+                    {canManageDevices && (
+                      <Checkbox
+                        checked={selectedIds.size === filteredPorts.length && filteredPorts.length > 0}
+                        onCheckedChange={toggleSelectAll}
+                      />
+                    )}
                   </th>
                   <th className="p-3 text-left font-medium">Interface</th>
                   <th className="p-3 text-left font-medium">Bridge</th>
@@ -371,7 +377,7 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
                   <th className="p-3 text-left font-medium">HW</th>
                   <th className="p-3 text-left font-medium">Edge</th>
                   <th className="p-3 text-left font-medium">Status</th>
-                  <th className="p-3 text-left font-medium">Actions</th>
+                  <th className="p-3 text-left font-medium">{canManageDevices && "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -386,10 +392,12 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
                       className={`border-b border-border last:border-0 hover:bg-secondary/50 transition-colors ${disabled ? "opacity-60" : ""}`}
                     >
                       <td className="p-3">
-                        <Checkbox
-                          checked={selectedIds.has(portId)}
-                          onCheckedChange={() => toggleSelect(portId)}
-                        />
+                        {canManageDevices && (
+                          <Checkbox
+                            checked={selectedIds.has(portId)}
+                            onCheckedChange={() => toggleSelect(portId)}
+                          />
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="text-sm font-medium text-foreground">{port.interface || "-"}</span>
@@ -423,45 +431,47 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
                         </span>
                       </td>
                       <td className="p-3">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" disabled={actionLoading === portId}>
-                              {actionLoading === portId ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
+                        {canManageDevices && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm" disabled={actionLoading === portId}>
+                                {actionLoading === portId ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <MoreHorizontal className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem asChild>
+                                <Link href={`/devices/${deviceId}/bridge/ports/${encodeURIComponent(portId)}`}>
+                                  <Pencil className="h-4 w-4 mr-2" />
+                                  Edit
+                                </Link>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              {disabled ? (
+                                <DropdownMenuItem onClick={() => handlePortAction(port, "enable")}>
+                                  <Power className="h-4 w-4 mr-2" />
+                                  Enable
+                                </DropdownMenuItem>
                               ) : (
-                                <MoreHorizontal className="h-4 w-4" />
+                                <DropdownMenuItem onClick={() => handlePortAction(port, "disable")}>
+                                  <PowerOff className="h-4 w-4 mr-2" />
+                                  Disable
+                                </DropdownMenuItem>
                               )}
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem asChild>
-                              <Link href={`/devices/${deviceId}/bridge/ports/${encodeURIComponent(portId)}`}>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Edit
-                              </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            {disabled ? (
-                              <DropdownMenuItem onClick={() => handlePortAction(port, "enable")}>
-                                <Power className="h-4 w-4 mr-2" />
-                                Enable
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => setDeletingPort(port)}
+                                className="text-red-500 focus:text-red-500"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Remove
                               </DropdownMenuItem>
-                            ) : (
-                              <DropdownMenuItem onClick={() => handlePortAction(port, "disable")}>
-                                <PowerOff className="h-4 w-4 mr-2" />
-                                Disable
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() => setDeletingPort(port)}
-                              className="text-red-500 focus:text-red-500"
-                            >
-                              <Trash2 className="h-4 w-4 mr-2" />
-                              Remove
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </td>
                     </tr>
                   )

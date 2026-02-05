@@ -10,6 +10,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +43,7 @@ interface VlansSectionProps {
 export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
 
   const [vlans, setVlans] = useState<VlanInterface[]>([])
   const [loading, setLoading] = useState(true)
@@ -347,16 +349,18 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
           </div>
         </div>
 
-        <Button asChild size="sm">
-          <Link href={`/devices/${deviceId}/vlans/new`}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add VLAN
-          </Link>
-        </Button>
+        {canManageDevices && (
+          <Button asChild size="sm">
+            <Link href={`/devices/${deviceId}/vlans/new`}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add VLAN
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* Bulk Actions Bar */}
-      {selectedIds.size > 0 && (
+      {canManageDevices && selectedIds.size > 0 && (
         <div className="flex items-center gap-3 p-3 bg-secondary rounded-lg">
           <span className="text-sm text-foreground font-medium">
             {selectedIds.size} selected
@@ -419,12 +423,14 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
           {!searchQuery && (
             <>
               <p className="text-sm mt-2">VLANs allow network segmentation on a single physical interface</p>
-              <Button asChild size="sm" className="mt-4">
-                <Link href={`/devices/${deviceId}/vlans/new`}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create First VLAN
-                </Link>
-              </Button>
+              {canManageDevices && (
+                <Button asChild size="sm" className="mt-4">
+                  <Link href={`/devices/${deviceId}/vlans/new`}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create First VLAN
+                  </Link>
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -435,11 +441,13 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
               <thead>
                 <tr className="text-muted-foreground text-sm border-b border-border">
                   <th className="p-4 text-left font-medium w-12">
-                    <Checkbox
-                      checked={selectedIds.size === filteredVlans.length && filteredVlans.length > 0}
-                      onCheckedChange={toggleSelectAll}
-                      aria-label="Select all"
-                    />
+                    {canManageDevices && (
+                      <Checkbox
+                        checked={selectedIds.size === filteredVlans.length && filteredVlans.length > 0}
+                        onCheckedChange={toggleSelectAll}
+                        aria-label="Select all"
+                      />
+                    )}
                   </th>
                   <th className="p-4 text-left font-medium">Name</th>
                   <th className="p-4 text-left font-medium">VLAN ID</th>
@@ -448,7 +456,9 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
                   <th className="p-4 text-left font-medium">ARP</th>
                   <th className="p-4 text-left font-medium">Status</th>
                   <th className="p-4 text-left font-medium">Comment</th>
-                  <th className="p-4 text-right font-medium w-20">Actions</th>
+                  <th className="p-4 text-right font-medium w-20">
+                    {canManageDevices && "Actions"}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -463,11 +473,13 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
                       } ${selectedIds.has(vlanId) ? "bg-secondary/30" : ""}`}
                     >
                       <td className="p-4">
-                        <Checkbox
-                          checked={selectedIds.has(vlanId)}
-                          onCheckedChange={() => toggleSelect(vlanId)}
-                          aria-label={`Select ${vlan.name}`}
-                        />
+                        {canManageDevices && (
+                          <Checkbox
+                            checked={selectedIds.has(vlanId)}
+                            onCheckedChange={() => toggleSelect(vlanId)}
+                            aria-label={`Select ${vlan.name}`}
+                          />
+                        )}
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
@@ -506,60 +518,62 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
                         </span>
                       </td>
                       <td className="p-4 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0"
-                              disabled={actionLoading === vlanId}
-                            >
-                              {actionLoading === vlanId ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <MoreHorizontal className="h-4 w-4" />
-                              )}
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem asChild>
-                              <Link href={`/devices/${deviceId}/vlans/${encodedVlanId}`}>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Edit
-                              </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleToggleDisabled(vlan)}>
-                              {isDisabled(vlan) ? (
-                                <>
-                                  <Power className="h-4 w-4 mr-2" />
-                                  {stagingEnabled ? "Stage Enable" : "Enable"}
-                                </>
-                              ) : (
-                                <>
-                                  <PowerOff className="h-4 w-4 mr-2" />
-                                  {stagingEnabled ? "Stage Disable" : "Disable"}
-                                </>
-                              )}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() => handleDelete(vlan)}
-                              className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
-                            >
-                              {stagingEnabled ? (
-                                <>
-                                  <GitBranch className="h-4 w-4 mr-2" />
-                                  Stage Delete
-                                </>
-                              ) : (
-                                <>
-                                  <Trash2 className="h-4 w-4 mr-2" />
-                                  Delete
-                                </>
-                              )}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        {canManageDevices && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                disabled={actionLoading === vlanId}
+                              >
+                                {actionLoading === vlanId ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <MoreHorizontal className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem asChild>
+                                <Link href={`/devices/${deviceId}/vlans/${encodedVlanId}`}>
+                                  <Pencil className="h-4 w-4 mr-2" />
+                                  Edit
+                                </Link>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleToggleDisabled(vlan)}>
+                                {isDisabled(vlan) ? (
+                                  <>
+                                    <Power className="h-4 w-4 mr-2" />
+                                    {stagingEnabled ? "Stage Enable" : "Enable"}
+                                  </>
+                                ) : (
+                                  <>
+                                    <PowerOff className="h-4 w-4 mr-2" />
+                                    {stagingEnabled ? "Stage Disable" : "Disable"}
+                                  </>
+                                )}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => handleDelete(vlan)}
+                                className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
+                              >
+                                {stagingEnabled ? (
+                                  <>
+                                    <GitBranch className="h-4 w-4 mr-2" />
+                                    Stage Delete
+                                  </>
+                                ) : (
+                                  <>
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Delete
+                                  </>
+                                )}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </td>
                     </tr>
                   )

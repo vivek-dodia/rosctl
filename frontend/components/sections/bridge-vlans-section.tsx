@@ -9,6 +9,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,6 +41,7 @@ interface BridgeVlansSectionProps {
 export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
 
   const [vlans, setVlans] = useState<BridgeVlanData[]>([])
   const [loading, setLoading] = useState(true)
@@ -288,7 +290,7 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
           )}
         </div>
 
-        {selectedIds.size > 0 && (
+        {canManageDevices && selectedIds.size > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{selectedIds.size} selected</span>
             <Button
@@ -339,10 +341,12 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
               <thead>
                 <tr className="text-muted-foreground text-sm border-b border-border">
                   <th className="p-3 text-left">
-                    <Checkbox
-                      checked={selectedIds.size === filteredVlans.filter(v => !isDynamic(v)).length && filteredVlans.length > 0}
-                      onCheckedChange={toggleSelectAll}
-                    />
+                    {canManageDevices && (
+                      <Checkbox
+                        checked={selectedIds.size === filteredVlans.filter(v => !isDynamic(v)).length && filteredVlans.length > 0}
+                        onCheckedChange={toggleSelectAll}
+                      />
+                    )}
                   </th>
                   <th className="p-3 text-left font-medium">Bridge</th>
                   <th className="p-3 text-left font-medium">VLAN IDs</th>
@@ -350,7 +354,7 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
                   <th className="p-3 text-left font-medium">Untagged</th>
                   <th className="p-3 text-left font-medium">Type</th>
                   <th className="p-3 text-left font-medium">Status</th>
-                  <th className="p-3 text-left font-medium">Actions</th>
+                  <th className="p-3 text-left font-medium">{canManageDevices && "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -365,11 +369,13 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
                       className={`border-b border-border last:border-0 hover:bg-secondary/50 transition-colors ${disabled ? "opacity-60" : ""}`}
                     >
                       <td className="p-3">
-                        <Checkbox
-                          checked={selectedIds.has(vlanId)}
-                          onCheckedChange={() => toggleSelect(vlanId)}
-                          disabled={dynamic}
-                        />
+                        {canManageDevices && (
+                          <Checkbox
+                            checked={selectedIds.has(vlanId)}
+                            onCheckedChange={() => toggleSelect(vlanId)}
+                            disabled={dynamic}
+                          />
+                        )}
                       </td>
                       <td className="p-3">
                         <span className="text-sm font-medium text-foreground">{vlan.bridge || "-"}</span>
@@ -424,7 +430,7 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
                         </span>
                       </td>
                       <td className="p-3">
-                        {!dynamic && (
+                        {canManageDevices && !dynamic && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="sm" disabled={actionLoading === vlanId}>

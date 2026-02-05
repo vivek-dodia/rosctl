@@ -10,6 +10,7 @@ import { MacAddress } from "@/components/mac-address"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +40,7 @@ interface BridgeHostsSectionProps {
 }
 
 export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionProps) {
+  const { canManageDevices } = useAuth()
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
 
@@ -290,7 +292,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
           )}
         </div>
 
-        {selectedIds.size > 0 && (
+        {canManageDevices && selectedIds.size > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{selectedIds.size} selected</span>
             <Button
@@ -323,11 +325,13 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
               <thead>
                 <tr className="text-muted-foreground text-sm border-b border-border">
                   <th className="p-3 text-left">
-                    <Checkbox
-                      checked={selectedIds.size === selectableHosts.length && selectableHosts.length > 0}
-                      onCheckedChange={toggleSelectAll}
-                      disabled={selectableHosts.length === 0}
-                    />
+                    {canManageDevices && (
+                      <Checkbox
+                        checked={selectedIds.size === selectableHosts.length && selectableHosts.length > 0}
+                        onCheckedChange={toggleSelectAll}
+                        disabled={selectableHosts.length === 0}
+                      />
+                    )}
                   </th>
                   <th className="p-3 text-left font-medium">MAC Address</th>
                   <th className="p-3 text-left font-medium">Interface</th>
@@ -335,7 +339,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
                   <th className="p-3 text-left font-medium">VID</th>
                   <th className="p-3 text-left font-medium">Age</th>
                   <th className="p-3 text-left font-medium">Type</th>
-                  <th className="p-3 text-left font-medium">Actions</th>
+                  <th className="p-3 text-left font-medium">{canManageDevices && "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -351,11 +355,13 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
                       className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
                     >
                       <td className="p-3">
-                        <Checkbox
-                          checked={selectedIds.has(hostId)}
-                          onCheckedChange={() => toggleSelect(hostId)}
-                          disabled={!staticEntry}
-                        />
+                        {canManageDevices && (
+                          <Checkbox
+                            checked={selectedIds.has(hostId)}
+                            onCheckedChange={() => toggleSelect(hostId)}
+                            disabled={!staticEntry}
+                          />
+                        )}
                       </td>
                       <td className="p-3">
                         {host.mac_address ? (
@@ -386,7 +392,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
                         </span>
                       </td>
                       <td className="p-3">
-                        {staticEntry && (
+                        {canManageDevices && staticEntry && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="sm" disabled={actionLoading === hostId}>

@@ -24,6 +24,7 @@ import {
 import { api } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 
 interface VlanData {
   id?: string
@@ -57,6 +58,7 @@ export function VlanDialog({
 }: VlanDialogProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
   const isEditing = !!vlan
 
   // Form state
@@ -355,7 +357,7 @@ export function VlanDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={!canManageDevices || loading}>
               {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {isEditing ? "Save Changes" : "Create VLAN"}
             </Button>
