@@ -151,6 +151,7 @@ class DeviceResponse(DeviceBase):
     org_id: str | None = None
     agent_metrics: dict | None = None  # For agent mode: cached metrics from heartbeat
     site_name: str | None = None  # Populated from site relationship
+    device_role: str | None = None  # From NetBox device role
     snmp_community_set: bool = False  # Indicates if SNMP community is configured
 
     model_config = {"from_attributes": True}

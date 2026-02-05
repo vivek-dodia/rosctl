@@ -146,11 +146,12 @@ class NetBoxScheduler:
                 )
                 existing_devices = {d.netbox_id: d for d in existing_result.scalars().all()}
 
-                # Get already-adopted devices by netbox_id (to skip them)
+                # Get already-adopted devices by netbox_id
                 adopted_result = await session.execute(
-                    select(Device.netbox_id).where(Device.netbox_id.isnot(None))
+                    select(Device).where(Device.netbox_id.isnot(None))
                 )
-                adopted_netbox_ids = {row[0] for row in adopted_result.fetchall()}
+                adopted_devices = {d.netbox_id: d for d in adopted_result.scalars().all()}
+                adopted_netbox_ids = set(adopted_devices.keys())
 
                 # Track which netbox_ids we've seen (for removal detection if needed)
                 seen_netbox_ids = set()
@@ -158,9 +159,14 @@ class NetBoxScheduler:
                 for device in devices:
                     seen_netbox_ids.add(device.id)
 
-                    # Skip devices that have already been adopted
+                    # Update device_role on already-adopted devices
                     if device.id in adopted_netbox_ids:
-                        result["unchanged"] += 1
+                        adopted = adopted_devices[device.id]
+                        if adopted.device_role != device.role:
+                            adopted.device_role = device.role
+                            result["updated"] += 1
+                        else:
+                            result["unchanged"] += 1
                         continue
 
                     if device.id in existing_devices:
@@ -185,6 +191,9 @@ class NetBoxScheduler:
                             changed = True
                         if pending.platform != device.platform:
                             pending.platform = device.platform
+                            changed = True
+                        if pending.device_role != device.role:
+                            pending.device_role = device.role
                             changed = True
                         if pending.netbox_url != device.url:
                             pending.netbox_url = device.url
@@ -214,6 +223,7 @@ class NetBoxScheduler:
                             platform=device.platform,
                             netbox_site_name=device.site_name,
                             netbox_location=device.location_name,
+                            device_role=device.role,
                         )
                         session.add(pending)
                         result["created"] += 1

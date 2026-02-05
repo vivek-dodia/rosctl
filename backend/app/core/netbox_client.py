@@ -81,6 +81,7 @@ class NetBoxDevice:
     site_name: str | None
     location_name: str | None
     platform: str | None
+    role: str | None
     status: str
     url: str
 
@@ -281,6 +282,12 @@ class NetBoxClient:
             if data.get("platform"):
                 platform = data["platform"].get("name") or data["platform"].get("display")
 
+            # Get device role (NetBox 3.6+ uses "role", older uses "device_role")
+            role = None
+            role_data = data.get("role") or data.get("device_role")
+            if role_data:
+                role = role_data.get("name") or role_data.get("display")
+
             # Get status
             status = "unknown"
             if data.get("status"):
@@ -297,6 +304,7 @@ class NetBoxClient:
                 site_name=site_name,
                 location_name=location_name,
                 platform=platform,
+                role=role,
                 status=status,
                 url=url,
             )

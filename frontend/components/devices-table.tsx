@@ -15,12 +15,13 @@ import {
 } from "@/components/ui/table"
 
 // Column definitions for the devices table
-export type ColumnId = "status" | "name" | "model" | "ip" | "version" | "lastSeen" | "site" | "location" | "tags"
+export type ColumnId = "status" | "name" | "model" | "role" | "ip" | "version" | "lastSeen" | "site" | "location" | "tags"
 
 export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
   { id: "status", label: "Status" },
   { id: "name", label: "Name" },
   { id: "model", label: "Model" },
+  { id: "role", label: "Role" },
   { id: "ip", label: "IP / Serial" },
   { id: "version", label: "ROS Version" },
   { id: "lastSeen", label: "Last Seen" },
@@ -29,7 +30,7 @@ export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
   { id: "tags", label: "Tags" },
 ]
 
-export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "ip", "version", "lastSeen", "site", "location"]
+export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "role", "ip", "version", "lastSeen", "site", "location"]
 
 interface DevicesTableProps {
   devices: Device[]
@@ -80,6 +81,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
             {isVisible("status") && <TableHead>Status</TableHead>}
             {isVisible("name") && <TableHead>Name</TableHead>}
             {isVisible("model") && <TableHead>Model</TableHead>}
+            {isVisible("role") && <TableHead>Role</TableHead>}
             {isVisible("ip") && <TableHead>IP / Serial</TableHead>}
             {isVisible("version") && <TableHead>ROS Version</TableHead>}
             {isVisible("lastSeen") && <TableHead>Last Seen</TableHead>}
@@ -136,6 +138,17 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
                 {isVisible("model") && (
                   <TableCell className="text-muted-foreground">
                     {device.board || "-"}
+                  </TableCell>
+                )}
+                {isVisible("role") && (
+                  <TableCell>
+                    {device.device_role ? (
+                      <span className="text-xs px-1.5 py-0.5 bg-muted text-foreground rounded-full capitalize">
+                        {device.device_role}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
+                    )}
                   </TableCell>
                 )}
                 {isVisible("ip") && (
