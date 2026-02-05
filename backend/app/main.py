@@ -66,6 +66,29 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+# Maximum request body size (10MB) - prevents large payload DoS attacks
+MAX_REQUEST_BODY_SIZE = 10 * 1024 * 1024  # 10MB
+
+
+class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
+    """Middleware to limit request body size to prevent DoS attacks."""
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        # Check Content-Length header if present
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > MAX_REQUEST_BODY_SIZE:
+                    return JSONResponse(
+                        status_code=413,
+                        content={"detail": f"Request body too large. Maximum size is {MAX_REQUEST_BODY_SIZE // (1024*1024)}MB"}
+                    )
+            except ValueError:
+                pass  # Invalid content-length header, let it through
+
+        return await call_next(request)
+
+
 async def create_default_admin():
     """Create default superuser if no users exist.
 
@@ -164,6 +187,9 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # Security headers middleware
 app.add_middleware(SecurityHeadersMiddleware)
+
+# Request size limit middleware - prevents large payload DoS attacks
+app.add_middleware(RequestSizeLimitMiddleware)
 
 # CORS middleware - tightened from allow_methods/headers=["*"]
 app.add_middleware(

@@ -14,6 +14,9 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+# Maximum WebSocket message size (64KB) - prevents memory exhaustion attacks
+MAX_WS_MESSAGE_SIZE = 64 * 1024  # 64KB
+
 
 async def get_user_from_token(token: str) -> User | None:
     """Get user from JWT token for WebSocket authentication."""
@@ -167,6 +170,16 @@ async def terminal_websocket(
         while True:
             try:
                 data = await websocket.receive_text()
+
+                # Check message size to prevent memory exhaustion
+                if len(data) > MAX_WS_MESSAGE_SIZE:
+                    logger.warning(f"WebSocket message too large: {len(data)} bytes")
+                    await websocket.send_json({
+                        "type": "error",
+                        "message": "Message too large"
+                    })
+                    continue
+
                 message = json.loads(data)
 
                 msg_type = message.get("type")
