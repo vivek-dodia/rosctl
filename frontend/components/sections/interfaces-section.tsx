@@ -55,6 +55,11 @@ interface BridgeVlanData {
   tagged?: string
   untagged?: string
   disabled?: string
+}
+
+interface VlanInterfaceData {
+  vlan_id?: string
+  name?: string
   comment?: string
 }
 
@@ -74,6 +79,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
 
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [bridgeVlans, setBridgeVlans] = useState<BridgeVlanData[]>([])
+  const [vlanInterfaces, setVlanInterfaces] = useState<VlanInterfaceData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
@@ -99,11 +105,12 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     if (showLoading) setLoading(true)
     setError(null)
     try {
-      // Fetch interfaces, bridge ports, and bridge VLANs in parallel
-      const [interfacesResult, bridgePortsResult, bridgeVlansResult] = await Promise.all([
+      // Fetch interfaces, bridge ports, bridge VLANs, and VLAN interfaces in parallel
+      const [interfacesResult, bridgePortsResult, bridgeVlansResult, vlanInterfacesResult] = await Promise.all([
         api.executeCommand(deviceId, "/interface/print detail"),
         api.executeCommand(deviceId, "/interface/bridge/port/print detail"),
-        api.executeCommand(deviceId, "/interface/bridge/vlan/print detail")
+        api.executeCommand(deviceId, "/interface/bridge/vlan/print detail"),
+        api.executeCommand(deviceId, "/interface/vlan/print detail")
       ])
 
       if (interfacesResult.success && interfacesResult.data) {
@@ -123,6 +130,11 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
         // Store bridge VLANs for dropdown options
         if (bridgeVlansResult.success && bridgeVlansResult.data) {
           setBridgeVlans(bridgeVlansResult.data as BridgeVlanData[])
+        }
+
+        // Store VLAN interfaces for comments
+        if (vlanInterfacesResult.success && vlanInterfacesResult.data) {
+          setVlanInterfaces(vlanInterfacesResult.data as VlanInterfaceData[])
         }
 
         // Enrich interface data with bridge port info
@@ -189,9 +201,17 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     })
   }
 
-  // Get available VLAN options for a specific bridge (with comments)
+  // Get available VLAN options for a specific bridge (with comments from VLAN interfaces)
   const getAvailableVlans = (bridgeName: string | undefined): VlanOption[] => {
     if (!bridgeName) return []
+
+    // Create a map of VLAN ID -> comment from /interface/vlan
+    const vlanCommentMap = new Map<string, string>()
+    vlanInterfaces.forEach(v => {
+      if (v.vlan_id && v.comment) {
+        vlanCommentMap.set(v.vlan_id, v.comment)
+      }
+    })
 
     const vlanMap = new Map<string, VlanOption>()
 
@@ -201,11 +221,12 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
         // vlan_ids can be a single ID or comma-separated list
         const ids = v.vlan_ids?.split(",").map(id => id.trim()).filter(Boolean) || []
         ids.forEach(vlanId => {
-          // Only add if not already in map (first occurrence wins for comment)
+          // Only add if not already in map
           if (!vlanMap.has(vlanId)) {
             vlanMap.set(vlanId, {
               vlanId,
-              comment: v.comment
+              // Get comment from VLAN interface if available
+              comment: vlanCommentMap.get(vlanId)
             })
           }
         })
