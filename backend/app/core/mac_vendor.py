@@ -77,7 +77,8 @@ async def download_oui_database() -> bool:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
 
         logger.info(f"Downloading OUI database from {OUI_URL}")
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; rosctl/1.0)"}
+        async with httpx.AsyncClient(timeout=60.0, headers=headers) as client:
             response = await client.get(OUI_URL)
             response.raise_for_status()
 
