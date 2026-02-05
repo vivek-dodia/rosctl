@@ -21,6 +21,7 @@ import {
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { toast } from "@/hooks/use-toast"
+import { useStagingOptional } from "@/contexts/staging-context"
 
 interface TrafficFlowSettings {
   enabled?: string
@@ -47,6 +48,9 @@ interface TrafficFlowSectionProps {
 }
 
 export function TrafficFlowSection({ deviceId, refreshKey }: TrafficFlowSectionProps) {
+  const staging = useStagingOptional()
+  const stagingEnabled = staging?.stagingEnabled ?? false
+
   const [settings, setSettings] = useState<TrafficFlowSettings | null>(null)
   const [targets, setTargets] = useState<TrafficFlowTarget[]>([])
   const [loading, setLoading] = useState(true)
@@ -134,27 +138,50 @@ export function TrafficFlowSection({ deviceId, refreshKey }: TrafficFlowSectionP
         disabled: formDisabled ? "true" : "false",
       }
 
-      if (editingTarget?.[".id"]) {
-        // Edit existing
-        await api.resourceAction(deviceId, {
-          resource: "/ip/traffic-flow/target",
-          action: "set",
-          id: editingTarget[".id"],
-          data,
-        })
-        toast({ title: "Success", description: "Target updated" })
+      if (stagingEnabled && staging) {
+        if (editingTarget?.[".id"]) {
+          await staging.stageChange(
+            {
+              resource: "/ip/traffic-flow/target",
+              action: "set",
+              resource_item_id: editingTarget[".id"],
+              data,
+            },
+            `Update traffic flow target ${formDstAddress}:${formPort}`
+          )
+          toast({ title: "Staged", description: "Target update staged" })
+        } else {
+          await staging.stageChange(
+            {
+              resource: "/ip/traffic-flow/target",
+              action: "add",
+              data,
+            },
+            `Add traffic flow target ${formDstAddress}:${formPort}`
+          )
+          toast({ title: "Staged", description: "Target addition staged" })
+        }
+        setDialogOpen(false)
       } else {
-        // Add new
-        await api.resourceAction(deviceId, {
-          resource: "/ip/traffic-flow/target",
-          action: "add",
-          data,
-        })
-        toast({ title: "Success", description: "Target added" })
+        if (editingTarget?.[".id"]) {
+          await api.resourceAction(deviceId, {
+            resource: "/ip/traffic-flow/target",
+            action: "set",
+            id: editingTarget[".id"],
+            data,
+          })
+          toast({ title: "Success", description: "Target updated" })
+        } else {
+          await api.resourceAction(deviceId, {
+            resource: "/ip/traffic-flow/target",
+            action: "add",
+            data,
+          })
+          toast({ title: "Success", description: "Target added" })
+        }
+        setDialogOpen(false)
+        fetchData(false)
       }
-
-      setDialogOpen(false)
-      fetchData(false)
     } catch (err) {
       toast({
         title: "Error",
@@ -170,13 +197,25 @@ export function TrafficFlowSection({ deviceId, refreshKey }: TrafficFlowSectionP
     if (!target[".id"]) return
 
     try {
-      await api.resourceAction(deviceId, {
-        resource: "/ip/traffic-flow/target",
-        action: "remove",
-        id: target[".id"],
-      })
-      toast({ title: "Success", description: "Target deleted" })
-      fetchData(false)
+      if (stagingEnabled && staging) {
+        await staging.stageChange(
+          {
+            resource: "/ip/traffic-flow/target",
+            action: "remove",
+            resource_item_id: target[".id"],
+          },
+          `Remove traffic flow target ${target["dst-address"] || target[".id"]}`
+        )
+        toast({ title: "Staged", description: "Target removal staged" })
+      } else {
+        await api.resourceAction(deviceId, {
+          resource: "/ip/traffic-flow/target",
+          action: "remove",
+          id: target[".id"],
+        })
+        toast({ title: "Success", description: "Target deleted" })
+        fetchData(false)
+      }
     } catch (err) {
       toast({
         title: "Error",
@@ -189,19 +228,31 @@ export function TrafficFlowSection({ deviceId, refreshKey }: TrafficFlowSectionP
   const handleToggle = async (target: TrafficFlowTarget) => {
     if (!target[".id"]) return
 
-    const newState = target.disabled === "true" ? "disable" : "enable"
+    const action = target.disabled === "true" ? "enable" : "disable"
     try {
-      await api.resourceAction(deviceId, {
-        resource: "/ip/traffic-flow/target",
-        action: target.disabled === "true" ? "enable" : "disable",
-        id: target[".id"],
-      })
-      toast({ title: "Success", description: `Target ${newState}d` })
-      fetchData(false)
+      if (stagingEnabled && staging) {
+        await staging.stageChange(
+          {
+            resource: "/ip/traffic-flow/target",
+            action: action,
+            resource_item_id: target[".id"],
+          },
+          `${action === "enable" ? "Enable" : "Disable"} traffic flow target ${target["dst-address"] || target[".id"]}`
+        )
+        toast({ title: "Staged", description: `Target ${action} staged` })
+      } else {
+        await api.resourceAction(deviceId, {
+          resource: "/ip/traffic-flow/target",
+          action: action,
+          id: target[".id"],
+        })
+        toast({ title: "Success", description: `Target ${action}d` })
+        fetchData(false)
+      }
     } catch (err) {
       toast({
         title: "Error",
-        description: err instanceof Error ? err.message : `Failed to ${newState} target`,
+        description: err instanceof Error ? err.message : `Failed to ${action} target`,
         variant: "destructive",
       })
     }

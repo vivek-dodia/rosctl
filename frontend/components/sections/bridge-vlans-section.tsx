@@ -141,16 +141,28 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
 
     setActionLoading(vlanId)
     try {
-      const result = await api.resourceAction(deviceId, {
-        resource: "/interface/bridge/vlan",
-        action: action,
-        id: vlanId,
-      })
-      if (result.success) {
-        toast({ description: `VLAN entry ${action}d successfully` })
-        fetchData(false)
+      if (stagingEnabled && staging) {
+        await staging.stageChange(
+          {
+            resource: "/interface/bridge/vlan",
+            action: action,
+            resource_item_id: vlanId,
+          },
+          `${action === "enable" ? "Enable" : "Disable"} bridge VLAN ${vlan.vlan_ids || vlanId}`
+        )
+        toast({ description: `Staged: ${action} VLAN ${vlan.vlan_ids || vlanId}` })
       } else {
-        toast({ variant: "destructive", description: result.error || `Failed to ${action} VLAN entry` })
+        const result = await api.resourceAction(deviceId, {
+          resource: "/interface/bridge/vlan",
+          action: action,
+          id: vlanId,
+        })
+        if (result.success) {
+          toast({ description: `VLAN entry ${action}d successfully` })
+          fetchData(false)
+        } else {
+          toast({ variant: "destructive", description: result.error || `Failed to ${action} VLAN entry` })
+        }
       }
     } catch (err) {
       toast({ variant: "destructive", description: `Failed to ${action} VLAN entry` })
@@ -168,34 +180,54 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
     let successCount = 0
     let failCount = 0
 
-    for (const id of ids) {
-      try {
-        const result = await api.resourceAction(deviceId, {
-          resource: "/interface/bridge/vlan",
-          action: action,
-          id: id,
-        })
-        if (result.success) {
+    if (stagingEnabled && staging) {
+      for (const id of ids) {
+        try {
+          await staging.stageChange(
+            {
+              resource: "/interface/bridge/vlan",
+              action: action,
+              resource_item_id: id,
+            },
+            `${action === "remove" ? "Remove" : action === "enable" ? "Enable" : "Disable"} bridge VLAN ${id}`
+          )
           successCount++
-        } else {
+        } catch {
           failCount++
         }
-      } catch {
-        failCount++
       }
-    }
-
-    setBulkActionLoading(false)
-    setSelectedIds(new Set())
-    fetchData(false)
-
-    if (failCount === 0) {
-      toast({ description: `${successCount} VLAN(s) ${action === "remove" ? "removed" : action + "d"} successfully` })
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      if (failCount === 0) {
+        toast({ description: `Staged ${successCount} VLAN change(s)` })
+      } else {
+        toast({ variant: "destructive", description: `${successCount} staged, ${failCount} failed` })
+      }
     } else {
-      toast({
-        variant: "destructive",
-        description: `${successCount} succeeded, ${failCount} failed`,
-      })
+      for (const id of ids) {
+        try {
+          const result = await api.resourceAction(deviceId, {
+            resource: "/interface/bridge/vlan",
+            action: action,
+            id: id,
+          })
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
+          failCount++
+        }
+      }
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      fetchData(false)
+      if (failCount === 0) {
+        toast({ description: `${successCount} VLAN(s) ${action === "remove" ? "removed" : action + "d"} successfully` })
+      } else {
+        toast({ variant: "destructive", description: `${successCount} succeeded, ${failCount} failed` })
+      }
     }
   }
 

@@ -149,34 +149,54 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
     let successCount = 0
     let failCount = 0
 
-    for (const id of ids) {
-      try {
-        const result = await api.resourceAction(deviceId, {
-          resource: "/interface/bridge/host",
-          action: "remove",
-          id: id,
-        })
-        if (result.success) {
+    if (stagingEnabled && staging) {
+      for (const id of ids) {
+        try {
+          await staging.stageChange(
+            {
+              resource: "/interface/bridge/host",
+              action: "remove",
+              resource_item_id: id,
+            },
+            `Remove bridge host ${id}`
+          )
           successCount++
-        } else {
+        } catch {
           failCount++
         }
-      } catch {
-        failCount++
       }
-    }
-
-    setBulkActionLoading(false)
-    setSelectedIds(new Set())
-    fetchData(false)
-
-    if (failCount === 0) {
-      toast({ description: `${successCount} host(s) removed successfully` })
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      if (failCount === 0) {
+        toast({ description: `Staged ${successCount} host removal(s)` })
+      } else {
+        toast({ variant: "destructive", description: `${successCount} staged, ${failCount} failed` })
+      }
     } else {
-      toast({
-        variant: "destructive",
-        description: `${successCount} succeeded, ${failCount} failed`,
-      })
+      for (const id of ids) {
+        try {
+          const result = await api.resourceAction(deviceId, {
+            resource: "/interface/bridge/host",
+            action: "remove",
+            id: id,
+          })
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+          }
+        } catch {
+          failCount++
+        }
+      }
+      setBulkActionLoading(false)
+      setSelectedIds(new Set())
+      fetchData(false)
+      if (failCount === 0) {
+        toast({ description: `${successCount} host(s) removed successfully` })
+      } else {
+        toast({ variant: "destructive", description: `${successCount} succeeded, ${failCount} failed` })
+      }
     }
   }
 
