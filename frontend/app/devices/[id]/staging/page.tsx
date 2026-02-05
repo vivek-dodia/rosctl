@@ -53,7 +53,7 @@ const actionIcons: Record<string, string> = {
 function StagingContent({ device }: { device: Device }) {
   const router = useRouter()
   const { toast } = useToast()
-  const { canManageDevices } = useAuth()
+  const { canManageDevices, canManageUsers } = useAuth()
   const {
     stagingEnabled,
     stagedChanges,
@@ -264,7 +264,7 @@ function StagingContent({ device }: { device: Device }) {
               <RefreshCw className={`h-4 w-4 ${changesLoading ? "animate-spin" : ""}`} />
             </Button>
 
-            {activeTab === "approved" && approvedCount > 0 && (
+            {activeTab === "approved" && approvedCount > 0 && canManageUsers && (
               <Button onClick={handleExecuteAll} disabled={loading}>
                 {loading ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -304,19 +304,23 @@ function StagingContent({ device }: { device: Device }) {
                     <Trash2 className="h-4 w-4 mr-1" />
                     Delete
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleBulkReject}
-                    disabled={loading}
-                  >
-                    <X className="h-4 w-4 mr-1" />
-                    Reject
-                  </Button>
-                  <Button size="sm" onClick={handleBulkApprove} disabled={loading}>
-                    <Check className="h-4 w-4 mr-1" />
-                    Approve
-                  </Button>
+                  {canManageUsers && (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleBulkReject}
+                        disabled={loading}
+                      >
+                        <X className="h-4 w-4 mr-1" />
+                        Reject
+                      </Button>
+                      <Button size="sm" onClick={handleBulkApprove} disabled={loading}>
+                        <Check className="h-4 w-4 mr-1" />
+                        Approve
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -500,7 +504,7 @@ function StagingContent({ device }: { device: Device }) {
 
                                   {/* Actions section */}
                                   <div className="p-4">
-                                    {change.status === "pending" && canManageDevices && (
+                                    {change.status === "pending" && canManageUsers && (
                                       <div className="space-y-3">
                                         <Textarea
                                           id={`comment-${change.id}`}
@@ -550,7 +554,7 @@ function StagingContent({ device }: { device: Device }) {
                                       </div>
                                     )}
 
-                                    {change.status === "approved" && canManageDevices && (
+                                    {change.status === "approved" && canManageUsers && (
                                       <Button
                                         className="w-full"
                                         onClick={(e) => {
