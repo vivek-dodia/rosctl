@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { api } from "@/lib/api"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 
 interface DeleteResourceDialogProps {
   open: boolean
@@ -37,6 +38,7 @@ export function DeleteResourceDialog({
 }: DeleteResourceDialogProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -129,7 +131,7 @@ export function DeleteResourceDialog({
           <Button
             variant={stagingEnabled ? "default" : "destructive"}
             onClick={handleDelete}
-            disabled={loading}
+            disabled={!canManageDevices || loading}
           >
             {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             {stagingEnabled ? "Stage Delete" : "Delete"}

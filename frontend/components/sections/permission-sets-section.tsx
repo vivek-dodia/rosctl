@@ -25,8 +25,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { useAuth } from "@/contexts/auth-context"
 
 export function PermissionSetsSection() {
+  const { canManageDevices } = useAuth()
   const [permissionSets, setPermissionSets] = useState<PermissionSet[]>([])
   const [availableActions, setAvailableActions] = useState<AvailableActionsResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -319,19 +321,23 @@ export function PermissionSetsSection() {
           <p className="text-sm text-muted-foreground mt-1 mb-4">
             Create permission sets to control what actions users can perform
           </p>
-          <Button onClick={openCreateDialog} size="sm">
-            <Plus className="h-4 w-4 mr-1" />
-            Create Permission Set
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex justify-end">
+          {canManageDevices && (
             <Button onClick={openCreateDialog} size="sm">
               <Plus className="h-4 w-4 mr-1" />
               Create Permission Set
             </Button>
-          </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {canManageDevices && (
+            <div className="flex justify-end">
+              <Button onClick={openCreateDialog} size="sm">
+                <Plus className="h-4 w-4 mr-1" />
+                Create Permission Set
+              </Button>
+            </div>
+          )}
           <div className="bg-card rounded-lg border border-border overflow-hidden">
             <table className="w-full">
               <thead>
@@ -339,7 +345,9 @@ export function PermissionSetsSection() {
                   <th className="text-left p-3 text-xs font-medium text-muted-foreground">Name</th>
                   <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
                   <th className="text-left p-3 text-xs font-medium text-muted-foreground">Created</th>
-                  <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
+                  {canManageDevices && (
+                    <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -363,26 +371,28 @@ export function PermissionSetsSection() {
                         {new Date(set.created_at).toLocaleDateString()}
                       </span>
                     </td>
-                    <td className="p-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEditDialog(set)}
-                          className="h-8 w-8 p-0"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openDeleteDialog(set)}
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
+                    {canManageDevices && (
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditDialog(set)}
+                            className="h-8 w-8 p-0"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openDeleteDialog(set)}
+                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

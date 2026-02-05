@@ -21,6 +21,7 @@ import {
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { toast } from "@/hooks/use-toast"
+import { useAuth } from "@/contexts/auth-context"
 
 interface SnifferSettings {
   streaming_enabled?: string
@@ -76,6 +77,7 @@ interface SnifferSectionProps {
 }
 
 export function SnifferSection({ deviceId, refreshKey }: SnifferSectionProps) {
+  const { canManageDevices } = useAuth()
   const [settings, setSettings] = useState<SnifferSettings | null>(null)
   const [interfaces, setInterfaces] = useState<NetworkInterface[]>([])
   const [loading, setLoading] = useState(true)
@@ -426,23 +428,25 @@ export function SnifferSection({ deviceId, refreshKey }: SnifferSectionProps) {
                     : "Configure filters and start capture"}
                 </p>
               </div>
-              <Button
-                onClick={handleStartStop}
-                disabled={actionLoading}
-                className={isRunning
-                  ? "bg-destructive hover:bg-destructive/90 text-white"
-                  : "bg-foreground text-background hover:bg-foreground/90"
-                }
-              >
-                {actionLoading ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : isRunning ? (
-                  <Square className="h-4 w-4 mr-2" />
-                ) : (
-                  <Play className="h-4 w-4 mr-2" />
-                )}
-                {isRunning ? "Stop" : "Start"}
-              </Button>
+              {canManageDevices && (
+                <Button
+                  onClick={handleStartStop}
+                  disabled={actionLoading}
+                  className={isRunning
+                    ? "bg-destructive hover:bg-destructive/90 text-white"
+                    : "bg-foreground text-background hover:bg-foreground/90"
+                  }
+                >
+                  {actionLoading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : isRunning ? (
+                    <Square className="h-4 w-4 mr-2" />
+                  ) : (
+                    <Play className="h-4 w-4 mr-2" />
+                  )}
+                  {isRunning ? "Stop" : "Start"}
+                </Button>
+              )}
             </div>
 
             {/* Quick Stats */}
@@ -808,23 +812,25 @@ export function SnifferSection({ deviceId, refreshKey }: SnifferSectionProps) {
             <Button variant="outline" onClick={() => setSettingsDialogOpen(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button
-              onClick={handleSaveSettings}
-              disabled={saving}
-              className="bg-foreground text-background hover:bg-foreground/90"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4 mr-2" />
-                  Save Settings
-                </>
-              )}
-            </Button>
+            {canManageDevices && (
+              <Button
+                onClick={handleSaveSettings}
+                disabled={saving}
+                className="bg-foreground text-background hover:bg-foreground/90"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4 mr-2" />
+                    Save Settings
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

@@ -8,6 +8,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { InterfaceTrafficInline } from "@/components/interface-traffic-inline"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,6 +78,7 @@ interface InterfacesSectionProps {
 export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
 
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [bridgeVlans, setBridgeVlans] = useState<BridgeVlanData[]>([])
@@ -578,62 +580,68 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                     </td>
                     <td className="p-4">
                       {iface.bridge && iface.bridgePortId ? (
-                        (() => {
-                          const availableVlans = getAvailableVlans(iface.bridge)
-                          const isUpdating = pvidUpdating === iface.name
+                        canManageDevices ? (
+                          (() => {
+                            const availableVlans = getAvailableVlans(iface.bridge)
+                            const isUpdating = pvidUpdating === iface.name
 
-                          return (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild disabled={isUpdating || availableVlans.length === 0}>
-                                <button
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground hover:bg-secondary/80 transition-colors ${
-                                    isUpdating ? "opacity-50 cursor-wait" : "cursor-pointer"
-                                  } ${availableVlans.length === 0 ? "cursor-not-allowed" : ""}`}
-                                >
-                                  {isUpdating ? (
-                                    <Loader2 className="h-3 w-3 animate-spin" />
-                                  ) : null}
-                                  {iface.pvid || "1"}
-                                  {stagedStatus && (
-                                    <span
-                                      className={`inline-block w-1.5 h-1.5 rounded-full ${
-                                        stagedStatus === "pending" ? "bg-yellow-500/70" : "bg-green-500/70"
-                                      }`}
-                                      title={stagedStatus === "pending" ? "Pending staged change" : "Approved staged change"}
-                                    />
-                                  )}
-                                  {availableVlans.length > 0 && !isUpdating && (
-                                    <ChevronDown className="h-3 w-3 opacity-50" />
-                                  )}
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto min-w-[200px]">
-                                {availableVlans.map(vlan => (
-                                  <DropdownMenuItem
-                                    key={vlan.vlanId}
-                                    onClick={() => handlePvidChange(iface, vlan.vlanId)}
-                                    className="flex items-center justify-between gap-3"
+                            return (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild disabled={isUpdating || availableVlans.length === 0}>
+                                  <button
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground hover:bg-secondary/80 transition-colors ${
+                                      isUpdating ? "opacity-50 cursor-wait" : "cursor-pointer"
+                                    } ${availableVlans.length === 0 ? "cursor-not-allowed" : ""}`}
                                   >
-                                    <div className="flex flex-col">
-                                      <span>VLAN {vlan.vlanId}</span>
-                                      {vlan.comment && (
-                                        <span className="text-xs text-muted-foreground">{vlan.comment}</span>
-                                      )}
-                                    </div>
-                                    {(iface.pvid || "1") === vlan.vlanId && (
-                                      <Check className="h-3 w-3 text-foreground flex-shrink-0" />
+                                    {isUpdating ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : null}
+                                    {iface.pvid || "1"}
+                                    {stagedStatus && (
+                                      <span
+                                        className={`inline-block w-1.5 h-1.5 rounded-full ${
+                                          stagedStatus === "pending" ? "bg-yellow-500/70" : "bg-green-500/70"
+                                        }`}
+                                        title={stagedStatus === "pending" ? "Pending staged change" : "Approved staged change"}
+                                      />
                                     )}
-                                  </DropdownMenuItem>
-                                ))}
-                                {availableVlans.length === 0 && (
-                                  <DropdownMenuItem disabled>
-                                    <span className="text-muted-foreground">No VLANs configured</span>
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )
-                        })()
+                                    {availableVlans.length > 0 && !isUpdating && (
+                                      <ChevronDown className="h-3 w-3 opacity-50" />
+                                    )}
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto min-w-[200px]">
+                                  {availableVlans.map(vlan => (
+                                    <DropdownMenuItem
+                                      key={vlan.vlanId}
+                                      onClick={() => handlePvidChange(iface, vlan.vlanId)}
+                                      className="flex items-center justify-between gap-3"
+                                    >
+                                      <div className="flex flex-col">
+                                        <span>VLAN {vlan.vlanId}</span>
+                                        {vlan.comment && (
+                                          <span className="text-xs text-muted-foreground">{vlan.comment}</span>
+                                        )}
+                                      </div>
+                                      {(iface.pvid || "1") === vlan.vlanId && (
+                                        <Check className="h-3 w-3 text-foreground flex-shrink-0" />
+                                      )}
+                                    </DropdownMenuItem>
+                                  ))}
+                                  {availableVlans.length === 0 && (
+                                    <DropdownMenuItem disabled>
+                                      <span className="text-muted-foreground">No VLANs configured</span>
+                                    </DropdownMenuItem>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )
+                          })()
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
+                            {iface.pvid || "1"}
+                          </span>
+                        )
                       ) : iface.pvid ? (
                         <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-secondary text-foreground">
                           {iface.pvid}

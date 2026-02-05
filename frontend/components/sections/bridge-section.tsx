@@ -10,6 +10,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { DeleteResourceDialog } from "@/components/dialogs/delete-resource-dialog"
 import { toast } from "@/hooks/use-toast"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { useAuth } from "@/contexts/auth-context"
 import { MacAddress } from "@/components/mac-address"
 import {
   DropdownMenu,
@@ -80,6 +81,7 @@ type TabType = "bridges" | "ports"
 export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
+  const { canManageDevices } = useAuth()
 
   const [bridges, setBridges] = useState<BridgeData[]>([])
   const [ports, setPorts] = useState<BridgePortData[]>([])
@@ -598,7 +600,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
           </div>
         </div>
 
-        {activeTab === "bridges" && (
+        {canManageDevices && activeTab === "bridges" && (
           <Button asChild size="sm">
             <Link href={`/devices/${deviceId}/bridge/new`}>
               <Plus className="h-4 w-4 mr-2" />
@@ -606,7 +608,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
             </Link>
           </Button>
         )}
-        {activeTab === "ports" && (
+        {canManageDevices && activeTab === "ports" && (
           <Button asChild size="sm">
             <Link href={`/devices/${deviceId}/bridge/ports/new`}>
               <Plus className="h-4 w-4 mr-2" />
@@ -637,7 +639,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
       </div>
 
       {/* Bulk Actions Bar for Bridges */}
-      {activeTab === "bridges" && selectedBridgeIds.size > 0 && (
+      {canManageDevices && activeTab === "bridges" && selectedBridgeIds.size > 0 && (
         <div className="flex items-center gap-3 p-3 bg-secondary rounded-lg">
           <span className="text-sm text-foreground font-medium">
             {selectedBridgeIds.size} selected
@@ -694,7 +696,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
       )}
 
       {/* Bulk Actions Bar for Ports */}
-      {activeTab === "ports" && selectedIds.size > 0 && (
+      {canManageDevices && activeTab === "ports" && selectedIds.size > 0 && (
         <div className="flex items-center gap-3 p-3 bg-secondary rounded-lg">
           <span className="text-sm text-foreground font-medium">
             {selectedIds.size} selected
@@ -757,11 +759,13 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
               <thead>
                 <tr className="text-muted-foreground text-sm border-b border-border">
                   <th className="p-4 text-left font-medium w-12">
-                    <Checkbox
-                      checked={selectedBridgeIds.size === filteredBridges.length && filteredBridges.length > 0}
-                      onCheckedChange={toggleSelectAllBridges}
-                      aria-label="Select all"
-                    />
+                    {canManageDevices && (
+                      <Checkbox
+                        checked={selectedBridgeIds.size === filteredBridges.length && filteredBridges.length > 0}
+                        onCheckedChange={toggleSelectAllBridges}
+                        aria-label="Select all"
+                      />
+                    )}
                   </th>
                   <th className="p-4 text-left font-medium">Name</th>
                   <th className="p-4 text-left font-medium">MAC Address</th>
@@ -769,7 +773,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                   <th className="p-4 text-left font-medium">MTU</th>
                   <th className="p-4 text-left font-medium">IGMP Snooping</th>
                   <th className="p-4 text-left font-medium">Status</th>
-                  <th className="p-4 text-right font-medium w-20">Actions</th>
+                  <th className="p-4 text-right font-medium w-20">{canManageDevices && "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -781,12 +785,14 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                       {!searchQuery && (
                         <>
                           <p className="text-sm mt-2">Create a bridge interface for Layer 2 switching</p>
-                          <Button asChild size="sm" className="mt-4">
-                            <Link href={`/devices/${deviceId}/bridge/new`}>
-                              <Plus className="h-4 w-4 mr-2" />
-                              Create Bridge
-                            </Link>
-                          </Button>
+                          {canManageDevices && (
+                            <Button asChild size="sm" className="mt-4">
+                              <Link href={`/devices/${deviceId}/bridge/new`}>
+                                <Plus className="h-4 w-4 mr-2" />
+                                Create Bridge
+                              </Link>
+                            </Button>
+                          )}
                         </>
                       )}
                     </td>
@@ -803,11 +809,13 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                         } ${selectedBridgeIds.has(bridgeId) ? "bg-secondary/30" : ""}`}
                       >
                         <td className="p-4">
-                          <Checkbox
-                            checked={selectedBridgeIds.has(bridgeId)}
-                            onCheckedChange={() => toggleSelectBridge(bridgeId)}
-                            aria-label={`Select ${bridge.name}`}
-                          />
+                          {canManageDevices && (
+                            <Checkbox
+                              checked={selectedBridgeIds.has(bridgeId)}
+                              onCheckedChange={() => toggleSelectBridge(bridgeId)}
+                              aria-label={`Select ${bridge.name}`}
+                            />
+                          )}
                         </td>
                         <td className="p-4">
                           <div className="flex items-center gap-2">
@@ -853,60 +861,62 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                           </span>
                         </td>
                         <td className="p-4 text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                disabled={actionLoading === bridgeId}
-                              >
-                                {actionLoading === bridgeId ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <MoreHorizontal className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem asChild>
-                                <Link href={`/devices/${deviceId}/bridge/${encodedBridgeId}`}>
-                                  <Pencil className="h-4 w-4 mr-2" />
-                                  Edit
-                                </Link>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleToggleBridgeDisabled(bridge)}>
-                                {isDisabled(bridge) ? (
-                                  <>
-                                    <Power className="h-4 w-4 mr-2" />
-                                    {stagingEnabled ? "Stage Enable" : "Enable"}
-                                  </>
-                                ) : (
-                                  <>
-                                    <PowerOff className="h-4 w-4 mr-2" />
-                                    {stagingEnabled ? "Stage Disable" : "Disable"}
-                                  </>
-                                )}
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => handleDeleteBridge(bridge)}
-                                className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
-                              >
-                                {stagingEnabled ? (
-                                  <>
-                                    <GitBranch className="h-4 w-4 mr-2" />
-                                    Stage Delete
-                                  </>
-                                ) : (
-                                  <>
-                                    <Trash2 className="h-4 w-4 mr-2" />
-                                    Delete
-                                  </>
-                                )}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          {canManageDevices && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 w-8 p-0"
+                                  disabled={actionLoading === bridgeId}
+                                >
+                                  {actionLoading === bridgeId ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                  <Link href={`/devices/${deviceId}/bridge/${encodedBridgeId}`}>
+                                    <Pencil className="h-4 w-4 mr-2" />
+                                    Edit
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleToggleBridgeDisabled(bridge)}>
+                                  {isDisabled(bridge) ? (
+                                    <>
+                                      <Power className="h-4 w-4 mr-2" />
+                                      {stagingEnabled ? "Stage Enable" : "Enable"}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <PowerOff className="h-4 w-4 mr-2" />
+                                      {stagingEnabled ? "Stage Disable" : "Disable"}
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => handleDeleteBridge(bridge)}
+                                  className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
+                                >
+                                  {stagingEnabled ? (
+                                    <>
+                                      <GitBranch className="h-4 w-4 mr-2" />
+                                      Stage Delete
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Delete
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                         </td>
                       </tr>
                     )
@@ -919,11 +929,13 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
               <thead>
                 <tr className="text-muted-foreground text-sm border-b border-border">
                   <th className="p-4 text-left font-medium w-12">
-                    <Checkbox
-                      checked={selectedIds.size === filteredPorts.length && filteredPorts.length > 0}
-                      onCheckedChange={toggleSelectAll}
-                      aria-label="Select all"
-                    />
+                    {canManageDevices && (
+                      <Checkbox
+                        checked={selectedIds.size === filteredPorts.length && filteredPorts.length > 0}
+                        onCheckedChange={toggleSelectAll}
+                        aria-label="Select all"
+                      />
+                    )}
                   </th>
                   <th className="p-4 text-left font-medium">Interface</th>
                   <th className="p-4 text-left font-medium">Bridge</th>
@@ -933,7 +945,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                   <th className="p-4 text-left font-medium">Edge</th>
                   <th className="p-4 text-left font-medium">HW Offload</th>
                   <th className="p-4 text-left font-medium">Status</th>
-                  <th className="p-4 text-right font-medium w-20">Actions</th>
+                  <th className="p-4 text-right font-medium w-20">{canManageDevices && "Actions"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -945,12 +957,14 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                       {!searchQuery && (
                         <>
                           <p className="text-sm mt-2">Add interfaces to a bridge to enable Layer 2 switching</p>
-                          <Button asChild size="sm" className="mt-4">
-                            <Link href={`/devices/${deviceId}/bridge/ports/new`}>
-                              <Plus className="h-4 w-4 mr-2" />
-                              Add First Port
-                            </Link>
-                          </Button>
+                          {canManageDevices && (
+                            <Button asChild size="sm" className="mt-4">
+                              <Link href={`/devices/${deviceId}/bridge/ports/new`}>
+                                <Plus className="h-4 w-4 mr-2" />
+                                Add First Port
+                              </Link>
+                            </Button>
+                          )}
                         </>
                       )}
                     </td>
@@ -967,11 +981,13 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                         } ${selectedIds.has(portId) ? "bg-secondary/30" : ""}`}
                       >
                         <td className="p-4">
-                          <Checkbox
-                            checked={selectedIds.has(portId)}
-                            onCheckedChange={() => toggleSelect(portId)}
-                            aria-label={`Select ${port.interface}`}
-                          />
+                          {canManageDevices && (
+                            <Checkbox
+                              checked={selectedIds.has(portId)}
+                              onCheckedChange={() => toggleSelect(portId)}
+                              aria-label={`Select ${port.interface}`}
+                            />
+                          )}
                         </td>
                         <td className="p-4">
                           <span className="text-sm font-medium text-foreground">{port.interface || "-"}</span>
@@ -1018,60 +1034,62 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
                           </span>
                         </td>
                         <td className="p-4 text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                disabled={actionLoading === portId}
-                              >
-                                {actionLoading === portId ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <MoreHorizontal className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem asChild>
-                                <Link href={`/devices/${deviceId}/bridge/ports/${encodedPortId}`}>
-                                  <Pencil className="h-4 w-4 mr-2" />
-                                  Edit
-                                </Link>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleTogglePortDisabled(port)}>
-                                {isDisabled(port) ? (
-                                  <>
-                                    <Power className="h-4 w-4 mr-2" />
-                                    {stagingEnabled ? "Stage Enable" : "Enable"}
-                                  </>
-                                ) : (
-                                  <>
-                                    <PowerOff className="h-4 w-4 mr-2" />
-                                    {stagingEnabled ? "Stage Disable" : "Disable"}
-                                  </>
-                                )}
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => handleDeletePort(port)}
-                                className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
-                              >
-                                {stagingEnabled ? (
-                                  <>
-                                    <GitBranch className="h-4 w-4 mr-2" />
-                                    Stage Delete
-                                  </>
-                                ) : (
-                                  <>
-                                    <Trash2 className="h-4 w-4 mr-2" />
-                                    Delete
-                                  </>
-                                )}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          {canManageDevices && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 w-8 p-0"
+                                  disabled={actionLoading === portId}
+                                >
+                                  {actionLoading === portId ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                  <Link href={`/devices/${deviceId}/bridge/ports/${encodedPortId}`}>
+                                    <Pencil className="h-4 w-4 mr-2" />
+                                    Edit
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleTogglePortDisabled(port)}>
+                                  {isDisabled(port) ? (
+                                    <>
+                                      <Power className="h-4 w-4 mr-2" />
+                                      {stagingEnabled ? "Stage Enable" : "Enable"}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <PowerOff className="h-4 w-4 mr-2" />
+                                      {stagingEnabled ? "Stage Disable" : "Disable"}
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => handleDeletePort(port)}
+                                  className={stagingEnabled ? "" : "text-destructive focus:text-destructive"}
+                                >
+                                  {stagingEnabled ? (
+                                    <>
+                                      <GitBranch className="h-4 w-4 mr-2" />
+                                      Stage Delete
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Delete
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                         </td>
                       </tr>
                     )
