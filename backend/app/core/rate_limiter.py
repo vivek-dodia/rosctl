@@ -1,6 +1,15 @@
 """Rate limiting configuration for API endpoints."""
+import asyncio
+import logging
+from collections import defaultdict
+from datetime import datetime, timezone
+from typing import NamedTuple
+
+from fastapi import WebSocket
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+
+logger = logging.getLogger(__name__)
 
 # Create limiter instance using client IP as key
 limiter = Limiter(key_func=get_remote_address)
@@ -23,3 +32,157 @@ RATE_LIMITS = {
     # General API - relaxed limits
     "default": "100/minute",
 }
+
+
+class ConnectionAttempt(NamedTuple):
+    """Record of a connection attempt."""
+    timestamp: datetime
+    accepted: bool
+
+
+class WebSocketRateLimiter:
+    """
+    Rate limiter for WebSocket connections.
+
+    Tracks connection attempts per IP address and enforces limits on:
+    - Connection attempts per time window
+    - Concurrent connections per IP
+    """
+
+    def __init__(
+        self,
+        max_connections_per_minute: int = 30,
+        max_concurrent_per_ip: int = 10,
+        cleanup_interval_seconds: int = 60,
+    ):
+        self.max_connections_per_minute = max_connections_per_minute
+        self.max_concurrent_per_ip = max_concurrent_per_ip
+        self.cleanup_interval = cleanup_interval_seconds
+
+        # Track connection attempts: IP -> list of timestamps
+        self._attempts: dict[str, list[datetime]] = defaultdict(list)
+        # Track active connections: IP -> count
+        self._active: dict[str, int] = defaultdict(int)
+        # Lock for thread-safe operations
+        self._lock = asyncio.Lock()
+        # Cleanup task
+        self._cleanup_task: asyncio.Task | None = None
+
+    def _get_client_ip(self, websocket: WebSocket) -> str:
+        """Extract client IP from WebSocket connection."""
+        # Check for forwarded headers (reverse proxy)
+        forwarded = websocket.headers.get("x-forwarded-for")
+        if forwarded:
+            # Take the first IP in the chain (original client)
+            return forwarded.split(",")[0].strip()
+
+        real_ip = websocket.headers.get("x-real-ip")
+        if real_ip:
+            return real_ip.strip()
+
+        # Fall back to direct client IP
+        if websocket.client:
+            return websocket.client.host
+        return "unknown"
+
+    async def check_rate_limit(self, websocket: WebSocket) -> tuple[bool, str]:
+        """
+        Check if a WebSocket connection should be allowed.
+
+        Returns:
+            tuple: (allowed: bool, reason: str)
+        """
+        ip = self._get_client_ip(websocket)
+        now = datetime.now(timezone.utc)
+        window_start = now.timestamp() - 60  # 1 minute window
+
+        async with self._lock:
+            # Clean old attempts for this IP
+            self._attempts[ip] = [
+                ts for ts in self._attempts[ip]
+                if ts.timestamp() > window_start
+            ]
+
+            # Check concurrent connections
+            if self._active[ip] >= self.max_concurrent_per_ip:
+                logger.warning(
+                    f"WebSocket rate limit: too many concurrent connections from {ip} "
+                    f"({self._active[ip]}/{self.max_concurrent_per_ip})"
+                )
+                return False, "Too many concurrent connections"
+
+            # Check connection attempts per minute
+            if len(self._attempts[ip]) >= self.max_connections_per_minute:
+                logger.warning(
+                    f"WebSocket rate limit: too many connection attempts from {ip} "
+                    f"({len(self._attempts[ip])}/{self.max_connections_per_minute}/min)"
+                )
+                return False, "Too many connection attempts"
+
+            # Record this attempt and increment active count
+            self._attempts[ip].append(now)
+            self._active[ip] += 1
+
+            return True, "OK"
+
+    async def connection_closed(self, websocket: WebSocket):
+        """Called when a WebSocket connection is closed."""
+        ip = self._get_client_ip(websocket)
+
+        async with self._lock:
+            if self._active[ip] > 0:
+                self._active[ip] -= 1
+
+    async def _cleanup_loop(self):
+        """Periodically clean up old connection attempt records."""
+        while True:
+            try:
+                await asyncio.sleep(self.cleanup_interval)
+                now = datetime.now(timezone.utc)
+                window_start = now.timestamp() - 60
+
+                async with self._lock:
+                    # Clean old attempts
+                    for ip in list(self._attempts.keys()):
+                        self._attempts[ip] = [
+                            ts for ts in self._attempts[ip]
+                            if ts.timestamp() > window_start
+                        ]
+                        # Remove empty entries
+                        if not self._attempts[ip]:
+                            del self._attempts[ip]
+
+                    # Clean zero active counts
+                    for ip in list(self._active.keys()):
+                        if self._active[ip] <= 0:
+                            del self._active[ip]
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"WebSocket rate limiter cleanup error: {e}")
+
+    def start_cleanup_task(self):
+        """Start the background cleanup task."""
+        if self._cleanup_task is None or self._cleanup_task.done():
+            self._cleanup_task = asyncio.create_task(self._cleanup_loop())
+
+    def stop_cleanup_task(self):
+        """Stop the background cleanup task."""
+        if self._cleanup_task and not self._cleanup_task.done():
+            self._cleanup_task.cancel()
+
+    def get_stats(self) -> dict:
+        """Get current rate limiter statistics."""
+        return {
+            "tracked_ips": len(self._attempts),
+            "active_connections": dict(self._active),
+            "recent_attempts": {ip: len(attempts) for ip, attempts in self._attempts.items()},
+        }
+
+
+# Global WebSocket rate limiter instance
+ws_rate_limiter = WebSocketRateLimiter(
+    max_connections_per_minute=30,  # Max 30 new connections per IP per minute
+    max_concurrent_per_ip=10,       # Max 10 concurrent connections per IP
+)

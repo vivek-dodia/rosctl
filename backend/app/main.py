@@ -34,7 +34,7 @@ from app.core.mqtt_client import mqtt_client
 from app.core.mqtt_handlers import register_handlers
 from app.core.health_scheduler import health_scheduler
 from app.core.netbox_scheduler import netbox_scheduler
-from app.core.rate_limiter import limiter
+from app.core.rate_limiter import limiter, ws_rate_limiter
 
 config = get_settings()
 logger = logging.getLogger(__name__)
@@ -162,9 +162,15 @@ async def lifespan(app: FastAPI):
         load_oui_database()
     logger.info("OUI database loaded")
 
+    # Start WebSocket rate limiter cleanup task
+    ws_rate_limiter.start_cleanup_task()
+    logger.info("WebSocket rate limiter started")
+
     yield
 
     # Shutdown
+    ws_rate_limiter.stop_cleanup_task()
+    logger.info("WebSocket rate limiter stopped")
     await netbox_scheduler.stop()
     logger.info("NetBox scheduler stopped")
     await health_scheduler.stop()

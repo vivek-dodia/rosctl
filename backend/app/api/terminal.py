@@ -8,6 +8,7 @@ from app.database import async_session_maker
 from app.core.security import decrypt_credential, decode_access_token
 from app.core.ssh_manager import ssh_manager
 from app.core.system_logger import system_logger
+from app.core.rate_limiter import ws_rate_limiter
 from app.models import Device, User, UserRole
 from app.config import get_settings
 
@@ -68,6 +69,12 @@ async def terminal_websocket(
     - {"type": "status", "connected": true/false}  - Connection status
     - {"type": "error", "message": "..."}  - Error message
     """
+    # Check rate limit before accepting connection
+    allowed, reason = await ws_rate_limiter.check_rate_limit(websocket)
+    if not allowed:
+        await websocket.close(code=4029, reason=f"Rate limit exceeded: {reason}")
+        return
+
     settings = get_settings()
 
     # Extract token from subprotocol header (preferred) or query param (deprecated)
@@ -231,3 +238,5 @@ async def terminal_websocket(
         # Clean up SSH session
         if session_id:
             await ssh_manager.close_session(session_id)
+        # Notify rate limiter that connection is closed
+        await ws_rate_limiter.connection_closed(websocket)
