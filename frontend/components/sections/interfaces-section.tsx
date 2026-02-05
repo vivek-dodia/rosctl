@@ -55,6 +55,12 @@ interface BridgeVlanData {
   tagged?: string
   untagged?: string
   disabled?: string
+  comment?: string
+}
+
+interface VlanOption {
+  vlanId: string
+  comment?: string
 }
 
 interface InterfacesSectionProps {
@@ -183,18 +189,30 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     })
   }
 
-  // Get available VLAN IDs for a specific bridge
-  const getAvailableVlans = (bridgeName: string | undefined): string[] => {
+  // Get available VLAN options for a specific bridge (with comments)
+  const getAvailableVlans = (bridgeName: string | undefined): VlanOption[] => {
     if (!bridgeName) return []
-    const vlans = bridgeVlans
+
+    const vlanMap = new Map<string, VlanOption>()
+
+    bridgeVlans
       .filter(v => v.bridge === bridgeName && v.disabled !== "true")
-      .flatMap(v => {
+      .forEach(v => {
         // vlan_ids can be a single ID or comma-separated list
         const ids = v.vlan_ids?.split(",").map(id => id.trim()).filter(Boolean) || []
-        return ids
+        ids.forEach(vlanId => {
+          // Only add if not already in map (first occurrence wins for comment)
+          if (!vlanMap.has(vlanId)) {
+            vlanMap.set(vlanId, {
+              vlanId,
+              comment: v.comment
+            })
+          }
+        })
       })
-    // Return unique sorted VLAN IDs
-    return [...new Set(vlans)].sort((a, b) => parseInt(a) - parseInt(b))
+
+    // Return sorted by VLAN ID
+    return Array.from(vlanMap.values()).sort((a, b) => parseInt(a.vlanId) - parseInt(b.vlanId))
   }
 
   // Parse comma-separated interface list into array
@@ -503,16 +521,21 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                                   )}
                                 </button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto">
-                                {availableVlans.map(vlanId => (
+                              <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto min-w-[200px]">
+                                {availableVlans.map(vlan => (
                                   <DropdownMenuItem
-                                    key={vlanId}
-                                    onClick={() => handlePvidChange(iface, vlanId)}
-                                    className="flex items-center justify-between gap-2"
+                                    key={vlan.vlanId}
+                                    onClick={() => handlePvidChange(iface, vlan.vlanId)}
+                                    className="flex items-center justify-between gap-3"
                                   >
-                                    <span>VLAN {vlanId}</span>
-                                    {(iface.pvid || "1") === vlanId && (
-                                      <Check className="h-3 w-3 text-foreground" />
+                                    <div className="flex flex-col">
+                                      <span>VLAN {vlan.vlanId}</span>
+                                      {vlan.comment && (
+                                        <span className="text-xs text-muted-foreground">{vlan.comment}</span>
+                                      )}
+                                    </div>
+                                    {(iface.pvid || "1") === vlan.vlanId && (
+                                      <Check className="h-3 w-3 text-foreground flex-shrink-0" />
                                     )}
                                   </DropdownMenuItem>
                                 ))}
