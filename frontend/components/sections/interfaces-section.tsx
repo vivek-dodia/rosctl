@@ -166,6 +166,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
 
   const { isRefreshing } = useAutoRefresh({
     interval: 10000,
+    enabled: pvidUpdating === null,
     onRefresh: () => fetchInterfaces(false),
   })
 
@@ -245,6 +246,39 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
     return interfaces.split(",").map(i => i.trim()).filter(Boolean)
   }
 
+  // Find a bridge VLAN entry matching a specific VLAN ID (handles comma-separated vlan_ids like "10,20,30")
+  const findBridgeVlanEntry = (bridgeName: string, vlanId: string): BridgeVlanData | undefined => {
+    return bridgeVlans.find(v => {
+      if (v.bridge !== bridgeName) return false
+      const ids = v.vlan_ids?.split(",").map(id => id.trim()) || []
+      return ids.includes(vlanId)
+    })
+  }
+
+  // Check if an interface has staged changes and return the status
+  const getInterfaceStagedStatus = (iface: InterfaceData): "pending" | "approved" | null => {
+    if (!staging?.allStagedChanges?.length) return null
+
+    const matchingChanges = staging.allStagedChanges.filter(change => {
+      // Match by bridge port resource_item_id
+      if (change.resource === "/interface/bridge/port" && change.resource_item_id === iface.bridgePortId) {
+        return true
+      }
+      // Match bridge vlan changes by description containing interface name
+      if (change.resource === "/interface/bridge/vlan" && iface.name && change.description?.includes(iface.name)) {
+        return true
+      }
+      return false
+    })
+
+    if (matchingChanges.length === 0) return null
+
+    // If any are pending, show pending; otherwise approved
+    if (matchingChanges.some(c => c.status === "pending")) return "pending"
+    if (matchingChanges.some(c => c.status === "approved")) return "approved"
+    return null
+  }
+
   // Handle PVID change for an interface
   const handlePvidChange = async (iface: InterfaceData, newVlanId: string) => {
     if (!iface.name || !iface.bridgePortId || !iface.bridge) return
@@ -272,10 +306,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
         if (portStageResult) stagedCount++
 
         // Stage 2: Add interface to new VLAN's untagged list
-        const newVlanEntry = bridgeVlans.find(v =>
-          v.bridge === iface.bridge &&
-          v.vlan_ids === newVlanId
-        )
+        const newVlanEntry = findBridgeVlanEntry(iface.bridge!, newVlanId)
 
         if (newVlanEntry) {
           const newVlanId_entry = newVlanEntry[".id"] || newVlanEntry.id
@@ -294,14 +325,16 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
             )
             if (addResult) stagedCount++
           }
+        } else {
+          toast({
+            variant: "destructive",
+            description: `No bridge VLAN entry found for VLAN ${newVlanId} on ${iface.bridge}`,
+          })
         }
 
         // Stage 3: Remove interface from old VLAN's untagged list
         if (oldPvid !== newVlanId) {
-          const oldVlanEntry = bridgeVlans.find(v =>
-            v.bridge === iface.bridge &&
-            v.vlan_ids === oldPvid
-          )
+          const oldVlanEntry = findBridgeVlanEntry(iface.bridge!, oldPvid)
 
           if (oldVlanEntry) {
             const oldVlanId_entry = oldVlanEntry[".id"] || oldVlanEntry.id
@@ -350,51 +383,68 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
           return
         }
 
-        // Step 2: Update bridge VLAN table - add interface to new VLAN's untagged list
-        const newVlanEntry = bridgeVlans.find(v =>
-          v.bridge === iface.bridge &&
-          v.vlan_ids === newVlanId
-        )
+        // Steps 2 & 3: Update bridge VLAN table (with error collection)
+        const warnings: string[] = []
+
+        // Step 2: Add interface to new VLAN's untagged list
+        const newVlanEntry = findBridgeVlanEntry(iface.bridge!, newVlanId)
 
         if (newVlanEntry) {
-          const newVlanId_entry = newVlanEntry[".id"] || newVlanEntry.id
-          const currentUntagged = parseInterfaceList(newVlanEntry.untagged)
+          try {
+            const newVlanId_entry = newVlanEntry[".id"] || newVlanEntry.id
+            const currentUntagged = parseInterfaceList(newVlanEntry.untagged)
 
-          if (!currentUntagged.includes(iface.name)) {
-            const updatedUntagged = [...currentUntagged, iface.name].join(",")
-            await api.resourceAction(deviceId, {
-              resource: "/interface/bridge/vlan",
-              action: "set",
-              id: newVlanId_entry,
-              data: { untagged: updatedUntagged }
-            })
+            if (!currentUntagged.includes(iface.name)) {
+              const updatedUntagged = [...currentUntagged, iface.name].join(",")
+              const result = await api.resourceAction(deviceId, {
+                resource: "/interface/bridge/vlan",
+                action: "set",
+                id: newVlanId_entry,
+                data: { untagged: updatedUntagged }
+              })
+              if (!result.success) warnings.push(`Failed to add ${iface.name} to VLAN ${newVlanId} untagged list`)
+            }
+          } catch {
+            warnings.push(`Failed to update VLAN ${newVlanId} untagged list`)
           }
+        } else {
+          warnings.push(`No bridge VLAN entry found for VLAN ${newVlanId}`)
         }
 
         // Step 3: Remove interface from old VLAN's untagged list (if different)
         if (oldPvid !== newVlanId) {
-          const oldVlanEntry = bridgeVlans.find(v =>
-            v.bridge === iface.bridge &&
-            v.vlan_ids === oldPvid
-          )
+          const oldVlanEntry = findBridgeVlanEntry(iface.bridge!, oldPvid)
 
           if (oldVlanEntry) {
-            const oldVlanId_entry = oldVlanEntry[".id"] || oldVlanEntry.id
-            const currentUntagged = parseInterfaceList(oldVlanEntry.untagged)
+            try {
+              const oldVlanId_entry = oldVlanEntry[".id"] || oldVlanEntry.id
+              const currentUntagged = parseInterfaceList(oldVlanEntry.untagged)
 
-            if (currentUntagged.includes(iface.name)) {
-              const updatedUntagged = currentUntagged.filter(i => i !== iface.name).join(",")
-              await api.resourceAction(deviceId, {
-                resource: "/interface/bridge/vlan",
-                action: "set",
-                id: oldVlanId_entry,
-                data: { untagged: updatedUntagged || "" }
-              })
+              if (currentUntagged.includes(iface.name)) {
+                const updatedUntagged = currentUntagged.filter(i => i !== iface.name).join(",")
+                const result = await api.resourceAction(deviceId, {
+                  resource: "/interface/bridge/vlan",
+                  action: "set",
+                  id: oldVlanId_entry,
+                  data: { untagged: updatedUntagged || "" }
+                })
+                if (!result.success) warnings.push(`Failed to remove ${iface.name} from VLAN ${oldPvid} untagged list`)
+              }
+            } catch {
+              warnings.push(`Failed to update VLAN ${oldPvid} untagged list`)
             }
           }
         }
 
-        toast({ description: `PVID changed to ${newVlanId} for ${iface.name}` })
+        if (warnings.length > 0) {
+          toast({
+            variant: "destructive",
+            title: "PVID changed with warnings",
+            description: warnings.join("; "),
+          })
+        } else {
+          toast({ description: `PVID changed to ${newVlanId} for ${iface.name}` })
+        }
 
         // Refresh data to show updated state
         fetchInterfaces(false)
@@ -484,13 +534,17 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
             {filteredInterfaces.map((iface, idx) => {
               const isExpanded = iface.name ? expandedInterfaces.has(iface.name) : false
               const canExpand = iface.name && isRunning(iface)
+              const stagedStatus = getInterfaceStagedStatus(iface)
 
               return (
                 <Fragment key={iface.name || idx}>
                   <tr
                     className={`border-b border-border hover:bg-secondary transition-colors ${
                       isDisabled(iface) ? "opacity-50" : ""
-                    } ${isExpanded ? "bg-secondary/50" : ""}`}
+                    } ${isExpanded ? "bg-secondary/50" : ""} ${
+                      stagedStatus === "pending" ? "border-l-2 border-l-yellow-500/60" :
+                      stagedStatus === "approved" ? "border-l-2 border-l-green-500/60" : ""
+                    }`}
                   >
                     <td className="p-4">
                       <div className="flex items-center gap-2">
@@ -540,6 +594,14 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                                     <Loader2 className="h-3 w-3 animate-spin" />
                                   ) : null}
                                   {iface.pvid || "1"}
+                                  {stagedStatus && (
+                                    <span
+                                      className={`inline-block w-1.5 h-1.5 rounded-full ${
+                                        stagedStatus === "pending" ? "bg-yellow-500/70" : "bg-green-500/70"
+                                      }`}
+                                      title={stagedStatus === "pending" ? "Pending staged change" : "Approved staged change"}
+                                    />
+                                  )}
                                   {availableVlans.length > 0 && !isUpdating && (
                                     <ChevronDown className="h-3 w-3 opacity-50" />
                                   )}
