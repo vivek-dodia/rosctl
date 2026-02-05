@@ -136,8 +136,9 @@ async def set_setting(db: AsyncSession, key: str, value: str) -> None:
 @router.get("/public", response_model=PublicSettingsResponse)
 async def get_public_settings(
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Get public settings (no auth required for script generation)."""
+    """Get MQTT settings for agent script generation. Requires authentication."""
     mqtt_host = await get_setting(db, "mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"])
     mqtt_port = await get_setting(db, "mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"])
 

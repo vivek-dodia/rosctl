@@ -613,7 +613,7 @@ async def execute_staged_changes(
             password=api_password,
             port=device.api_port,
             use_ssl=device.api_ssl,
-            ssl_verify=False,
+            ssl_verify=device.api_ssl_verify,
             plaintext_login=True,
         )
         api = connection.get_api()
