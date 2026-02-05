@@ -78,7 +78,8 @@ interface InterfacesSectionProps {
 export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionProps) {
   const staging = useStagingOptional()
   const stagingEnabled = staging?.stagingEnabled ?? false
-  const { canManageDevices } = useAuth()
+  const { canManageDevices, canWrite } = useAuth()
+  const canEditPvid = canManageDevices || canWrite("bridge-ports:write")
 
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [bridgeVlans, setBridgeVlans] = useState<BridgeVlanData[]>([])
@@ -580,7 +581,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                     </td>
                     <td className="p-4">
                       {iface.bridge && iface.bridgePortId ? (
-                        canManageDevices ? (
+                        canEditPvid ? (
                           (() => {
                             const availableVlans = getAvailableVlans(iface.bridge)
                             const isUpdating = pvidUpdating === iface.name
