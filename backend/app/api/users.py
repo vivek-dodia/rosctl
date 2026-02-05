@@ -87,12 +87,23 @@ async def create_user(
                 detail="Email already exists",
             )
 
+    # Auto-assign Superuser permission set for superuser-role users
+    permission_set_id = None
+    if user_data.role.value == "superuser":
+        ps_result = await db.execute(
+            select(PermissionSet).where(PermissionSet.name == "Superuser")
+        )
+        superuser_ps = ps_result.scalar_one_or_none()
+        if superuser_ps:
+            permission_set_id = superuser_ps.id
+
     user = User(
         username=user_data.username,
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
         role=user_data.role.value,
         is_active=True,
+        permission_set_id=permission_set_id,
     )
 
     db.add(user)
