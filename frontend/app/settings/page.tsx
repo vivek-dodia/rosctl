@@ -4,9 +4,10 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, User, UserRole, Settings, CredentialSet, NetBoxTestResponse, NetBoxFetchResponse } from "@/lib/api"
+import { api, User, UserRole, Settings, CredentialSet, NetBoxTestResponse, NetBoxFetchResponse, PermissionSet } from "@/lib/api"
 import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw, ChevronDown, LayoutGrid } from "lucide-react"
 import { SettingsLogsSection } from "@/components/settings-logs-section"
+import { PermissionSetsSection } from "@/components/sections/permission-sets-section"
 import { navItems, MENU_CATEGORIES } from "@/components/device-sidebar"
 import { useSettings } from "@/contexts/settings-context"
 import { Button } from "@/components/ui/button"
@@ -161,8 +162,12 @@ export default function SettingsPage() {
   const [formPassword, setFormPassword] = useState("")
   const [formRole, setFormRole] = useState<UserRole>("viewer")
   const [formIsActive, setFormIsActive] = useState(true)
+  const [formPermissionSetId, setFormPermissionSetId] = useState<number | null>(null)
   const [formLoading, setFormLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+
+  // Permission sets for user assignment
+  const [permissionSets, setPermissionSets] = useState<PermissionSet[]>([])
 
   const fetchSettings = async () => {
     try {
@@ -497,10 +502,21 @@ export default function SettingsPage() {
     }
   }
 
+  const fetchPermissionSets = async () => {
+    if (!canManageUsers) return
+    try {
+      const result = await api.getPermissionSets()
+      setPermissionSets(result.permission_sets)
+    } catch (err) {
+      console.error("Failed to fetch permission sets:", err)
+    }
+  }
+
   useEffect(() => {
     fetchSettings()
     fetchUsers()
     fetchCredentialSets()
+    fetchPermissionSets()
   }, [canManageUsers, canManageDevices])
 
   const resetForm = () => {
@@ -509,6 +525,7 @@ export default function SettingsPage() {
     setFormPassword("")
     setFormRole("viewer")
     setFormIsActive(true)
+    setFormPermissionSetId(null)
     setFormError(null)
   }
 
@@ -524,6 +541,7 @@ export default function SettingsPage() {
     setFormPassword("")
     setFormRole(user.role)
     setFormIsActive(user.is_active)
+    setFormPermissionSetId(user.permission_set_id)
     setFormError(null)
     setIsEditOpen(true)
   }
@@ -567,6 +585,10 @@ export default function SettingsPage() {
       if (formPassword) updateData.password = formPassword
       if (formRole !== selectedUser.role) updateData.role = formRole
       if (formIsActive !== selectedUser.is_active) updateData.is_active = formIsActive
+      // Handle permission set update - include if changed
+      if (formPermissionSetId !== selectedUser.permission_set_id) {
+        updateData.permission_set_id = formPermissionSetId
+      }
 
       await api.updateUser(selectedUser.id, updateData)
       // Clear sensitive data immediately after submission
@@ -1460,6 +1482,26 @@ export default function SettingsPage() {
               </div>
             )}
 
+            {/* Permission Sets Section */}
+            {canManageUsers && (
+              <div className="space-y-4">
+                <button
+                  onClick={() => toggleSection('permissions')}
+                  className="flex items-center justify-between w-full text-left"
+                >
+                  <div>
+                    <h2 className="text-lg font-medium">Permission Sets</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Create and manage granular permission profiles
+                    </p>
+                  </div>
+                  <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('permissions') ? 'rotate-180' : ''}`} />
+                </button>
+
+                {expandedSections.has('permissions') && <PermissionSetsSection />}
+              </div>
+            )}
+
             {/* User Management Section */}
             {canManageUsers ? (
               <div className="space-y-4">
@@ -1521,9 +1563,16 @@ export default function SettingsPage() {
                               </div>
                             </td>
                             <td className="p-3">
-                              <div className="flex items-center gap-2">
-                                {getRoleIcon(user.role)}
-                                <span className="text-sm">{roleLabels[user.role]}</span>
+                              <div className="flex flex-col gap-0.5">
+                                <div className="flex items-center gap-2">
+                                  {getRoleIcon(user.role)}
+                                  <span className="text-sm">{roleLabels[user.role]}</span>
+                                </div>
+                                {user.permission_set && (
+                                  <span className="text-xs text-muted-foreground pl-6">
+                                    {user.permission_set.name}
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td className="p-3">
@@ -1746,6 +1795,34 @@ export default function SettingsPage() {
                 <p className="text-xs text-muted-foreground">You cannot change your own role</p>
               )}
             </div>
+            {/* Permission Set - only show for admin/viewer roles */}
+            {formRole !== "superuser" && (
+              <div className="space-y-2">
+                <Label htmlFor="edit-permission-set">Permission Set</Label>
+                <Select
+                  value={formPermissionSetId ? String(formPermissionSetId) : "_none"}
+                  onValueChange={(v) => setFormPermissionSetId(v === "_none" ? null : parseInt(v))}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Use role defaults" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">Use role defaults</SelectItem>
+                    {permissionSets.map((set) => (
+                      <SelectItem key={set.id} value={String(set.id)}>
+                        {set.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {formRole === "admin"
+                    ? "Admin users have full permissions by default. Assign a permission set to restrict access."
+                    : "Viewer users have no write permissions by default. Assign a permission set to grant specific access."
+                  }
+                </p>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"

@@ -8,7 +8,10 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 import routeros_api
 
-from app.api.deps import DB, CurrentUser, CurrentAdmin
+from typing import Annotated
+from fastapi import Depends
+from app.api.deps import DB, CurrentUser, CurrentAdmin, require_write_permission
+from app.models import User
 from app.core.security import encrypt_credential, decrypt_credential
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models import Device, DeviceCommand, CommandStatus, Site
@@ -594,9 +597,12 @@ async def get_device(device_id: int, db: DB, current_user: CurrentUser):
 
 @router.put("/{device_id}", response_model=DeviceResponse)
 async def update_device(
-    device_id: int, device_data: DeviceUpdate, db: DB, current_user: CurrentAdmin
+    device_id: int,
+    device_data: DeviceUpdate,
+    db: DB,
+    current_user: Annotated[User | None, Depends(require_write_permission("device:edit"))],
 ):
-    """Update a device. Requires admin or superuser role."""
+    """Update a device. Requires device:edit permission."""
     result = await db.execute(
         select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
     )
@@ -703,8 +709,13 @@ async def update_device(
 
 @router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit(RATE_LIMITS["delete"])
-async def delete_device(request: Request, device_id: int, db: DB, current_user: CurrentAdmin):
-    """Delete a device. Requires admin or superuser role."""
+async def delete_device(
+    request: Request,
+    device_id: int,
+    db: DB,
+    current_user: Annotated[User | None, Depends(require_write_permission("device:delete"))],
+):
+    """Delete a device. Requires device:delete permission."""
     result = await db.execute(select(Device).where(Device.id == device_id))
     device = result.scalar_one_or_none()
 

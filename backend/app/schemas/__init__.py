@@ -37,6 +37,14 @@ from app.schemas.site import (
     SiteResponse,
     SiteListResponse,
 )
+from app.schemas.permission_set import (
+    PermissionSetCreate,
+    PermissionSetUpdate,
+    PermissionSetResponse,
+    PermissionSetListResponse,
+    PermissionSetBrief,
+    AvailableActionsResponse,
+)
 
 __all__ = [
     "DeviceCreate",
@@ -69,4 +77,10 @@ __all__ = [
     "SiteUpdate",
     "SiteResponse",
     "SiteListResponse",
+    "PermissionSetCreate",
+    "PermissionSetUpdate",
+    "PermissionSetResponse",
+    "PermissionSetListResponse",
+    "PermissionSetBrief",
+    "AvailableActionsResponse",
 ]

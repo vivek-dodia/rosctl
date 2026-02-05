@@ -144,3 +144,50 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 
 # Alias for simpler usage in routes
 require_admin = get_current_admin_or_above
+
+
+def require_write_permission(action: str):
+    """Dependency factory for checking write permissions.
+
+    Creates a dependency that verifies the current user has the specified
+    write permission action. Superusers bypass all checks.
+
+    Usage:
+        @router.post("/vlans")
+        async def create_vlan(
+            current_user: Annotated[User | None, Depends(require_write_permission("vlans:write"))],
+            db: DB,
+        ):
+            ...
+
+    Args:
+        action: The permission action to check (e.g., "vlans:write", "terminal")
+
+    Returns:
+        A FastAPI dependency function
+    """
+    async def dependency(
+        current_user: Annotated[User | None, Depends(get_current_user)],
+    ) -> User | None:
+        settings = get_settings()
+
+        # If auth is disabled, allow anonymous access
+        if settings.auth_disabled:
+            return None
+
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Not authenticated",
+            )
+
+        # Check if user has the required permission
+        if not current_user.can_write(action):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission denied: {action} required",
+            )
+
+        return current_user
+
+    return dependency
