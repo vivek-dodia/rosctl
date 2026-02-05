@@ -88,6 +88,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
   const stagingEnabled = staging?.stagingEnabled ?? false
   const { canManageDevices, canWrite } = useAuth()
   const canEditPvid = canManageDevices || canWrite("bridge-ports:write")
+  const canEditInterfaces = canManageDevices || canWrite("interfaces:write")
 
   const [interfaces, setInterfaces] = useState<InterfaceData[]>([])
   const [bridgeVlans, setBridgeVlans] = useState<BridgeVlanData[]>([])
@@ -635,7 +636,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
                         {getInterfaceIcon(iface.type)}
                         <div className="flex flex-col">
                           <span className="font-medium text-foreground">{iface.name || "-"}</span>
-                          {canManageDevices && (iface[".id"] || iface.id) ? (
+                          {canEditInterfaces && (iface[".id"] || iface.id) ? (
                             <Popover
                               open={commentEditing === iface.name}
                               onOpenChange={(open) => {
