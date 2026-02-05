@@ -2,15 +2,17 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import { api, User, onAuthError } from "@/lib/api"
+import { api, CurrentUser, onAuthError } from "@/lib/api"
 import { toast } from "@/hooks/use-toast"
 
 interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
-  user: User | null
+  user: CurrentUser | null
   canManageUsers: boolean
   canManageDevices: boolean
+  canWrite: (action: string) => boolean
+  effectiveActions: string[] | null
   login: (username: string, password: string) => Promise<void>
   logout: () => void
   refreshUser: () => Promise<void>
@@ -21,7 +23,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<CurrentUser | null>(null)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
@@ -31,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const storedUser = localStorage.getItem("rosctl_user")
       if (storedUser) {
         try {
-          return JSON.parse(storedUser) as User
+          return JSON.parse(storedUser) as CurrentUser
         } catch {
           return null
         }
@@ -40,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   }
 
-  const saveUserToStorage = (user: User | null) => {
+  const saveUserToStorage = (user: CurrentUser | null) => {
     if (typeof window !== "undefined") {
       if (user) {
         localStorage.setItem("rosctl_user", JSON.stringify(user))
@@ -147,6 +149,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const canManageUsers = user?.role === "superuser"
   const canManageDevices = user?.role === "superuser" || user?.role === "admin"
 
+  // Get effective actions from user (null means all actions allowed)
+  const effectiveActions = user?.effective_actions ?? null
+
+  // Check if user can perform a specific write action
+  const canWrite = (action: string): boolean => {
+    if (!user) return false
+
+    // Superuser bypasses all permission checks
+    if (user.role === "superuser") return true
+
+    // If user has effective_actions = null, they have all permissions (admin default)
+    if (effectiveActions === null) return true
+
+    // Check if action is in the user's effective actions list
+    return effectiveActions.includes(action)
+  }
+
   return (
     <AuthContext.Provider value={{
       isAuthenticated,
@@ -154,6 +173,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       canManageUsers,
       canManageDevices,
+      canWrite,
+      effectiveActions,
       login,
       logout,
       refreshUser

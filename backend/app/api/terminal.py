@@ -95,9 +95,10 @@ async def terminal_websocket(
             await websocket.close(code=4001, reason="Invalid or expired token")
             return
 
-        # Check if user has terminal access (viewers are not allowed)
-        if user.role == UserRole.VIEWER.value:
-            await websocket.close(code=4003, reason="Terminal access denied for viewer role")
+        # Check if user has terminal access using permission system
+        # Superuser bypasses, admin/viewer check permission set or role defaults
+        if not user.can_write("terminal"):
+            await websocket.close(code=4003, reason="Terminal access denied")
             return
 
         if not user.is_active:

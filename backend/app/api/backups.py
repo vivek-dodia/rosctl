@@ -5,7 +5,9 @@ from fastapi.responses import Response
 from sqlalchemy import select, func
 import asyncssh
 
-from app.api.deps import DB, CurrentUser, CurrentAdmin
+from typing import Annotated
+from fastapi import Depends
+from app.api.deps import DB, CurrentUser, CurrentAdmin, require_write_permission
 from app.core.security import decrypt_credential
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.system_logger import system_logger
@@ -164,7 +166,11 @@ async def fetch_config_agent(device: Device, db) -> tuple[str, str | None]:
 
 
 @router.post("/devices/{device_id}/backups", response_model=BackupResponse, status_code=status.HTTP_201_CREATED)
-async def create_backup(device_id: int, db: DB, current_user: CurrentAdmin):
+async def create_backup(
+    device_id: int,
+    db: DB,
+    current_user: Annotated[User | None, Depends(require_write_permission("backup:create"))],
+):
     """
     Create a new configuration backup for a device.
     Requires admin or superuser role.
@@ -285,8 +291,13 @@ async def get_backup(backup_id: int, db: DB, current_user: CurrentUser):
 
 @router.delete("/backups/{backup_id}", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit(RATE_LIMITS["delete"])
-async def delete_backup(request: Request, backup_id: int, db: DB, current_user: CurrentAdmin):
-    """Delete a backup. Requires admin or superuser role."""
+async def delete_backup(
+    request: Request,
+    backup_id: int,
+    db: DB,
+    current_user: Annotated[User | None, Depends(require_write_permission("backup:delete"))],
+):
+    """Delete a backup. Requires backup:delete permission."""
     backup = await verify_backup_access(backup_id, db)
 
     device_id = backup.device_id
@@ -322,7 +333,11 @@ async def download_backup(backup_id: int, db: DB, current_user: CurrentUser):
 
 
 @router.post("/backups/{backup_id}/push-github", response_model=GitHubPushResponse)
-async def push_backup_to_github(backup_id: int, db: DB, current_user: CurrentAdmin):
+async def push_backup_to_github(
+    backup_id: int,
+    db: DB,
+    current_user: Annotated[User | None, Depends(require_write_permission("backup:github"))],
+):
     """
     Push a backup to GitHub.
     Requires GitHub integration to be configured in settings.

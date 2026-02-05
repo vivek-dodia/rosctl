@@ -1,11 +1,15 @@
 import uuid as uuid_pkg
 from datetime import datetime
 from enum import Enum
-from sqlalchemy import String, Integer, DateTime, Boolean, func
+from typing import TYPE_CHECKING
+from sqlalchemy import String, Integer, DateTime, Boolean, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.permission_set import PermissionSet
 
 
 class UserRole(str, Enum):
@@ -64,6 +68,14 @@ class User(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # Permission set for granular access control
+    permission_set_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("permission_sets.id", ondelete="SET NULL"), nullable=True
+    )
+    permission_set: Mapped["PermissionSet | None"] = relationship(
+        "PermissionSet", back_populates="users", lazy="selectin"
+    )
+
     def has_role(self, required_role: UserRole) -> bool:
         """Check if user has at least the required role level."""
         return has_permission(self.role, required_role)
@@ -83,3 +95,50 @@ class User(Base):
     @property
     def can_view(self) -> bool:
         return True  # All authenticated users can view
+
+    def can_write(self, action: str) -> bool:
+        """Check if user has write permission for a specific action.
+
+        Permission checking flow:
+        1. Superuser: Always allowed (bypass all checks)
+        2. User with permission_set: Check if action in permission_set.actions
+        3. User without permission_set:
+           - Admin: Allow all (backward compatible)
+           - Viewer: Deny all writes
+
+        Args:
+            action: The permission action to check (e.g., "vlans:write", "terminal")
+
+        Returns:
+            True if the user has permission, False otherwise
+        """
+        # Superuser bypasses all permission checks
+        if self.is_superuser:
+            return True
+
+        # If user has a permission set, check against it
+        if self.permission_set is not None:
+            return self.permission_set.has_action(action)
+
+        # No permission set - use role defaults
+        # Admin gets all permissions (backward compatible)
+        if self.role == UserRole.ADMIN.value:
+            return True
+
+        # Viewer gets no write permissions
+        return False
+
+    @property
+    def effective_actions(self) -> list[str]:
+        """Get the list of actions this user can perform.
+
+        Returns:
+            List of action strings, or None if using role defaults
+        """
+        if self.is_superuser:
+            return None  # Superuser has all actions
+        if self.permission_set is not None:
+            return self.permission_set.actions
+        if self.role == UserRole.ADMIN.value:
+            return None  # Admin defaults to all actions
+        return []  # Viewer has no write actions

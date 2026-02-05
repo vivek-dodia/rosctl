@@ -33,6 +33,16 @@ class UserUpdate(BaseModel):
     password: str | None = Field(default=None, min_length=4)
     role: UserRoleEnum | None = None
     is_active: bool | None = None
+    permission_set_id: int | None = None  # Set to 0 or explicit None to clear
+
+
+class PermissionSetBrief(BaseModel):
+    """Brief permission set info for embedding in user responses."""
+    id: int
+    uuid: UUID
+    name: str
+
+    model_config = {"from_attributes": True}
 
 
 class UserResponse(UserBase):
@@ -40,6 +50,8 @@ class UserResponse(UserBase):
     uuid: UUID
     role: str
     is_active: bool
+    permission_set_id: int | None = None
+    permission_set: PermissionSetBrief | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -76,3 +88,4 @@ class CurrentUserResponse(UserResponse):
     """Response for /me endpoint with additional permission flags."""
     can_manage_users: bool
     can_manage_devices: bool
+    effective_actions: list[str] | None = None  # None means all actions (superuser/admin default)

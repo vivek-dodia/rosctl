@@ -7,6 +7,7 @@ from app.core.security import get_password_hash
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.system_logger import system_logger
 from app.models import User, UserRole
+from app.models.permission_set import PermissionSet
 from app.schemas import (
     UserCreateByAdmin,
     UserUpdate,
@@ -33,10 +34,13 @@ async def get_current_user_info(current_user: CurrentUser):
         email=current_user.email,
         role=current_user.role,
         is_active=current_user.is_active,
+        permission_set_id=current_user.permission_set_id,
+        permission_set=current_user.permission_set,
         created_at=current_user.created_at,
         updated_at=current_user.updated_at,
         can_manage_users=current_user.can_manage_users,
         can_manage_devices=current_user.can_manage_devices,
+        effective_actions=current_user.effective_actions,
     )
 
 
@@ -186,6 +190,26 @@ async def update_user(
 
     if user_data.is_active is not None:
         user.is_active = user_data.is_active
+
+    # Handle permission_set_id update
+    # Check if permission_set_id is in the update data (exclude_unset)
+    update_data = user_data.model_dump(exclude_unset=True)
+    if 'permission_set_id' in update_data:
+        new_permission_set_id = update_data['permission_set_id']
+        if new_permission_set_id is None or new_permission_set_id == 0:
+            # Clear the permission set
+            user.permission_set_id = None
+        else:
+            # Verify the permission set exists
+            result = await db.execute(
+                select(PermissionSet).where(PermissionSet.id == new_permission_set_id)
+            )
+            if result.scalar_one_or_none() is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Permission set not found",
+                )
+            user.permission_set_id = new_permission_set_id
 
     await db.commit()
     await db.refresh(user)

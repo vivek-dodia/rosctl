@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
 from app.models import User, UserRole
@@ -226,6 +226,7 @@ app.include_router(credentials.router, prefix="/api/v1/credentials", tags=["cred
 app.include_router(sites.router, prefix="/api/v1/sites", tags=["sites"])
 app.include_router(staging.router, prefix="/api/v1/devices", tags=["staging"])
 app.include_router(mac_vendor.router, prefix="/api/v1", tags=["mac-vendor"])
+app.include_router(permission_sets.router, prefix="/api/v1/permission-sets", tags=["permission-sets"])
 
 
 @app.get("/")

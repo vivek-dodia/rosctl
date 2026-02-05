@@ -7,6 +7,7 @@ from app.models.credential import CredentialSet
 from app.models.site import Site
 from app.models.system_log import SystemLog
 from app.models.staged_change import StagedChange, StagedChangeStatus, StagedChangeAction
+from app.models.permission_set import PermissionSet
 
 __all__ = [
     "Device",
@@ -27,4 +28,5 @@ __all__ = [
     "StagedChange",
     "StagedChangeStatus",
     "StagedChangeAction",
+    "PermissionSet",
 ]

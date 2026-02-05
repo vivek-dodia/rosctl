@@ -622,10 +622,53 @@ class ApiClient {
       body: JSON.stringify({ macs }),
     });
   }
+
+  // Permission Sets
+  async getAvailableActions(): Promise<AvailableActionsResponse> {
+    return this.request<AvailableActionsResponse>("/permission-sets/actions");
+  }
+
+  async getPermissionSets(params?: { skip?: number; limit?: number }): Promise<PermissionSetListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.skip) searchParams.set("skip", params.skip.toString());
+    if (params?.limit) searchParams.set("limit", params.limit.toString());
+    const query = searchParams.toString();
+    return this.request<PermissionSetListResponse>(`/permission-sets${query ? `?${query}` : ""}`);
+  }
+
+  async getPermissionSet(id: number): Promise<PermissionSet> {
+    return this.request<PermissionSet>(`/permission-sets/${id}`);
+  }
+
+  async createPermissionSet(data: PermissionSetCreate): Promise<PermissionSet> {
+    return this.request<PermissionSet>("/permission-sets", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updatePermissionSet(id: number, data: PermissionSetUpdate): Promise<PermissionSet> {
+    return this.request<PermissionSet>(`/permission-sets/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deletePermissionSet(id: number): Promise<void> {
+    return this.request<void>(`/permission-sets/${id}`, {
+      method: "DELETE",
+    });
+  }
 }
 
 // Types
 export type UserRole = "superuser" | "admin" | "viewer";
+
+export interface PermissionSetBrief {
+  id: number;
+  uuid: string;
+  name: string;
+}
 
 export interface User {
   id: number;
@@ -634,6 +677,8 @@ export interface User {
   email: string | null;
   role: UserRole;
   is_active: boolean;
+  permission_set_id: number | null;
+  permission_set: PermissionSetBrief | null;
   created_at: string;
   updated_at: string;
 }
@@ -641,6 +686,7 @@ export interface User {
 export interface CurrentUser extends User {
   can_manage_users: boolean;
   can_manage_devices: boolean;
+  effective_actions: string[] | null; // null means all actions (superuser/admin default)
 }
 
 export interface UserListResponse {
@@ -661,6 +707,7 @@ export interface UserUpdate {
   password?: string;
   role?: UserRole;
   is_active?: boolean;
+  permission_set_id?: number | null;
 }
 
 export interface LoginResponse {
@@ -1281,6 +1328,39 @@ export interface MacVendorResponse {
 
 export interface MacVendorBatchResponse {
   results: Record<string, string | null>;
+}
+
+// Permission Set types
+export interface PermissionSet {
+  id: number;
+  uuid: string;
+  name: string;
+  description: string | null;
+  actions: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PermissionSetCreate {
+  name: string;
+  description?: string | null;
+  actions: string[];
+}
+
+export interface PermissionSetUpdate {
+  name?: string;
+  description?: string | null;
+  actions?: string[];
+}
+
+export interface PermissionSetListResponse {
+  permission_sets: PermissionSet[];
+  total: number;
+}
+
+export interface AvailableActionsResponse {
+  actions: Record<string, string>; // action: description
+  categories: Record<string, string[]>; // category: [actions]
 }
 
 // Singleton instance
