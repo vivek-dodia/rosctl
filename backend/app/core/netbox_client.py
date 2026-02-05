@@ -17,14 +17,16 @@ class SSRFValidationError(Exception):
 
 def validate_url_for_ssrf(url: str) -> None:
     """
-    Validate a URL to prevent SSRF attacks.
+    Validate a URL to prevent SSRF attacks against cloud metadata endpoints.
 
     Blocks:
-    - Private IP ranges (10.x, 172.16-31.x, 192.168.x)
-    - Loopback addresses (127.x)
-    - Link-local addresses (169.254.x)
-    - Cloud metadata endpoints
+    - Cloud metadata endpoints (AWS, GCP, Azure, Alibaba)
     - Non-HTTP(S) schemes
+
+    Allows:
+    - All RFC1918 private IPs (10.x, 172.16-31.x, 192.168.x)
+    - Public IPs
+    - Localhost (for development)
 
     Raises:
         SSRFValidationError: If the URL is potentially dangerous
@@ -40,12 +42,8 @@ def validate_url_for_ssrf(url: str) -> None:
         if not hostname:
             raise SSRFValidationError("Invalid URL: no hostname")
 
-        # Check for common dangerous hostnames
+        # Check for cloud metadata endpoints only
         dangerous_hosts = {
-            "localhost",
-            "127.0.0.1",
-            "0.0.0.0",
-            "::1",
             "metadata.google.internal",
             "169.254.169.254",  # AWS/GCP metadata
             "metadata.azure.com",
@@ -55,30 +53,16 @@ def validate_url_for_ssrf(url: str) -> None:
         if hostname.lower() in dangerous_hosts:
             raise SSRFValidationError(f"Blocked hostname: {hostname}")
 
-        # Try to parse as IP address
+        # Check if it's an IP and block link-local (metadata range)
         try:
             ip = ipaddress.ip_address(hostname)
 
-            # Block private networks
-            if ip.is_private:
-                raise SSRFValidationError(f"Private IP addresses are not allowed: {hostname}")
-
-            # Block loopback
-            if ip.is_loopback:
-                raise SSRFValidationError(f"Loopback addresses are not allowed: {hostname}")
-
-            # Block link-local
+            # Only block link-local (169.254.x.x) as it's used for cloud metadata
             if ip.is_link_local:
                 raise SSRFValidationError(f"Link-local addresses are not allowed: {hostname}")
 
-            # Block reserved
-            if ip.is_reserved:
-                raise SSRFValidationError(f"Reserved addresses are not allowed: {hostname}")
-
         except ValueError:
             # Not an IP address, it's a hostname - that's OK
-            # DNS resolution could still resolve to a private IP,
-            # but we can't easily prevent that without async DNS lookup
             pass
 
     except SSRFValidationError:
@@ -122,7 +106,7 @@ class NetBoxClient:
         Raises:
             SSRFValidationError: If the URL fails SSRF validation
         """
-        # Validate URL to prevent SSRF attacks
+        # Validate URL to prevent SSRF attacks (blocks cloud metadata endpoints only)
         validate_url_for_ssrf(url)
 
         self.base_url = url.rstrip("/")
