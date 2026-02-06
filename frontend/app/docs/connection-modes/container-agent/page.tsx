@@ -11,9 +11,11 @@ export default function ContainerAgentPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">How It Works</h2>
         <p className="text-muted-foreground leading-7">
-          The Container Agent runs as a Docker container on RouterOS 7.4+. It connects to rosctl
-          via MQTT and provides full API access to the local RouterOS instance. This is the most
-          flexible option, supporting devices behind NAT while maintaining low latency.
+          The Container Agent is a lightweight Go binary (~5MB) that runs as a Docker container on RouterOS 7.4+.
+          It maintains a persistent WebSocket connection to the rosctl server, providing full bidirectional
+          communication. Unlike the MQTT agent which uses one-way polling, the container agent receives
+          commands instantly and streams real-time metrics back to the server. This is the most
+          feature-rich option, supporting devices behind NAT with low latency and full terminal access.
         </p>
       </div>
 
