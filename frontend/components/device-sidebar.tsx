@@ -430,7 +430,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   // For agent mode, show nav with supported sections enabled
   if (isAgentMode) {
     return (
-      <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-[width] duration-200 ease-out ${collapsed ? "w-14" : "w-44"}`}>
+      <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden ${collapsed ? "w-14" : "w-44"}`}>
         <nav className="flex flex-col flex-1 overflow-y-auto p-1.5 no-scrollbar gap-0.5">
           {/* Toggle button */}
           <button
@@ -543,7 +543,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   }
 
   return (
-    <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-[width] duration-200 ease-out ${collapsed ? "w-14" : "w-44"}`}>
+    <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden ${collapsed ? "w-14" : "w-44"}`}>
       <nav className="flex flex-col flex-1 overflow-y-auto p-1.5 no-scrollbar gap-0.5">
         {/* Toggle button */}
         <button
