@@ -33,6 +33,7 @@ import {
   Power,
   ChevronRight,
   Zap,
+  Archive,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -71,7 +72,11 @@ const menuItems: SearchableMenuItem[] = [
   { id: "wireless", label: "Wireless", category: "Wireless", categoryIcon: Wifi, keywords: ["wifi", "wireless", "wlan", "access point", "ap", "radio", "2.4ghz", "5ghz"], path: "Wireless" },
 
   // Bridge
-  { id: "bridge", label: "Bridge", category: "Bridge", categoryIcon: Layers, keywords: ["bridge", "switch", "layer2", "l2", "spanning tree", "stp"], path: "Bridge" },
+  { id: "bridge-overview", label: "Overview", category: "Bridge", categoryIcon: Layers, keywords: ["bridge", "overview", "summary", "stats"], path: "Bridge → Overview" },
+  { id: "bridge", label: "Bridges", category: "Bridge", categoryIcon: Layers, keywords: ["bridge", "switch", "layer2", "l2", "spanning tree", "stp"], path: "Bridge → Bridges" },
+  { id: "bridge-ports", label: "Ports", category: "Bridge", categoryIcon: Layers, keywords: ["bridge", "port", "member", "pvid", "priority", "path cost"], path: "Bridge → Ports" },
+  { id: "bridge-vlans", label: "VLANs", category: "Bridge", categoryIcon: Layers, keywords: ["bridge", "vlan", "tagged", "untagged", "trunk"], path: "Bridge → VLANs" },
+  { id: "bridge-hosts", label: "Hosts", category: "Bridge", categoryIcon: Layers, keywords: ["bridge", "host", "mac", "fdb", "forwarding", "address table"], path: "Bridge → Hosts" },
 
   // Switch
   { id: "switch-overview", label: "Overview", category: "Switch", categoryIcon: Cpu, keywords: ["switch", "overview", "chip"], path: "Switch → Overview" },
@@ -186,7 +191,7 @@ const menuItems: SearchableMenuItem[] = [
   { id: "queues", label: "Queues", category: "Queues", categoryIcon: Gauge, keywords: ["queue", "qos", "bandwidth", "limit", "simple queue", "pcq"], path: "Queues" },
   { id: "user-manager", label: "User Manager", category: "User Manager", categoryIcon: Users, keywords: ["userman", "user manager", "radius", "hotspot", "billing"], path: "User Manager" },
   { id: "neighbors", label: "Neighbors", category: "Neighbors", categoryIcon: MapPin, keywords: ["neighbor", "discovery", "cdp", "lldp", "mndp"], path: "Neighbors" },
-  { id: "graphs", label: "Graphs", category: "Graphs", categoryIcon: Activity, keywords: ["graph", "chart", "statistics", "bandwidth", "cpu", "memory"], path: "Graphs" },
+  { id: "backups", label: "Backups", category: "Backups", categoryIcon: Archive, keywords: ["backup", "config", "export", "download", "github", "restore"], path: "Backups" },
   { id: "terminal", label: "Terminal", category: "Terminal", categoryIcon: Terminal, keywords: ["terminal", "ssh", "cli", "command", "console", "shell"], path: "Terminal" },
 ]
 
