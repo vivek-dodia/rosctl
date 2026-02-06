@@ -47,9 +47,11 @@ import {
   Bluetooth,
   Archive,
   Pencil,
+  PanelLeft,
 } from "lucide-react"
 import { useState, useMemo } from "react"
 import { useSettings } from "@/contexts/settings-context"
+import { useSidebar } from "@/components/sidebar-provider"
 
 export interface NavItem {
   icon: React.ElementType
@@ -286,6 +288,7 @@ interface DeviceSidebarProps {
 export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled = false, canManageDevices = false, isAgentMode = false }: DeviceSidebarProps) {
   const [expandedItems, setExpandedItems] = useState<string[]>([])
   const { isMenuVisible } = useSettings()
+  const { collapsed, toggle } = useSidebar()
 
   const toggleExpand = (id: string) => {
     if (expandedItems.includes(id)) {
@@ -427,12 +430,21 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   // For agent mode, show nav with supported sections enabled
   if (isAgentMode) {
     return (
-      <aside className="sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden w-44">
+      <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-[width] duration-200 ease-out ${collapsed ? "w-14" : "w-44"}`}>
         <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
+          {/* Toggle button */}
+          <button
+            onClick={toggle}
+            className={`w-full flex items-center py-2 rounded-md transition-colors duration-150 text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02] ${collapsed ? "justify-center" : "gap-2.5 px-2.5"}`}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <PanelLeft className={`h-5 w-5 flex-shrink-0 transition-transform duration-200 ease-out ${collapsed ? "rotate-0" : "rotate-180"}`} />
+          </button>
+
           {/* Agent Mode Badge */}
-          <div className="flex items-center gap-2 px-3 py-2 text-muted-foreground text-sm mb-2">
-            <Radio className="h-4 w-4" />
-            <span>Agent Mode</span>
+          <div className={`flex items-center gap-2 px-3 py-2 text-muted-foreground text-sm mb-2 ${collapsed ? "justify-center" : ""}`}>
+            <Radio className="h-4 w-4 flex-shrink-0" />
+            <span className={`transition-[opacity,transform] duration-200 ease-out ${collapsed ? "opacity-0 scale-95 w-0 overflow-hidden" : "opacity-100 scale-100"}`}>Agent Mode</span>
           </div>
 
           {/* Show all visible nav items, enable those that work with agent fetch */}
@@ -458,7 +470,14 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
               <div key={item.id}>
                 <button
                   onClick={() => {
-                    if (hasChildren && hasEnabledChildren) {
+                    if (collapsed) {
+                      // When collapsed, navigate directly to first child or the item itself
+                      if (hasEnabledChildren && enabledChildren && enabledChildren.length > 0) {
+                        onSectionChange(enabledChildren[0].id)
+                      } else if (isEnabled || (isTerminal && terminalEnabled)) {
+                        onSectionChange(item.id)
+                      }
+                    } else if (hasChildren && hasEnabledChildren) {
                       toggleExpand(item.id)
                       // Also navigate to the first enabled child
                       if (enabledChildren && enabledChildren.length > 0) {
@@ -469,28 +488,29 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                     }
                   }}
                   disabled={!isEnabled && !hasEnabledChildren && !(isTerminal && terminalEnabled)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors duration-150 text-left w-full ${
+                  title={collapsed ? item.label : undefined}
+                  className={`flex items-center gap-2.5 py-2 rounded-md transition-colors duration-150 text-left w-full ${
                     isActive
                       ? "bg-foreground/[0.03] text-foreground"
                       : !isEnabled && !hasEnabledChildren
                       ? "text-muted-foreground/40 cursor-default"
                       : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
-                  }`}
+                  } ${collapsed ? "justify-center" : "px-3"}`}
                 >
                   <item.icon className="h-5 w-5 flex-shrink-0" />
-                  <span className="text-sm flex-1 whitespace-nowrap">{item.label}</span>
-                  {(item.hasCrud || item.children?.some(child => child.hasCrud)) && (
+                  <span className={`text-sm flex-1 whitespace-nowrap transition-[opacity,transform] duration-200 ease-out ${collapsed ? "opacity-0 scale-95 w-0 overflow-hidden" : "opacity-100 scale-100"}`}>{item.label}</span>
+                  {!collapsed && (item.hasCrud || item.children?.some(child => child.hasCrud)) && (
                     <Pencil className="h-3 w-3 text-muted-foreground/50" />
                   )}
-                  {isTerminal && !terminalEnabled && (
+                  {!collapsed && isTerminal && !terminalEnabled && (
                     <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
                   )}
-                  {hasEnabledChildren && (
+                  {!collapsed && hasEnabledChildren && (
                     <ChevronDown className={`h-3 w-3 transition-transform duration-200 ease-out ${isExpanded ? "rotate-0" : "-rotate-90"}`} />
                   )}
                 </button>
 
-                {hasEnabledChildren && (
+                {!collapsed && hasEnabledChildren && (
                   <div
                     className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
                       isExpanded ? "max-h-[500px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
@@ -523,8 +543,17 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   }
 
   return (
-    <aside className="sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden w-44">
+    <aside className={`sticky top-14 h-[calc(100vh-4.5rem)] bg-card rounded-lg hidden md:flex flex-col overflow-hidden transition-[width] duration-200 ease-out ${collapsed ? "w-14" : "w-44"}`}>
       <nav className="flex flex-col flex-1 overflow-y-auto p-2 no-scrollbar gap-0.5">
+        {/* Toggle button */}
+        <button
+          onClick={toggle}
+          className={`w-full flex items-center py-2 rounded-md transition-colors duration-150 text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02] ${collapsed ? "justify-center" : "gap-2.5 px-2.5"}`}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          <PanelLeft className={`h-5 w-5 flex-shrink-0 transition-transform duration-200 ease-out ${collapsed ? "rotate-0" : "rotate-180"}`} />
+        </button>
+
         {visibleNavItems.map((item) => {
           const isExpanded = expandedItems.includes(item.id)
           const isActive = activeSection === item.id || activeSection.startsWith(`${item.id}-`) ||
@@ -543,7 +572,14 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
             <div key={item.id}>
               <button
                 onClick={() => {
-                  if (hasChildren) {
+                  if (collapsed) {
+                    // When collapsed, navigate directly to first child or the item itself
+                    if (hasChildren && filteredChildren && filteredChildren.length > 0) {
+                      onSectionChange(filteredChildren[0].id)
+                    } else if (!isDisabled) {
+                      onSectionChange(item.id)
+                    }
+                  } else if (hasChildren) {
                     toggleExpand(item.id)
                     // Also navigate to the first child
                     if (filteredChildren && filteredChildren.length > 0) {
@@ -553,51 +589,54 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
                     onSectionChange(item.id)
                   }
                 }}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-md transition-colors duration-150 text-left w-full ${
+                title={collapsed ? item.label : undefined}
+                className={`flex items-center gap-2.5 py-2 rounded-md transition-colors duration-150 text-left w-full ${
                   isActive
                     ? "bg-foreground/[0.03] text-foreground"
                     : isDisabled
                     ? "text-muted-foreground/50"
                     : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
-                }`}
+                } ${collapsed ? "justify-center" : "px-3"}`}
               >
                 <item.icon className="h-5 w-5 flex-shrink-0" />
-                <span className="text-sm flex-1 whitespace-nowrap">
+                <span className={`text-sm flex-1 whitespace-nowrap transition-[opacity,transform] duration-200 ease-out ${collapsed ? "opacity-0 scale-95 w-0 overflow-hidden" : "opacity-100 scale-100"}`}>
                   {item.label}
                 </span>
-                {(item.hasCrud || item.children?.some(child => child.hasCrud)) && (
+                {!collapsed && (item.hasCrud || item.children?.some(child => child.hasCrud)) && (
                   <Pencil className="h-3 w-3 text-muted-foreground/50" />
                 )}
-                {isDisabled && (
+                {!collapsed && isDisabled && (
                   <span className="text-[9px] bg-muted px-1 py-0.5 rounded text-muted-foreground/70">Off</span>
                 )}
-                {hasChildren && (
+                {!collapsed && hasChildren && (
                   <ChevronDown className={`h-3 w-3 transition-transform duration-200 ease-out ${isExpanded ? "rotate-0" : "-rotate-90"}`} />
                 )}
               </button>
 
-              <div
-                className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
-                  hasChildren && isExpanded ? "max-h-[800px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
-                }`}
-              >
-                {filteredChildren?.map((child) => (
-                  <button
-                    key={child.id}
-                    onClick={() => onSectionChange(child.id)}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-md transition-colors duration-150 text-left ${
-                      activeSection === child.id
-                        ? "bg-foreground/[0.03] text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
-                    }`}
-                  >
-                    <span className="text-sm whitespace-nowrap">{child.label}</span>
-                    {child.hasCrud && (
-                      <Pencil className="h-3 w-3 text-muted-foreground/50" />
-                    )}
-                  </button>
-                ))}
-              </div>
+              {!collapsed && (
+                <div
+                  className={`ml-4 flex flex-col gap-0.5 overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${
+                    hasChildren && isExpanded ? "max-h-[800px] opacity-100 mt-1 mb-1" : "max-h-0 opacity-0"
+                  }`}
+                >
+                  {filteredChildren?.map((child) => (
+                    <button
+                      key={child.id}
+                      onClick={() => onSectionChange(child.id)}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-md transition-colors duration-150 text-left ${
+                        activeSection === child.id
+                          ? "bg-foreground/[0.03] text-foreground"
+                          : "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.02]"
+                      }`}
+                    >
+                      <span className="text-sm whitespace-nowrap">{child.label}</span>
+                      {child.hasCrud && (
+                        <Pencil className="h-3 w-3 text-muted-foreground/50" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}
