@@ -76,6 +76,12 @@ export default function DocsPage() {
           <li>
             <span className="text-foreground font-medium">Smart API caching</span> — Request deduplication and tiered caching for faster UI interactions
           </li>
+          <li>
+            <span className="text-foreground font-medium">Permission sets</span> — Granular action-based permissions beyond roles for controlled write access
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Inline interface editing</span> — Edit interface comments and PVID directly from the interfaces table
+          </li>
         </ul>
       </div>
 

@@ -89,7 +89,7 @@ export default function DeviceManagementPage() {
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Interfaces</div>
-            <p className="text-sm text-muted-foreground">Network ports, VLANs, bonding, tunnels</p>
+            <p className="text-sm text-muted-foreground">Network ports, VLANs, bonding, inline comment editing, PVID dropdown</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Bridge</div>
@@ -169,13 +169,16 @@ export default function DeviceManagementPage() {
         <div className="space-y-3">
           <div className="font-medium">Supported Resources:</div>
           <ul className="list-disc list-inside space-y-1 text-muted-foreground">
+            <li>Interfaces - Comments, base interface settings</li>
             <li>VLANs - Create, edit, enable/disable, delete VLAN interfaces</li>
-            <li>Bridges - Manage bridge interfaces and ports</li>
-            <li>IP Addresses - Add, modify, remove IP assignments</li>
-            <li>Firewall Rules - Filter, NAT, mangle, address lists</li>
+            <li>Bridges - Bridge interfaces, ports, VLANs, bonding</li>
+            <li>IP Addresses, Routes, Pools - Network configuration</li>
+            <li>Firewall Rules - Filter, NAT, mangle, raw, address lists</li>
             <li>DHCP - Servers, networks, static leases</li>
+            <li>DNS - Static DNS entries</li>
             <li>Queues - Simple and tree queues</li>
-            <li>Scripts and Schedulers - Automation tasks</li>
+            <li>PPP - Secrets and profiles</li>
+            <li>Scripts, Schedulers, Netwatch - Automation and monitoring</li>
           </ul>
         </div>
         <div className="space-y-3">
@@ -186,6 +189,38 @@ export default function DeviceManagementPage() {
             If there&apos;s a mismatch, the operation is aborted to prevent accidental changes to the wrong device.
           </p>
         </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Inline Interface Editing</h2>
+        <p className="text-muted-foreground leading-7">
+          The Interfaces table supports inline editing for common operations without navigating away from the page:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>Comment Editing</strong> - Click on an interface comment (or &quot;Add comment&quot;) to open a popover with a text input. Save to update, clear the text to remove the comment.</li>
+          <li><strong>PVID Dropdown</strong> - Click the PVID value on bridge port interfaces to select a different VLAN from the dropdown. Available VLANs are populated from the bridge VLAN table with comments shown.</li>
+        </ul>
+        <p className="text-muted-foreground leading-7">
+          When staging mode is enabled, these inline edits are staged for review. Visual indicators (colored dots)
+          show which interfaces have pending or approved staged changes.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Permission Sets</h2>
+        <p className="text-muted-foreground leading-7">
+          Beyond the three basic roles (Superuser, Admin, Viewer), rosctl supports granular permission sets
+          that grant specific write capabilities to users. Permission sets are managed by superusers in Settings.
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li><strong>interfaces:write</strong> - Edit interface comments</li>
+          <li><strong>bridge-ports:write</strong> - Change PVID on bridge ports</li>
+          <li><strong>terminal</strong> - Access SSH terminal</li>
+        </ul>
+        <p className="text-muted-foreground leading-7">
+          For example, the &quot;CX Tech&quot; permission set grants bridge-ports:write and interfaces:write,
+          allowing technicians to change PVID and add interface comments with all changes routed through staging.
+        </p>
       </div>
 
       <div className="space-y-4">

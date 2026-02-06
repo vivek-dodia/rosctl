@@ -151,6 +151,19 @@ PATCH  /api/v1/users/{id}              # Update user
 DELETE /api/v1/users/{id}              # Delete user
 ```
 
+### Permission Sets (Superuser only)
+
+```
+GET    /api/v1/permission-sets              # List all permission sets
+POST   /api/v1/permission-sets              # Create permission set
+GET    /api/v1/permission-sets/{id}         # Get permission set details
+PATCH  /api/v1/permission-sets/{id}         # Update permission set
+DELETE /api/v1/permission-sets/{id}         # Delete permission set
+GET    /api/v1/permission-sets/actions      # List all available permission actions
+```
+
+Permission sets provide granular action-based permissions beyond the three basic roles. A user can be assigned a permission set that grants specific write capabilities (e.g., `bridge-ports:write` for PVID changes, `interfaces:write` for comment editing). Pre-seeded sets: **Superuser** (all actions) and **CX Tech** (bridge-ports:write, interfaces:write).
+
 ### Device Management
 
 ```
@@ -165,6 +178,10 @@ POST   /api/v1/devices/{id}/resource   # CRUD operations on RouterOS resources
 POST   /api/v1/devices/{id}/terminal   # Execute terminal command
 POST   /api/v1/devices/{id}/system/reboot    # Reboot device (admin+)
 POST   /api/v1/devices/{id}/system/shutdown  # Shutdown device (admin+)
+POST   /api/v1/devices/{id}/dns/flush        # Flush DNS cache
+POST   /api/v1/devices/{id}/packages/check   # Check for package updates
+POST   /api/v1/devices/{id}/packages/install # Install package updates
+GET    /api/v1/devices/{id}/interface/{name}/traffic  # Real-time interface traffic
 POST   /api/v1/devices/status/check    # Bulk status check
 ```
 
@@ -270,12 +287,12 @@ POST   /api/v1/devices/{id}/staging/changes      # Stage a new change
 GET    /api/v1/devices/{id}/staging/changes/{id} # Get change details
 PATCH  /api/v1/devices/{id}/staging/changes/{id} # Update pending change (admin+)
 DELETE /api/v1/devices/{id}/staging/changes/{id} # Delete staged change (admin+)
-POST   /api/v1/devices/{id}/staging/approve      # Approve changes (bulk, admin+)
-POST   /api/v1/devices/{id}/staging/reject       # Reject changes (bulk, admin+)
-POST   /api/v1/devices/{id}/staging/execute      # Execute approved changes (admin+)
+POST   /api/v1/devices/{id}/staging/approve      # Approve changes (bulk, superuser only)
+POST   /api/v1/devices/{id}/staging/reject       # Reject changes (bulk, superuser only)
+POST   /api/v1/devices/{id}/staging/execute      # Execute approved changes (superuser only)
 ```
 
-Configuration staging allows queueing changes for review before execution. When staging is enabled on a device, CRUD operations for VLANs, bridges, and other resources are staged instead of immediately applied.
+Configuration staging allows queueing changes for review before execution. When staging is enabled on a device, CRUD operations for VLANs, bridges, interfaces, and other resources are staged instead of immediately applied. Staging approval is restricted to superusers, with an optional "require different approver" setting for peer review.
 
 ### Dashboard
 
@@ -516,6 +533,7 @@ CREATE TABLE devices (
     host            VARCHAR(255),
     api_port        INT DEFAULT 8728,
     api_ssl         BOOLEAN DEFAULT false,
+    api_ssl_verify  BOOLEAN DEFAULT true,   -- Verify SSL certificates
     api_user        VARCHAR(100),
     api_password    VARCHAR(255),           -- Encrypted
     ssh_port        INT DEFAULT 22,
@@ -550,6 +568,10 @@ CREATE TABLE devices (
 
     -- Site assignment
     site_id             INT REFERENCES sites(id),
+
+    -- NetBox integration
+    netbox_id           INT UNIQUE,         -- NetBox device ID
+    device_role         VARCHAR(100),       -- Device role from NetBox
 
     -- Staging settings
     staging_enabled                     BOOLEAN DEFAULT true,   -- Enabled by default
@@ -619,7 +641,8 @@ CREATE TABLE pending_devices (
     ip_address      VARCHAR(45),                     -- Primary IP from NetBox
     platform        VARCHAR(100),                    -- Platform name from NetBox
     netbox_site_name    VARCHAR(100),               -- Site name from NetBox
-    netbox_location     VARCHAR(100)                -- Location (rack/room) from NetBox
+    netbox_location     VARCHAR(100),               -- Location (rack/room) from NetBox
+    device_role         VARCHAR(100)                -- Device role from NetBox
 );
 ```
 
@@ -781,25 +804,49 @@ Credential sets allow reusing credentials when adding devices. When creating a d
 
 ```sql
 CREATE TABLE users (
-    id              SERIAL PRIMARY KEY,
-    uuid            UUID UNIQUE NOT NULL,
-    username        VARCHAR(100) UNIQUE NOT NULL,
-    email           VARCHAR(255) UNIQUE,
-    password_hash   VARCHAR(255) NOT NULL,
-    role            VARCHAR(20) DEFAULT 'viewer',  -- superuser, admin, viewer
-    is_active       BOOLEAN DEFAULT true,
-    created_at      TIMESTAMP DEFAULT NOW(),
-    updated_at      TIMESTAMP DEFAULT NOW()
+    id                  SERIAL PRIMARY KEY,
+    uuid                UUID UNIQUE NOT NULL,
+    username            VARCHAR(100) UNIQUE NOT NULL,
+    email               VARCHAR(255) UNIQUE,
+    password_hash       VARCHAR(255) NOT NULL,
+    role                VARCHAR(20) DEFAULT 'viewer',  -- superuser, admin, viewer
+    is_active           BOOLEAN DEFAULT true,
+    permission_set_id   INT REFERENCES permission_sets(id),  -- Optional granular permissions
+    password_changed_at TIMESTAMP,
+    created_at          TIMESTAMP DEFAULT NOW(),
+    updated_at          TIMESTAMP DEFAULT NOW()
 );
 ```
+
+### Permission Set
+
+```sql
+CREATE TABLE permission_sets (
+    id          SERIAL PRIMARY KEY,
+    uuid        UUID UNIQUE NOT NULL,
+    name        VARCHAR(100) UNIQUE NOT NULL,
+    description VARCHAR(255),
+    actions     JSONB NOT NULL DEFAULT '[]',  -- List of permission action strings
+    created_at  TIMESTAMP DEFAULT NOW(),
+    updated_at  TIMESTAMP DEFAULT NOW()
+);
+```
+
+Permission sets define granular write capabilities as a list of action strings (e.g., `["bridge-ports:write", "interfaces:write"]`). When a user has a permission set assigned, the `canWrite(action)` check returns true for those specific actions. This allows non-admin users to perform specific write operations without full admin privileges.
+
+Pre-seeded permission sets:
+- **Superuser**: All available actions
+- **CX Tech**: `bridge-ports:write` (PVID changes), `interfaces:write` (comment editing)
 
 ### User Roles
 
 | Role | Permissions |
 |------|-------------|
-| **superuser** | Full access: manage users, devices, settings, system operations |
+| **superuser** | Full access: manage users, devices, settings, staging approval, system operations |
 | **admin** | Manage devices, execute commands, reboot/shutdown, update settings |
 | **viewer** | Read-only: view devices and data, no modifications |
+
+Roles can be augmented with permission sets. For example, a viewer with the "CX Tech" permission set can edit PVID and interface comments, with all changes routed through staging for superuser approval.
 
 ## Agent Script Flow
 
@@ -1112,6 +1159,7 @@ Only approved resources can be modified for security:
 
 ```python
 WRITABLE_RESOURCES = [
+    "/interface",
     "/interface/vlan",
     "/interface/bridge",
     "/interface/bridge/port",
@@ -1250,29 +1298,42 @@ This prevents RouterOS API errors (which include the full login command) from ex
                         #   - Hotspot Overview: servers, users, active, walled garden
                         #
                         #   Detailed Sections:
-                        #   - Interfaces (with traffic charts)
+                        #   - Interfaces (with traffic charts, inline comment editing, PVID dropdown)
                         #   - IP Addresses, Routes, ARP, DNS
                         #   - DHCP Server/Client/Leases
-                        #   - Firewall rules, NAT, Mangle, Connections
-                        #   - VPN: WireGuard, IPsec, L2TP, SSTP, OpenVPN, PPP
+                        #   - Firewall rules, NAT, Mangle, Raw, Connections, Address Lists
+                        #   - VPN: WireGuard, IPsec, L2TP, SSTP, OpenVPN, PPP, ZeroTier
                         #   - Routing: BGP, OSPF, Tables, Filters
-                        #   - System Resources, Identity, Users
+                        #   - System Resources, Identity, Users, Clock, NTP, Scheduler
+                        #   - Certificates (read-only display)
                         #   - Neighbors (topology view with React Flow)
                         #   - Logs (full-height scrollable view)
                         #   - Backup, Reboot (admin+)
                         #   - Terminal (SSH, full-height xterm.js)
+                        #   - Hotspot: Servers, Users, Walled Garden, Active sessions
+                        #   - Switch: Chips, Ports, VLANs (hardware switching)
+                        #   - Tools: Netwatch, Graphing, Sniffer, Email, SMS, Files
+                        #   - Containers, Packages, Health
 /enrollment             # Device enrollment (agent mode)
                         #   - Enrollment keys management
                         #   - Pending devices list
                         #   - Adopt/reject actions
 /login                  # Login page (when auth enabled)
-/settings               # System settings
+/settings               # System settings (superuser only)
                         #   - MQTT broker configuration
                         #   - GitHub backup integration
                         #   - SNMP health check settings
-                        #   - Saved credentials (admin+)
-                        #   - User management (superuser only)
+                        #   - NetBox integration settings
+                        #   - Visible menus configuration
+                        #   - Saved credentials
+                        #   - User management with permission set assignment
+                        #   - Permission sets management
                         #   - System logs viewer (filterable, auto-refresh)
+/docs                   # Built-in documentation
+                        #   - Getting Started (installation, quick start)
+                        #   - Connection Modes (direct, MQTT, container agent)
+                        #   - Features (device management, staging, terminal, backups, etc.)
+                        #   - API Reference (auth, devices, staging, sites, commands, backups)
 ```
 
 ## Project Structure
@@ -1296,6 +1357,10 @@ rosctl/
 │   │   │   ├── users.py         # User management
 │   │   │   ├── sites.py         # Site management
 │   │   │   ├── staging.py       # Configuration staging workflow
+│   │   │   ├── backups.py       # Device backup management
+│   │   │   ├── credentials.py  # Saved credential sets
+│   │   │   ├── mac_vendor.py   # MAC vendor/OUI lookup
+│   │   │   ├── permission_sets.py  # Permission set CRUD
 │   │   │   └── deps.py          # Dependencies
 │   │   ├── core/
 │   │   │   ├── security.py      # JWT, encryption
@@ -1308,7 +1373,8 @@ rosctl/
 │   │   │   ├── system_logger.py # Internal system logging
 │   │   │   ├── rate_limiter.py  # API rate limiting config
 │   │   │   ├── netbox_client.py # NetBox API client
-│   │   │   └── netbox_scheduler.py # Background NetBox sync
+│   │   │   ├── netbox_scheduler.py # Background NetBox sync
+│   │   │   └── permissions.py # Permission action definitions
 │   │   ├── models/              # SQLAlchemy models (device, user, staged_change, etc.)
 │   │   └── schemas/             # Pydantic schemas (staging.py, etc.)
 │   ├── Dockerfile
@@ -1318,8 +1384,10 @@ rosctl/
 │   ├── app/
 │   │   ├── page.tsx             # Landing page
 │   │   ├── devices/             # Device list and detail pages
+│   │   ├── docs/                # Built-in documentation (23 pages)
 │   │   ├── enrollment/          # Enrollment page
 │   │   ├── settings/            # Settings pages
+│   │   ├── sites/               # Sites management page
 │   │   └── login/               # Login page
 │   ├── components/
 │   │   ├── terminal.tsx         # xterm.js component
@@ -1328,7 +1396,7 @@ rosctl/
 │   │   ├── edit-device-dialog.tsx
 │   │   ├── settings-logs-section.tsx # System logs viewer
 │   │   ├── sections/            # Device detail sections
-│   │   │   ├── *-overview-section.tsx     # Overview dashboards (9 total)
+│   │   │   ├── *-overview-section.tsx     # Overview dashboards
 │   │   │   ├── bridge-overview-section.tsx  # Bridge stats dashboard
 │   │   │   ├── bridge-ports-section.tsx     # Bridge port management
 │   │   │   ├── bridge-vlans-section.tsx     # Bridge VLAN table
@@ -1338,7 +1406,8 @@ rosctl/
 │   │   │   └── ...              # Other section components
 │   │   └── ui/                  # shadcn/ui components
 │   ├── contexts/
-│   │   └── staging-context.tsx  # Staging mode state management
+│   │   ├── staging-context.tsx  # Staging mode state management
+│   │   └── auth-context.tsx     # Auth state, roles, permission checks
 │   ├── lib/
 │   │   ├── api.ts               # API client (includes staging methods)
 │   │   └── api-cache.ts         # Smart caching with request deduplication

@@ -20,7 +20,10 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **RouterOS API Integration** - Execute commands and view device info
 - **Configuration Management** - CRUD operations for VLANs, bridges, IP addresses, firewall rules, and more with safety guards
 - **Neighbors Topology** - Interactive network topology view showing discovered LLDP/CDP neighbors with React Flow
-- **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer
+- **Configuration Staging** - Stage changes for review before applying to devices. Supports bulk approve/reject/execute with dependency-aware ordering
+- **Permission Sets** - Granular action-based permissions beyond roles. Assign specific write capabilities (e.g., PVID changes, interface comments) to users
+- **Inline Interface Editing** - Edit interface comments and PVID directly from the interfaces table with popover UI
+- **Role-Based Access Control** - Three user roles: Superuser, Admin, Viewer with optional permission set overrides
 - **Section Overviews** - Quick summary dashboards for Interfaces, IP, Firewall, Routing, VPN, Tools, Switch, and Hotspot menus
 - **System Operations** - Reboot and shutdown devices directly from the UI
 - **Device Enrollment** - Self-registration flow for agent mode devices
@@ -42,6 +45,7 @@ RouterOS fleet management controller - manage your MikroTik devices from a centr
 - **Rate Limiting** - API endpoints are rate-limited to prevent abuse (login: 5/min, register: 3/min, commands: 30/min)
 - **CRUD Safety Guards** - Device identity verification (serial + hostname) before any configuration changes
 - **Resource Whitelist** - Only approved RouterOS resources can be modified via CRUD operations
+- **Staging Approval** - Optionally require a different superuser to approve staged changes (peer review)
 - **Audit Logging** - All CRUD operations are logged with device ID, action, and parameters
 
 ## Architecture
@@ -310,11 +314,12 @@ rosctl/
 │   └── alembic/          # Database migrations
 ├── frontend/             # Next.js 15 frontend
 │   ├── app/              # App router pages
-│   │   ├── devices/      # Device list (/devices) and details (/devices/[id])
+│   │   ├── devices/      # Device list, details (/devices/[id]), and staging (/devices/[id]/staging)
+│   │   ├── docs/         # Built-in documentation pages
 │   │   ├── enrollment/   # Device enrollment page
 │   │   └── settings/     # Settings and user management
 │   ├── components/       # React components (shadcn/ui)
-│   │   └── sections/     # 50+ device detail section components
+│   │   └── sections/     # 100+ device detail section components
 │   └── lib/              # API client, utilities
 ├── agent/                # Go container agent
 │   ├── main.go           # Agent entry point
@@ -384,6 +389,27 @@ Once the backend is running:
 | POST | `/api/v1/mac-vendor/lookup/batch` | Batch lookup (max 100 MACs) |
 | GET | `/api/v1/mac-vendor/stats` | OUI database statistics |
 | POST | `/api/v1/mac-vendor/update` | Update OUI database from IEEE |
+| GET | `/api/v1/devices/{id}/staging` | Get device staging settings |
+| PUT | `/api/v1/devices/{id}/staging` | Update staging settings |
+| GET | `/api/v1/devices/{id}/staging/changes` | List staged changes (filterable by status) |
+| POST | `/api/v1/devices/{id}/staging/changes` | Create a staged change |
+| PATCH | `/api/v1/devices/{id}/staging/changes/{cid}` | Update a pending staged change |
+| DELETE | `/api/v1/devices/{id}/staging/changes/{cid}` | Delete a staged change |
+| POST | `/api/v1/devices/{id}/staging/approve` | Bulk approve staged changes (superuser) |
+| POST | `/api/v1/devices/{id}/staging/reject` | Bulk reject staged changes (superuser) |
+| POST | `/api/v1/devices/{id}/staging/execute` | Execute approved changes with dependency ordering |
+| GET | `/api/v1/users/me` | Get current user info with permissions |
+| PUT | `/api/v1/users/{id}` | Update user (superuser only) |
+| DELETE | `/api/v1/users/{id}` | Delete user (superuser only) |
+| GET | `/api/v1/permission-sets` | List permission sets (superuser) |
+| POST | `/api/v1/permission-sets` | Create permission set (superuser) |
+| PATCH | `/api/v1/permission-sets/{id}` | Update permission set (superuser) |
+| DELETE | `/api/v1/permission-sets/{id}` | Delete permission set (superuser) |
+| GET | `/api/v1/permission-sets/actions` | List all available permission actions |
+| POST | `/api/v1/devices/{id}/dns/flush` | Flush device DNS cache |
+| POST | `/api/v1/devices/{id}/packages/check` | Check for package updates |
+| POST | `/api/v1/devices/{id}/packages/install` | Install package updates |
+| GET | `/api/v1/devices/{id}/interface/{name}/traffic` | Real-time interface traffic stats |
 
 ## Development
 
