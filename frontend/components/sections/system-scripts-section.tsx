@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, FileCode, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { SectionError } from "@/components/section-error"
 
 interface ScriptData {
   _index?: string
@@ -65,13 +66,7 @@ export function SystemScriptsSection({ deviceId }: SystemScriptsSectionProps) {
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
-        <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={() => fetchScripts()}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Retry
-        </Button>
-      </div>
+      <SectionError error={error} onRetry={() => fetchScripts()} />
     )
   }
 
