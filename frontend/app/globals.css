@@ -147,35 +147,35 @@
   font-display: swap;
 }
 
-/* Vega theme with blue accent */
+/* Vega theme - warm cream light mode */
 :root {
-  /* Background hierarchy: minimal, clean whites */
-  --background: oklch(0.995 0 0);
+  /* Background hierarchy: warm cream tones */
+  --background: #f0eee6;
   --foreground: oklch(0.2 0 0);
-  --card: oklch(1 0 0);
+  --card: #f6f4ec;
   --card-foreground: oklch(0.2 0 0);
-  --popover: oklch(1 0 0);
+  --popover: #f6f4ec;
   --popover-foreground: oklch(0.2 0 0);
 
   /* Primary - neutral dark */
   --primary: oklch(0.2 0 0);
-  --primary-foreground: oklch(0.99 0 0);
+  --primary-foreground: #f0eee6;
 
-  /* Secondary/muted - barely there */
-  --secondary: oklch(0.985 0 0);
+  /* Secondary/muted - warm tinted */
+  --secondary: #e8e5dd;
   --secondary-foreground: oklch(0.35 0 0);
-  --muted: oklch(0.99 0 0);
+  --muted: #edebe3;
   --muted-foreground: oklch(0.5 0 0);
 
-  /* Accent - whisper soft */
-  --accent: oklch(0.98 0 0);
+  /* Accent - warm */
+  --accent: #e5e2da;
   --accent-foreground: oklch(0.3 0 0);
 
   --destructive: oklch(0.55 0.18 25);
 
-  /* Borders - very light */
-  --border: oklch(0.95 0 0);
-  --input: oklch(0.97 0 0);
+  /* Borders - warm tinted */
+  --border: #dad7cf;
+  --input: #e2dfd7;
   --ring: oklch(0.3 0 0);
 
   --chart-1: oklch(0.809 0.105 251.813);
@@ -185,19 +185,19 @@
   --chart-5: oklch(0.424 0.199 265.638);
   --radius: 0.875rem;
 
-  /* Sidebar - barely tinted */
-  --sidebar: oklch(0.993 0 0);
+  /* Sidebar - warm cream */
+  --sidebar: #eeece4;
   --sidebar-foreground: oklch(0.2 0 0);
   --sidebar-primary: oklch(0.2 0 0);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.98 0 0);
+  --sidebar-primary-foreground: #f0eee6;
+  --sidebar-accent: #e5e2da;
   --sidebar-accent-foreground: oklch(0.3 0 0);
-  --sidebar-border: oklch(0.95 0 0);
+  --sidebar-border: #dad7cf;
   --sidebar-ring: oklch(0.3 0 0);
 
   /* Brand colors */
   --brand-primary: oklch(0.2 0 0);
-  --brand-primary-foreground: #ffffff;
+  --brand-primary-foreground: #f0eee6;
   --success: #22c55e;
   --warning: #f59e0b;
   --error: #ef4444;
@@ -431,28 +431,28 @@
 }
 
 .terminal-container-light .xterm-viewport::-webkit-scrollbar-track {
-  background: oklch(0.995 0 0);
+  background: #f0eee6;
   border-radius: 4px;
 }
 
 .terminal-container-light .xterm-viewport::-webkit-scrollbar-thumb {
-  background: oklch(0.92 0 0);
+  background: #d5d2ca;
   border-radius: 4px;
-  border: 2px solid oklch(0.995 0 0);
+  border: 2px solid #f0eee6;
 }
 
 .terminal-container-light:hover .xterm-viewport::-webkit-scrollbar-thumb {
-  background: oklch(0.88 0 0);
+  background: #c8c5bd;
 }
 
 .terminal-container-light:hover .xterm-viewport::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.84 0 0);
+  background: #bbb8b0;
 }
 
 /* Firefox scrollbar - Light */
 .terminal-container-light .xterm-viewport {
   scrollbar-width: thin;
-  scrollbar-color: oklch(0.88 0 0) oklch(0.995 0 0);
+  scrollbar-color: #c8c5bd #f0eee6;
 }
 
 /* React Flow Topology Styles */
