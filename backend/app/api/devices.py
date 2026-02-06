@@ -62,6 +62,14 @@ def sanitize_error_message(error: str) -> str:
     if "no route to host" in sanitized.lower():
         return "No route to host - check network connectivity"
 
+    # Detect "no such command prefix" - package/feature not available
+    if "no such command prefix" in sanitized.lower():
+        cmd_match = re.search(r"executing command b?'/?([^'/]+)", sanitized)
+        feature = cmd_match.group(1) if cmd_match else None
+        if feature:
+            return f"Feature not available: /{feature} is not supported on this device. The required package may not be installed."
+        return "Feature not available on this device. The required package may not be installed."
+
     return sanitized
 
 
@@ -1867,9 +1875,10 @@ async def terminal_execute(
     except routeros_api.exceptions.RouterOsApiConnectionError as e:
         return TerminalResponse(success=False, error=f"Connection error: {sanitize_error_message(str(e))}")
     except routeros_api.exceptions.RouterOsApiCommunicationError as e:
-        error_msg = sanitize_error_message(str(e))
+        raw_error = str(e)
+        error_msg = sanitize_error_message(raw_error)
         # Clean up common API error messages
-        if "no such command prefix" in error_msg:
+        if "no such command prefix" in raw_error.lower():
             return TerminalResponse(success=False, error=f"Command not found: {command}\nThis menu/feature may not exist on this device.")
         elif "no such item" in error_msg:
             return TerminalResponse(success=False, error="Item not found - check the .id value")

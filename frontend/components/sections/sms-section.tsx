@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, MessageSquare, Inbox, Send, Phone } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
+import { SectionError } from "@/components/section-error"
 
 interface SmsSettings {
   port?: string
@@ -82,13 +83,7 @@ export function SmsSection({ deviceId }: SmsSectionProps) {
 
   if (error) {
     return (
-      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-6 text-center">
-        <p className="text-red-500 mb-4">{error}</p>
-        <Button variant="outline" size="sm" onClick={() => fetchData(activeTab, true)}>
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Retry
-        </Button>
-      </div>
+      <SectionError error={error} onRetry={() => fetchData(activeTab, true)} />
     )
   }
 
