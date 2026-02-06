@@ -38,6 +38,7 @@ const docsNav = [
       { title: "Configuration Backups", href: "/docs/features/backup" },
       { title: "Monitoring", href: "/docs/features/monitoring" },
       { title: "Performance", href: "/docs/features/performance" },
+      { title: "Roles & Permissions", href: "/docs/features/permissions" },
       { title: "NetBox Integration", href: "/docs/features/netbox" },
       { title: "System Logs", href: "/docs/features/system-logs" },
     ],
