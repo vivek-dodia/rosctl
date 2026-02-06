@@ -48,6 +48,7 @@ import {
   Archive,
   Pencil,
   PanelLeft,
+  Workflow,
 } from "lucide-react"
 import { useState, useMemo } from "react"
 import { useSettings } from "@/contexts/settings-context"
@@ -63,6 +64,10 @@ export interface NavItem {
 
 // Menu categories for visual grouping in settings (each menu still toggles independently)
 export const MENU_CATEGORIES: { name: string; menuIds: string[] }[] = [
+  {
+    name: "Flows",
+    menuIds: ["flows-menu"],
+  },
   {
     name: "Network",
     menuIds: ["interfaces-menu", "wireless", "bridge-menu", "switch-menu"],
@@ -90,6 +95,15 @@ export const MENU_CATEGORIES: { name: string; menuIds: string[] }[] = [
 ]
 
 export const navItems: NavItem[] = [
+  {
+    icon: Workflow,
+    label: "Flows",
+    id: "flows-menu",
+    children: [
+      { label: "Overview", id: "flows-overview" },
+      { label: "MAC Trace", id: "flow-mac-trace" },
+    ],
+  },
   {
     icon: Network,
     label: "Interfaces",
@@ -306,6 +320,9 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   // Sections that work with agent mode fetch
   // All sections use RouterOS API, so they all work with agent mode
   const agentEnabledSections = [
+    // Flows
+    "flows-overview",
+    "flow-mac-trace",
     // Main sections
     "interfaces-overview",
     "interfaces",
