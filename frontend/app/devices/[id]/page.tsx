@@ -117,6 +117,8 @@ import { SnifferSection } from "@/components/sections/sniffer-section"
 import { ProfileSection } from "@/components/sections/profile-section"
 import { SystemOverviewSection } from "@/components/sections/system-overview-section"
 import { BackupsSection } from "@/components/sections/backups-section"
+import { FlowsOverviewSection } from "@/components/sections/flows-overview-section"
+import { MacTraceSection } from "@/components/sections/flows/mac-trace-section"
 import { Terminal } from "@/components/terminal"
 import { DeviceCommandPalette } from "@/components/device-command-palette"
 import { api, Device } from "@/lib/api"
@@ -249,6 +251,11 @@ export default function DevicePage() {
     // Agent mode routes commands through WebSocket -> Agent -> Local API
 
     switch (activeSection) {
+      // Flows
+      case "flows-overview":
+        return <FlowsOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
+      case "flow-mac-trace":
+        return <MacTraceSection deviceId={device.id} refreshKey={refreshKey} />
       case "interfaces-overview":
         return <InterfacesOverviewSection deviceId={device.id} onNavigate={setActiveSection} />
       case "interfaces":

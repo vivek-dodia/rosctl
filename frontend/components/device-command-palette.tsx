@@ -34,6 +34,7 @@ import {
   ChevronRight,
   Zap,
   Archive,
+  Workflow,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -58,6 +59,10 @@ interface SearchableMenuItem {
 
 // All menu items with search keywords for better discoverability
 const menuItems: SearchableMenuItem[] = [
+  // Flows
+  { id: "flows-overview", label: "Overview", category: "Flows", categoryIcon: Workflow, keywords: ["flow", "trace", "investigate", "debug", "diagnostic"], path: "Flows → Overview" },
+  { id: "flow-mac-trace", label: "MAC Trace", category: "Flows", categoryIcon: Workflow, keywords: ["mac", "address", "trace", "arp", "dhcp", "bridge", "fdb", "find", "search", "locate"], path: "Flows → MAC Trace" },
+
   // Interfaces
   { id: "interfaces-overview", label: "Overview", category: "Interfaces", categoryIcon: Network, keywords: ["interface", "network", "overview", "summary"], path: "Interfaces → Overview" },
   { id: "interfaces", label: "All Interfaces", category: "Interfaces", categoryIcon: Network, keywords: ["interface", "ethernet", "port", "ether", "sfp", "network"], path: "Interfaces → All" },
