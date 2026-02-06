@@ -70,8 +70,12 @@ export default function StagingPage() {
             <p className="text-sm text-muted-foreground">Add, edit, remove ports from bridges with PVID settings</p>
           </div>
           <div className="p-4 border border-border rounded-lg">
+            <div className="font-medium">Interfaces</div>
+            <p className="text-sm text-muted-foreground">Edit interface comments directly from the interfaces table</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">Other Resources</div>
-            <p className="text-sm text-muted-foreground">IP addresses, firewall rules, DHCP, and more (coming soon)</p>
+            <p className="text-sm text-muted-foreground">IP addresses, firewall rules, DHCP, routes, and more</p>
           </div>
         </div>
       </div>
@@ -161,10 +165,25 @@ export default function StagingPage() {
         <h2 className="text-2xl font-semibold tracking-tight">Require Different Approver</h2>
         <p className="text-muted-foreground leading-7">
           For additional safety, you can enable the &quot;Require Different Approver&quot; setting on a device.
-          When enabled, users cannot approve their own changes - a different admin must review and approve.
+          When enabled, users cannot approve their own changes - a different superuser must review and approve.
         </p>
         <p className="text-muted-foreground leading-7">
           This is useful in team environments where you want peer review of all configuration changes.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Permission Sets & Staging</h2>
+        <p className="text-muted-foreground leading-7">
+          Users with specific permission sets (e.g., CX Tech) can make configuration changes that are
+          automatically routed through staging for superuser approval. For example, a user with the
+          <strong> interfaces:write</strong> permission can edit interface comments, and a user with
+          <strong> bridge-ports:write</strong> can change PVID settings. All such changes are staged
+          for review rather than applied immediately, providing a controlled workflow for non-admin users.
+        </p>
+        <p className="text-muted-foreground leading-7">
+          Only superusers can approve, reject, and execute staged changes. This ensures that all
+          configuration modifications are reviewed by authorized personnel before being applied.
         </p>
       </div>
 

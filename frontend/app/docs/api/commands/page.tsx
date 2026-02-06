@@ -142,13 +142,34 @@ export default function ApiCommandsPage() {
         </p>
         <div className="grid gap-2 md:grid-cols-2">
           <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/interface</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/interface/vlan</code>
           </div>
           <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/interface/bridge</code>
           </div>
           <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/interface/bridge/port</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/interface/bridge/vlan</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/interface/bonding</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/interface/list</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/ip/address</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/route</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/pool</code>
           </div>
           <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/ip/firewall/filter</code>
@@ -157,13 +178,46 @@ export default function ApiCommandsPage() {
             <code className="text-sm font-mono">/ip/firewall/nat</code>
           </div>
           <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/firewall/mangle</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/firewall/raw</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/firewall/address-list</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/dns/static</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/ip/dhcp-server</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/dhcp-server/network</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ip/dhcp-server/lease</code>
           </div>
           <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/queue/simple</code>
           </div>
           <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/queue/tree</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/system/scheduler</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
             <code className="text-sm font-mono">/system/script</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ppp/secret</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/ppp/profile</code>
+          </div>
+          <div className="p-3 border border-border rounded-lg">
+            <code className="text-sm font-mono">/tool/netwatch</code>
           </div>
         </div>
       </div>

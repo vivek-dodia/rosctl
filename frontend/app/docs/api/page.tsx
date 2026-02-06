@@ -264,6 +264,48 @@ Content-Type: application/json
             </div>
             <p className="text-sm text-muted-foreground">Container agent WebSocket connection</p>
           </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/users/me</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Get current user info with effective permissions</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/permission-sets</code>
+            </div>
+            <p className="text-sm text-muted-foreground">List permission sets (superuser only)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/permission-sets</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Create permission set (superuser only)</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/permission-sets/actions</code>
+            </div>
+            <p className="text-sm text-muted-foreground">List all available permission actions</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">POST</span>
+              <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/dns/flush</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Flush device DNS cache</p>
+          </div>
+          <div className="p-4 border border-border rounded-lg">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="px-2 py-0.5 bg-secondary text-foreground text-xs font-mono rounded">GET</span>
+              <code className="text-sm font-mono">/api/v1/devices/{`{id}`}/interface/{`{name}`}/traffic</code>
+            </div>
+            <p className="text-sm text-muted-foreground">Real-time interface traffic statistics</p>
+          </div>
         </div>
       </div>
 
