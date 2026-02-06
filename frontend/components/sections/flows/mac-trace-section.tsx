@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
-import { Search, RefreshCw, Loader2, Globe, Server, Layers, Network, Cable, Tags, FileText } from "lucide-react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { Search, RefreshCw, Loader2, Globe, Server, Layers, Network, Cable, Tags, FileText, Shuffle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -24,6 +24,55 @@ function matchesMac(record: Record<string, any>, normalizedMac: string): boolean
     }
   }
   return false
+}
+
+// Generate +/-1 byte variations of a normalized hex string
+// e.g. "20d0" → ["1fd0", "21d0", "20cf", "20d1"]
+function generateMacVariations(normalizedMac: string): string[] {
+  // Pad to even length so we can split into bytes
+  const hex = normalizedMac.length % 2 === 1 ? "0" + normalizedMac : normalizedMac
+  const bytes: number[] = []
+  for (let i = 0; i < hex.length; i += 2) {
+    bytes.push(parseInt(hex.slice(i, i + 2), 16))
+  }
+
+  const variations = new Set<string>()
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]
+    for (const delta of [-1, 1]) {
+      const varied = b + delta
+      if (varied < 0 || varied > 0xff) continue
+      const newBytes = [...bytes]
+      newBytes[i] = varied
+      const variant = newBytes.map((v) => v.toString(16).padStart(2, "0")).join("")
+      variations.add(variant)
+    }
+  }
+  return [...variations]
+}
+
+// Extract all MAC-like values from a record
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractMacs(record: Record<string, any>): string[] {
+  const macs: string[] = []
+  for (const value of Object.values(record)) {
+    if (typeof value === "string") {
+      // Match MAC-like patterns: at least 4 hex chars with optional separators
+      const normalized = normalizeMac(value)
+      if (/^[0-9a-f]{4,12}$/.test(normalized)) {
+        macs.push(normalized)
+      }
+    }
+  }
+  return macs
+}
+
+interface FuzzyMatch {
+  mac: string          // the actual MAC found in data
+  variation: string    // the variation pattern that matched
+  source: string       // which data source (card title)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  row: Record<string, any>
 }
 
 interface TraceCardConfig {
@@ -131,6 +180,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
   const [macInput, setMacInput] = useState("")
   const [tracing, setTracing] = useState(false)
   const [results, setResults] = useState<TraceResults | null>(null)
+  const [rawData, setRawData] = useState<TraceResults | null>(null)
   const [tracedMac, setTracedMac] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
   const prevRefreshKey = useRef(refreshKey)
@@ -159,6 +209,8 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
         const allData: any[] = resp.success && Array.isArray(resp.data) ? resp.data : []
         newResults[card.id] = allData
       })
+
+      setRawData(newResults)
 
       // MAC-based filtering
       const filteredResults: TraceResults = {}
@@ -240,6 +292,49 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
     ? Object.values(results).reduce((sum, arr) => sum + arr.length, 0)
     : 0
 
+  // Fuzzy MAC variations — scan raw data for +/-1 byte neighbors
+  const fuzzyMatches = useMemo(() => {
+    if (!rawData || !tracedMac) return []
+    const normalized = normalizeMac(tracedMac)
+    if (normalized.length < 4) return [] // need at least 2 bytes for meaningful variations
+
+    const variations = generateMacVariations(normalized)
+    const macSources = ["arp", "dhcp", "bridge-fdb", "interfaces"] as const
+    const cardTitles: Record<string, string> = {
+      "arp": "ARP Table",
+      "dhcp": "DHCP Leases",
+      "bridge-fdb": "Bridge FDB",
+      "interfaces": "Interfaces",
+    }
+
+    const matches: FuzzyMatch[] = []
+    const seen = new Set<string>() // dedupe by mac+source
+
+    for (const variant of variations) {
+      for (const sourceId of macSources) {
+        const rows = rawData[sourceId] || []
+        for (const row of rows) {
+          const rowMacs = extractMacs(row)
+          for (const rowMac of rowMacs) {
+            if (rowMac.includes(variant) && !rowMac.includes(normalized)) {
+              const key = `${rowMac}:${sourceId}`
+              if (!seen.has(key)) {
+                seen.add(key)
+                matches.push({
+                  mac: rowMac,
+                  variation: variant,
+                  source: cardTitles[sourceId] || sourceId,
+                  row,
+                })
+              }
+            }
+          }
+        }
+      }
+    }
+    return matches
+  }, [rawData, tracedMac])
+
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
@@ -310,6 +405,67 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
                 />
               )
             })}
+          </div>
+
+          {/* Fuzzy MAC Variations */}
+          <div className="bg-card rounded-lg overflow-hidden">
+            <div className="flex items-center gap-3 p-4 border-b border-border">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
+                <Shuffle className="h-4 w-4 text-foreground" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-medium text-foreground">Nearby MACs</h3>
+                <p className="text-xs text-muted-foreground">Devices with +/-1 byte variation — useful for multi-interface devices</p>
+              </div>
+              <Badge variant={fuzzyMatches.length > 0 ? "default" : "secondary"}>
+                {fuzzyMatches.length}
+              </Badge>
+            </div>
+
+            {fuzzyMatches.length === 0 ? (
+              <div className="p-6 text-center">
+                <p className="text-sm text-muted-foreground">No nearby MAC variations found</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="text-muted-foreground text-sm border-b border-border">
+                      <th className="p-3 text-left font-medium">MAC Address</th>
+                      <th className="p-3 text-left font-medium">Variation</th>
+                      <th className="p-3 text-left font-medium">Source</th>
+                      <th className="p-3 text-left font-medium">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fuzzyMatches.map((match, idx) => {
+                      // Format the raw MAC for display
+                      const displayMac = match.mac.replace(/(.{2})(?=.)/g, "$1:")
+                      const detail = match.row["address"] || match.row["host-name"] || match.row["name"] || match.row["on-interface"] || "-"
+                      return (
+                        <tr
+                          key={idx}
+                          className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
+                        >
+                          <td className="p-3">
+                            <code className="text-sm text-foreground font-mono">{displayMac}</code>
+                          </td>
+                          <td className="p-3">
+                            <code className="text-xs text-muted-foreground font-mono">{match.variation.replace(/(.{2})(?=.)/g, "$1:")}</code>
+                          </td>
+                          <td className="p-3">
+                            <span className="text-sm text-muted-foreground">{match.source}</span>
+                          </td>
+                          <td className="p-3">
+                            <span className="text-sm text-foreground font-mono">{detail}</span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </>
       )}
