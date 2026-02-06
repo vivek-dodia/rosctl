@@ -168,12 +168,19 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
         filteredResults[cardId] = newResults[cardId].filter((row) => matchesMac(row, normalized))
       }
 
-      // Cross-reference: collect interface names from bridge FDB matches
+      // Cross-reference: collect all interface names associated with this MAC
       const matchedInterfaces = new Set<string>()
+
+      // From bridge FDB: the port where MAC was learned + the bridge itself
       for (const row of filteredResults["bridge-fdb"]) {
         if (row["on-interface"]) matchedInterfaces.add(row["on-interface"])
+        if (row["bridge"]) matchedInterfaces.add(row["bridge"])
       }
-      // Also add interfaces matched by MAC
+      // From ARP: the interface where MAC was seen
+      for (const row of filteredResults["arp"]) {
+        if (row["interface"]) matchedInterfaces.add(row["interface"])
+      }
+      // From interfaces: matched by MAC address
       for (const row of filteredResults["interfaces"]) {
         if (row["name"]) matchedInterfaces.add(row["name"])
       }
@@ -181,18 +188,25 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
       // Filter bridge ports by matched interfaces
       filteredResults["bridge-ports"] = matchedInterfaces.size > 0
         ? newResults["bridge-ports"].filter((row) =>
-            matchedInterfaces.has(row["interface"])
+            matchedInterfaces.has(row["interface"]) || matchedInterfaces.has(row["bridge"])
           )
         : []
 
-      // Filter bridge VLANs by matched interfaces
+      // Helper: check if any matched interface appears in a comma-separated list
+      const listContainsMatchedIface = (list: string) => {
+        const items = list.split(",").map((s) => s.trim())
+        return items.some((item) => matchedInterfaces.has(item))
+      }
+
+      // Filter bridge VLANs by matched interfaces in tagged/untagged lists
       filteredResults["bridge-vlans"] = matchedInterfaces.size > 0
         ? newResults["bridge-vlans"].filter((row) => {
             const tagged = row["tagged"] || ""
             const untagged = row["untagged"] || ""
-            return [...matchedInterfaces].some(
-              (iface) => tagged.includes(iface) || untagged.includes(iface)
-            )
+            const bridge = row["bridge"] || ""
+            return matchedInterfaces.has(bridge) ||
+              listContainsMatchedIface(tagged) ||
+              listContainsMatchedIface(untagged)
           })
         : []
 
