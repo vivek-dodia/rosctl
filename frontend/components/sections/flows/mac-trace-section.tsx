@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio, FileText } from "lucide-react"
+import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio, FileText, AlertTriangle, CircleCheck, CircleX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -461,35 +461,78 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
           </div>
 
           {/* Trace Summary */}
-          <div className="bg-card rounded-lg overflow-hidden">
-            <div className="flex items-center gap-3 p-4 border-b border-border">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
-                <FileText className="h-4 w-4 text-foreground" />
+          {(() => {
+            const summary = buildTraceSummary(result, tracedMac)
+            return (
+              <div className="bg-card rounded-lg overflow-hidden">
+                <div className="flex items-center gap-3 p-4 border-b border-border">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
+                    <FileText className="h-4 w-4 text-foreground" />
+                  </div>
+                  <h3 className="font-medium text-foreground flex-1">Trace Summary</h3>
+                </div>
+
+                {/* Status conclusion */}
+                <div className={`flex items-center gap-3 px-4 py-3 border-b border-border ${
+                  summary.status === "online" ? "bg-green-500/5" :
+                  summary.status === "offline" ? "bg-destructive/5" :
+                  "bg-yellow-500/5"
+                }`}>
+                  {summary.status === "online" ? (
+                    <CircleCheck className="h-4 w-4 text-green-500 flex-shrink-0" />
+                  ) : summary.status === "offline" ? (
+                    <CircleX className="h-4 w-4 text-destructive flex-shrink-0" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 text-yellow-500 flex-shrink-0" />
+                  )}
+                  <p className="text-sm text-foreground font-medium">{summary.statusReason}</p>
+                </div>
+
+                {/* Main summary lines */}
+                <div className="p-4 flex flex-col gap-3">
+                  {summary.lines.map((line, idx) => (
+                    <p key={idx} className="text-sm text-muted-foreground leading-relaxed">{line}</p>
+                  ))}
+                </div>
+
+                {/* Warnings */}
+                {summary.warnings.length > 0 && (
+                  <div className="border-t border-border p-4 flex flex-col gap-2">
+                    {summary.warnings.map((warning, idx) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <AlertTriangle className="h-4 w-4 text-yellow-500 flex-shrink-0 mt-0.5" />
+                        <p className="text-sm text-yellow-600 dark:text-yellow-400 leading-relaxed">{warning}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <h3 className="font-medium text-foreground flex-1">Trace Summary</h3>
-            </div>
-            <div className="p-4 flex flex-col gap-3">
-              {buildTraceSummary(result, tracedMac).map((line, idx) => (
-                <p key={idx} className="text-sm text-muted-foreground leading-relaxed">{line}</p>
-              ))}
-            </div>
-          </div>
+            )
+          })()}
         </div>
       )}
     </div>
   )
 }
 
-function buildTraceSummary(result: TraceResult, tracedMac: string): string[] {
+interface TraceSummary {
+  lines: string[]
+  warnings: string[]
+  status: "online" | "offline" | "uncertain"
+  statusReason: string
+}
+
+function buildTraceSummary(result: TraceResult, tracedMac: string): TraceSummary {
   const lines: string[] = []
+  const warnings: string[] = []
 
   // DHCP summary
   if (result.lease) {
-    const parts = [`The MAC address ${tracedMac} has an active DHCP lease from server "${result.lease.server}"`]
-    if (result.lease.address) parts[0] += ` with IP address ${result.lease.address}`
-    if (result.lease.host_name) parts[0] += ` and hostname "${result.lease.host_name}"`
-    parts[0] += `. The lease status is ${result.lease.status}.`
-    lines.push(parts[0])
+    let line = `The MAC address ${tracedMac} has an active DHCP lease from server "${result.lease.server}"`
+    if (result.lease.address) line += ` with IP address ${result.lease.address}`
+    if (result.lease.host_name) line += ` and hostname "${result.lease.host_name}"`
+    line += `. The lease status is ${result.lease.status}.`
+    lines.push(line)
   } else {
     lines.push(`No DHCP lease was found for ${tracedMac}. This device may be using a static IP configuration, or its lease may have expired.`)
   }
@@ -507,10 +550,17 @@ function buildTraceSummary(result: TraceResult, tracedMac: string): string[] {
     lines.push(`No ARP entry was found for this MAC. The device may not have communicated at Layer 3 recently, or its ARP entry may have timed out.`)
   }
 
-  // Bridge host summary
+  // Bridge host summary with age context (#5)
   if (result.bridgeHost) {
-    const portType = result.bridgeHost.dynamic === "true" ? "dynamically learned" : result.bridgeHost.local === "true" ? "a local" : "a static"
-    lines.push(`The bridge host table shows this MAC is ${portType} entry on physical port ${result.bridgeHost.on_interface}, which is a member of bridge ${result.bridgeHost.bridge}.`)
+    if (result.bridgeHost.dynamic === "true") {
+      lines.push(`The bridge host table shows this MAC is a dynamically learned entry on physical port ${result.bridgeHost.on_interface}, which is a member of bridge ${result.bridgeHost.bridge}. A dynamic entry means the switch recently saw frames from this MAC on this port.`)
+    } else if (result.bridgeHost.local === "true") {
+      lines.push(`The bridge host table shows this MAC as a local entry on ${result.bridgeHost.on_interface} (bridge ${result.bridgeHost.bridge}). A local entry means this is the router's own MAC address on this interface.`)
+    } else if (result.bridgeHost.external === "true") {
+      lines.push(`The bridge host table shows this MAC as an external entry on ${result.bridgeHost.on_interface} (bridge ${result.bridgeHost.bridge}). An external entry means this MAC was learned from another bridge or forwarded from outside the local bridge domain.`)
+    } else {
+      lines.push(`The bridge host table shows this MAC as a static entry on physical port ${result.bridgeHost.on_interface} (bridge ${result.bridgeHost.bridge}). A static entry was manually configured and will persist even if no traffic is seen from this MAC.`)
+    }
   } else {
     lines.push(`This MAC was not found in the bridge host table. The device may not be connected to a bridged port, or the bridge host entry may have aged out.`)
   }
@@ -536,7 +586,80 @@ function buildTraceSummary(result: TraceResult, tracedMac: string): string[] {
     lines.push(`No neighbor was discovered on ${result.physicalPort} via MNDP/LLDP/CDP. The connected device may not support neighbor discovery protocols, or it could be an end-user device (PC, phone, etc.) rather than network equipment.`)
   }
 
-  return lines
+  // Cross-reference checks (#1)
+  if (result.lease && result.arpEntries.length > 0) {
+    const leaseIp = result.lease.address
+    const arpIps = result.arpEntries.map(a => a.address)
+    if (leaseIp && !arpIps.includes(leaseIp)) {
+      warnings.push(`IP mismatch: DHCP lease shows ${leaseIp}, but ARP table has ${arpIps.join(", ")}. The device may have changed IP, or the lease could be stale.`)
+    }
+  }
+
+  // Warnings / anomalies (#6)
+  if (result.lease && result.lease.status === "bound" && result.arpEntries.length === 0) {
+    warnings.push(`DHCP lease is bound but no ARP entry exists. The device may have obtained a lease but hasn't communicated at Layer 3 yet, or its ARP entry has timed out.`)
+  }
+
+  if (result.arpEntries.some(a => !a.status || a.status === "incomplete")) {
+    warnings.push(`One or more ARP entries are incomplete. The device is not responding to ARP requests, which may indicate it is powered off or has a firewall blocking ARP.`)
+  }
+
+  if (result.arpEntries.length > 1) {
+    const uniqueIps = new Set(result.arpEntries.map(a => a.address))
+    if (uniqueIps.size > 1) {
+      warnings.push(`This MAC has ${uniqueIps.size} different IP addresses in the ARP table. This could indicate a multi-homed device, IP conflict, or a device operating across multiple subnets.`)
+    }
+  }
+
+  if (result.neighbor && result.neighbor.mac_address) {
+    const neighborMacNorm = result.neighbor.mac_address.replace(/[:\-.\s]/g, "").toLowerCase()
+    const tracedMacNorm = tracedMac.replace(/[:\-.\s]/g, "").toLowerCase()
+    if (neighborMacNorm !== tracedMacNorm) {
+      warnings.push(`The neighbor on ${result.physicalPort} has MAC ${result.neighbor.mac_address}, which differs from the traced MAC. The traced device is behind the neighbor (${result.neighbor.identity || "unknown"}), not the neighbor itself.`)
+    }
+  }
+
+  if (result.bridgeHost?.external === "true") {
+    warnings.push(`This MAC is marked as external in the bridge host table. It was learned from outside the local bridge domain, possibly via a connected bridge or mesh network.`)
+  }
+
+  if (!result.lease && result.arpEntries.length === 0 && !result.bridgeHost) {
+    warnings.push(`No trace data found at all. The MAC address may be incorrect, the device may have never connected to this router, or all entries have expired.`)
+  }
+
+  // Device status conclusion (#2)
+  let status: "online" | "offline" | "uncertain" = "uncertain"
+  let statusReason = ""
+
+  const hasBoundLease = result.lease?.status === "bound"
+  const hasCompleteArp = result.arpEntries.some(a => a.status === "reachable" || a.status === "stale" || a.status === "permanent")
+  const hasDynamicHost = result.bridgeHost?.dynamic === "true"
+
+  if (hasBoundLease && hasCompleteArp && hasDynamicHost) {
+    status = "online"
+    statusReason = "Device appears online — active DHCP lease, valid ARP entry, and MAC is being learned on the bridge."
+  } else if (hasDynamicHost && (hasBoundLease || hasCompleteArp)) {
+    status = "online"
+    statusReason = "Device appears online — MAC is actively learned on the bridge" + (hasBoundLease ? " with an active DHCP lease." : " with a valid ARP entry.")
+  } else if (hasDynamicHost) {
+    status = "online"
+    statusReason = "Device appears online — MAC is being dynamically learned on the bridge, but has no active DHCP lease or ARP entry. It may be a Layer 2-only device."
+  } else if (!result.lease && result.arpEntries.length === 0 && !result.bridgeHost) {
+    status = "offline"
+    statusReason = "Device appears offline — no DHCP lease, no ARP entry, and no bridge host entry found."
+  } else if (result.bridgeHost?.local === "true") {
+    status = "online"
+    statusReason = "This is a local MAC address belonging to the router itself."
+  } else {
+    status = "uncertain"
+    const signals: string[] = []
+    if (result.lease) signals.push(`DHCP lease (${result.lease.status})`)
+    if (result.arpEntries.length > 0) signals.push(`${result.arpEntries.length} ARP entr${result.arpEntries.length === 1 ? "y" : "ies"}`)
+    if (result.bridgeHost) signals.push(`static bridge host entry`)
+    statusReason = `Device status is uncertain. Found: ${signals.length > 0 ? signals.join(", ") : "minimal data"}. The device may be intermittently connected or the data may be stale.`
+  }
+
+  return { lines, warnings, status, statusReason }
 }
 
 function Field({ label, value, mono, highlight }: { label: string; value: string; mono?: boolean; highlight?: boolean }) {
