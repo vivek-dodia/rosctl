@@ -18,6 +18,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface VlanInterface {
   id?: string
@@ -49,6 +56,8 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [filterInterface, setFilterInterface] = useState<string>("all")
+  const [filterStatus, setFilterStatus] = useState<string>("all")
 
   // Dialog state (only for delete)
   const [deletingVlan, setDeletingVlan] = useState<VlanInterface | null>(null)
@@ -58,8 +67,20 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
-  // Filter vlans based on search query
+  const isRunning = (vlan: VlanInterface) => vlan.running === "true"
+  const isDisabled = (vlan: VlanInterface) => vlan.disabled === "true"
+
+  // Get unique parent interfaces for filter dropdown
+  const uniqueInterfaces = Array.from(new Set(vlans.map(v => v.interface).filter(Boolean))).sort() as string[]
+
+  // Filter vlans based on search query and dropdown filters
   const filteredVlans = vlans.filter(vlan => {
+    if (filterInterface !== "all" && vlan.interface !== filterInterface) return false
+    if (filterStatus !== "all") {
+      if (filterStatus === "running" && !isRunning(vlan)) return false
+      if (filterStatus === "stopped" && (isRunning(vlan) || isDisabled(vlan))) return false
+      if (filterStatus === "disabled" && !isDisabled(vlan)) return false
+    }
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -105,9 +126,6 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
       fetchData(false)
     }
   }, [refreshKey, fetchData])
-
-  const isRunning = (vlan: VlanInterface) => vlan.running === "true"
-  const isDisabled = (vlan: VlanInterface) => vlan.disabled === "true"
 
   const getVlanId = (vlan: VlanInterface | null): string => {
     if (!vlan) return ""
@@ -347,6 +365,30 @@ export function VlansSection({ deviceId, refreshKey }: VlansSectionProps) {
               </button>
             )}
           </div>
+          {uniqueInterfaces.length > 1 && (
+            <Select value={filterInterface} onValueChange={setFilterInterface}>
+              <SelectTrigger size="sm" className="w-auto min-w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Interfaces</SelectItem>
+                {uniqueInterfaces.map(iface => (
+                  <SelectItem key={iface} value={iface}>{iface}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="running">Running</SelectItem>
+              <SelectItem value="stopped">Stopped</SelectItem>
+              <SelectItem value="disabled">Disabled</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {canManageDevices && (

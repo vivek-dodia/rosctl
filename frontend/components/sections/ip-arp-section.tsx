@@ -7,6 +7,13 @@ import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { MacAddress } from "@/components/mac-address"
 import { SectionError } from "@/components/section-error"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface ArpData {
   _index?: string
@@ -32,9 +39,24 @@ export function IpArpSection({ deviceId, refreshKey }: IpArpSectionProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [filterType, setFilterType] = useState<string>("all")
+  const [filterStatus, setFilterStatus] = useState<string>("all")
 
-  // Filter entries based on search query
+  const isDynamic = (entry: ArpData) => entry.dynamic === "true"
+  const isComplete = (entry: ArpData) => entry.complete === "true"
+  const isDHCP = (entry: ArpData) => entry.DHCP === "true"
+
+  // Filter entries based on search query and dropdown filters
   const filteredEntries = entries.filter(entry => {
+    if (filterType !== "all") {
+      if (filterType === "dynamic" && !isDynamic(entry)) return false
+      if (filterType === "static" && isDynamic(entry)) return false
+      if (filterType === "dhcp" && !isDHCP(entry)) return false
+    }
+    if (filterStatus !== "all") {
+      if (filterStatus === "complete" && !isComplete(entry)) return false
+      if (filterStatus === "incomplete" && isComplete(entry)) return false
+    }
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -78,10 +100,6 @@ export function IpArpSection({ deviceId, refreshKey }: IpArpSectionProps) {
     }
   }, [refreshKey, fetchArp])
 
-  const isDynamic = (entry: ArpData) => entry.dynamic === "true"
-  const isComplete = (entry: ArpData) => entry.complete === "true"
-  const isDHCP = (entry: ArpData) => entry.DHCP === "true"
-
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
@@ -120,6 +138,27 @@ export function IpArpSection({ deviceId, refreshKey }: IpArpSectionProps) {
             </button>
           )}
         </div>
+        <Select value={filterType} onValueChange={setFilterType}>
+          <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Types</SelectItem>
+            <SelectItem value="dynamic">Dynamic</SelectItem>
+            <SelectItem value="static">Static</SelectItem>
+            <SelectItem value="dhcp">DHCP</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="complete">Complete</SelectItem>
+            <SelectItem value="incomplete">Incomplete</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="bg-card rounded-lg overflow-hidden">

@@ -18,6 +18,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SectionError } from "@/components/section-error"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface BridgeVlanData {
   id?: string
@@ -48,6 +55,7 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [filterBridge, setFilterBridge] = useState<string>("all")
 
   // Dialog state
   const [deletingVlan, setDeletingVlan] = useState<BridgeVlanData | null>(null)
@@ -57,8 +65,12 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
-  // Filter based on search query
+  // Get unique bridge names for filter dropdown
+  const uniqueBridges = Array.from(new Set(vlans.map(v => v.bridge).filter(Boolean))).sort() as string[]
+
+  // Filter based on search query and bridge filter
   const filteredVlans = vlans.filter(vlan => {
+    if (filterBridge !== "all" && vlan.bridge !== filterBridge) return false
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -284,6 +296,20 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
             </button>
           )}
         </div>
+
+        {uniqueBridges.length > 1 && (
+          <Select value={filterBridge} onValueChange={setFilterBridge}>
+            <SelectTrigger size="sm" className="w-auto min-w-[120px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Bridges</SelectItem>
+              {uniqueBridges.map(bridge => (
+                <SelectItem key={bridge} value={bridge}>{bridge}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         {canManageDevices && selectedIds.size > 0 && (
           <div className="flex items-center gap-2">
