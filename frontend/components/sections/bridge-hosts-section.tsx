@@ -18,6 +18,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SectionError } from "@/components/section-error"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface BridgeHostData {
   id?: string
@@ -295,15 +302,16 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
           )}
         </div>
 
-        <select
-          value={filterInterface}
-          onChange={(e) => setFilterInterface(e.target.value as "all" | "ether" | "sfp")}
-          className="h-9 px-3 text-sm bg-card border border-border rounded-lg text-foreground focus:outline-none focus:ring-1 focus:ring-foreground/20"
-        >
-          <option value="all">All Interfaces</option>
-          <option value="ether">Ether</option>
-          <option value="sfp">SFP</option>
-        </select>
+        <Select value={filterInterface} onValueChange={(v) => setFilterInterface(v as "all" | "ether" | "sfp")}>
+          <SelectTrigger size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Interfaces</SelectItem>
+            <SelectItem value="ether">Ether</SelectItem>
+            <SelectItem value="sfp">SFP</SelectItem>
+          </SelectContent>
+        </Select>
 
         {canManageDevices && selectedIds.size > 0 && (
           <div className="flex items-center gap-2">
