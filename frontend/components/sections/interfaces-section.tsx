@@ -114,11 +114,12 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
   // Filter interfaces based on search query and dropdown filters
   const filteredInterfaces = interfaces.filter(iface => {
     if (filterType !== "all") {
+      const name = (iface.name || "").toLowerCase()
       const t = (iface.type || "").toLowerCase()
-      if (filterType === "ether" && t !== "ether") return false
+      if (filterType === "ether" && !name.startsWith("ether")) return false
+      if (filterType === "sfp" && !name.startsWith("sfp")) return false
       if (filterType === "vlan" && t !== "vlan") return false
       if (filterType === "bridge" && t !== "bridge") return false
-      if (filterType === "sfp" && !t.startsWith("sfp")) return false
       if (filterType === "wlan" && t !== "wlan" && t !== "wireless") return false
     }
     if (filterStatus !== "all") {
