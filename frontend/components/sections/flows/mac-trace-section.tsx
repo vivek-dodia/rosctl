@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Search, RefreshCw, Loader2, Server, Layers, Tags, CheckCircle2, XCircle, ArrowDown } from "lucide-react"
+import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -14,11 +14,6 @@ interface MacTraceSectionProps {
 // Normalize MAC: strip separators, lowercase
 function normalizeMac(mac: string): string {
   return mac.replace(/[:\-.\s]/g, "").toLowerCase()
-}
-
-// Format normalized hex as colon-separated MAC
-function formatMac(hex: string): string {
-  return hex.replace(/(.{2})(?=.)/g, "$1:").toUpperCase()
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,6 +36,14 @@ interface DhcpLease {
   type?: string
 }
 
+interface ArpEntry {
+  address: string
+  mac_address: string
+  interface: string
+  status: string
+  published: string
+}
+
 interface BridgeHost {
   mac_address: string
   on_interface: string
@@ -51,15 +54,9 @@ interface BridgeHost {
   external?: string
 }
 
-interface BridgeVlan {
-  bridge: string
-  vlan_ids: string
-  tagged: string
-  untagged: string
-}
-
 interface TraceResult {
   lease: DhcpLease | null
+  arpEntries: ArpEntry[]
   bridgeHost: BridgeHost | null
   vlans: { vlanId: string; tagged: boolean }[]
   physicalPort: string | null
@@ -87,26 +84,28 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
     setError(null)
 
     try {
-      // Step 1: DHCP Leases — find the lease for this MAC
-      // Step 2: Bridge Hosts — find the physical port
-      // Run these two in parallel since they're independent
-      const [dhcpResp, bridgeHostResp] = await Promise.all([
+      // Steps 1-3 in parallel: DHCP, ARP, Bridge Hosts
+      const [dhcpResp, arpResp, bridgeHostResp] = await Promise.all([
         api.executeCommand(deviceId, "/ip/dhcp-server/lease/print", true).catch(() => ({ success: false, data: [] })),
+        api.executeCommand(deviceId, "/ip/arp/print detail", true).catch(() => ({ success: false, data: [] })),
         api.executeCommand(deviceId, "/interface/bridge/host/print", true).catch(() => ({ success: false, data: [] })),
       ])
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const dhcpData: any[] = dhcpResp.success && Array.isArray(dhcpResp.data) ? dhcpResp.data : []
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const arpData: any[] = arpResp.success && Array.isArray(arpResp.data) ? arpResp.data : []
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const bridgeHostData: any[] = bridgeHostResp.success && Array.isArray(bridgeHostResp.data) ? bridgeHostResp.data : []
 
       const lease = dhcpData.find((row) => matchesMac(row, normalized)) as DhcpLease | undefined
+      const arpEntries = arpData.filter((row) => matchesMac(row, normalized)) as ArpEntry[]
       const bridgeHost = bridgeHostData.find((row) => matchesMac(row, normalized)) as BridgeHost | undefined
 
       const physicalPort = bridgeHost?.on_interface || null
       const bridge = bridgeHost?.bridge || null
 
-      // Step 3: Bridge VLANs — find VLAN membership for the physical port
+      // Step 4: Bridge VLANs — find VLAN membership for the physical port
       let vlans: { vlanId: string; tagged: boolean }[] = []
 
       if (physicalPort) {
@@ -129,6 +128,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
 
       setResult({
         lease: lease || null,
+        arpEntries,
         bridgeHost: bridgeHost || null,
         vlans,
         physicalPort,
@@ -161,8 +161,8 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-foreground">MAC Address Trace</h2>
-          <p className="text-sm text-muted-foreground">Trace a MAC through DHCP, bridge hosts, and VLANs</p>
+          <h2 className="text-lg font-semibold text-foreground">Ethernet - MAC Address Trace</h2>
+          <p className="text-sm text-muted-foreground">Trace a MAC through DHCP, ARP, bridge hosts, and VLANs</p>
         </div>
         {result && (
           <Button variant="outline" size="sm" onClick={() => runTrace(tracedMac)} disabled={tracing}>
@@ -255,7 +255,66 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
             <ArrowDown className="h-4 w-4 text-muted-foreground" />
           </div>
 
-          {/* Step 2: Bridge Host (Physical Port) */}
+          {/* Step 2: ARP Table */}
+          <div className="bg-card rounded-lg overflow-hidden">
+            <div className="flex items-center gap-3 p-4 border-b border-border">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
+                <Globe className="h-4 w-4 text-foreground" />
+              </div>
+              <h3 className="font-medium text-foreground flex-1">ARP Table</h3>
+              <Badge variant={result.arpEntries.length > 0 ? "default" : "secondary"}>
+                {result.arpEntries.length > 0 ? `${result.arpEntries.length} entr${result.arpEntries.length === 1 ? "y" : "ies"}` : "No entries"}
+              </Badge>
+            </div>
+
+            {result.arpEntries.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="text-muted-foreground text-sm border-b border-border">
+                      <th className="p-3 text-left font-medium">IP Address</th>
+                      <th className="p-3 text-left font-medium">Interface</th>
+                      <th className="p-3 text-left font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.arpEntries.map((arp, idx) => (
+                      <tr
+                        key={idx}
+                        className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
+                      >
+                        <td className="p-3">
+                          <code className="text-sm text-foreground font-mono">{arp.address}</code>
+                        </td>
+                        <td className="p-3">
+                          <code className="text-sm text-foreground font-mono">{arp.interface}</code>
+                        </td>
+                        <td className="p-3">
+                          <Badge
+                            variant={arp.status === "reachable" || arp.status === "permanent" ? "default" : "secondary"}
+                            className="text-xs"
+                          >
+                            {arp.status || "-"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-6 text-center">
+                <p className="text-sm text-muted-foreground">No ARP entries found for this MAC</p>
+              </div>
+            )}
+          </div>
+
+          {/* Arrow connector */}
+          <div className="flex justify-center">
+            <ArrowDown className="h-4 w-4 text-muted-foreground" />
+          </div>
+
+          {/* Step 3: Bridge Host (Physical Port) */}
           <div className="bg-card rounded-lg overflow-hidden">
             <div className="flex items-center gap-3 p-4 border-b border-border">
               <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
@@ -289,7 +348,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
             <ArrowDown className="h-4 w-4 text-muted-foreground" />
           </div>
 
-          {/* Step 3: VLAN Membership */}
+          {/* Step 4: VLAN Membership */}
           <div className="bg-card rounded-lg overflow-hidden">
             <div className="flex items-center gap-3 p-4 border-b border-border">
               <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">

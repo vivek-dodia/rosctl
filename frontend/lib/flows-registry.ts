@@ -20,8 +20,8 @@ function isValidMacInput(value: string): boolean {
 export const flows: FlowDefinition[] = [
   {
     id: "mac-trace",
-    name: "MAC Address Trace",
-    description: "Trace a MAC address across ARP, DHCP, bridge tables, interfaces, VLANs, and logs to locate a device on the network.",
+    name: "Ethernet - MAC Address Trace",
+    description: "Trace a MAC address across ARP, DHCP, bridge hosts, and VLANs to locate a device on the network.",
     icon: Search,
     inputType: "text",
     inputPlaceholder: "Enter MAC address (e.g. AA:BB:CC:DD:EE:FF)",
