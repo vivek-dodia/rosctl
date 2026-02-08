@@ -34,16 +34,16 @@ function matchesMac(record: Record<string, any>, normalizedMac: string): boolean
 interface DhcpLease {
   status: string
   address: string
-  "mac-address": string
-  "host-name": string
+  mac_address: string
+  host_name: string
   server: string
-  "expires-after"?: string
+  expires_after?: string
   type?: string
 }
 
 interface BridgeHost {
-  "mac-address": string
-  "on-interface": string
+  mac_address: string
+  on_interface: string
   bridge: string
   vid?: string
   age?: string
@@ -52,7 +52,7 @@ interface BridgeHost {
 
 interface BridgeVlan {
   bridge: string
-  "vlan-ids": string
+  vlan_ids: string
   tagged: string
   untagged: string
 }
@@ -102,7 +102,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
       const lease = dhcpData.find((row) => matchesMac(row, normalized)) as DhcpLease | undefined
       const bridgeHost = bridgeHostData.find((row) => matchesMac(row, normalized)) as BridgeHost | undefined
 
-      const physicalPort = bridgeHost?.["on-interface"] || null
+      const physicalPort = bridgeHost?.on_interface || null
       const bridge = bridgeHost?.bridge || null
 
       // Step 3: Bridge VLANs — find VLAN membership for the physical port
@@ -116,7 +116,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
         for (const row of vlanData) {
           const tagged = (row["tagged"] || "").split(",").map((s: string) => s.trim())
           const untagged = (row["untagged"] || "").split(",").map((s: string) => s.trim())
-          const vlanIds = row["vlan-ids"] || ""
+          const vlanIds = row["vlan_ids"] || ""
 
           if (tagged.includes(physicalPort)) {
             vlans.push({ vlanId: vlanIds, tagged: true })
@@ -237,8 +237,8 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
               <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <Field label="Status" value={result.lease.status} highlight={result.lease.status === "bound"} />
                 <Field label="IP Address" value={result.lease.address} mono />
-                <Field label="MAC" value={result.lease["mac-address"]} mono />
-                <Field label="Hostname" value={result.lease["host-name"] || "-"} />
+                <Field label="MAC" value={result.lease.mac_address} mono />
+                <Field label="Hostname" value={result.lease.host_name || "-"} />
                 <Field label="DHCP Server" value={result.lease.server} />
                 <Field label="Type" value={result.lease.type || "-"} />
               </div>
@@ -270,9 +270,9 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
 
             {result.bridgeHost ? (
               <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <Field label="Physical Port" value={result.bridgeHost["on-interface"]} mono highlight />
+                <Field label="Physical Port" value={result.bridgeHost.on_interface} mono highlight />
                 <Field label="Bridge" value={result.bridgeHost.bridge} mono />
-                <Field label="MAC" value={result.bridgeHost["mac-address"]} mono />
+                <Field label="MAC" value={result.bridgeHost.mac_address} mono />
                 <Field label="VLAN ID" value={result.bridgeHost.vid || "-"} />
                 <Field label="Age" value={result.bridgeHost.age || "-"} />
                 <Field label="Type" value={result.bridgeHost.type || "-"} />
