@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio } from "lucide-react"
+import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -454,10 +454,89 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
               </div>
             )}
           </div>
+
+          {/* Arrow connector */}
+          <div className="flex justify-center">
+            <ArrowDown className="h-4 w-4 text-muted-foreground" />
+          </div>
+
+          {/* Trace Summary */}
+          <div className="bg-card rounded-lg overflow-hidden">
+            <div className="flex items-center gap-3 p-4 border-b border-border">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
+                <FileText className="h-4 w-4 text-foreground" />
+              </div>
+              <h3 className="font-medium text-foreground flex-1">Trace Summary</h3>
+            </div>
+            <div className="p-4 flex flex-col gap-3">
+              {buildTraceSummary(result, tracedMac).map((line, idx) => (
+                <p key={idx} className="text-sm text-muted-foreground leading-relaxed">{line}</p>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
   )
+}
+
+function buildTraceSummary(result: TraceResult, tracedMac: string): string[] {
+  const lines: string[] = []
+
+  // DHCP summary
+  if (result.lease) {
+    const parts = [`The MAC address ${tracedMac} has an active DHCP lease from server "${result.lease.server}"`]
+    if (result.lease.address) parts[0] += ` with IP address ${result.lease.address}`
+    if (result.lease.host_name) parts[0] += ` and hostname "${result.lease.host_name}"`
+    parts[0] += `. The lease status is ${result.lease.status}.`
+    lines.push(parts[0])
+  } else {
+    lines.push(`No DHCP lease was found for ${tracedMac}. This device may be using a static IP configuration, or its lease may have expired.`)
+  }
+
+  // ARP summary
+  if (result.arpEntries.length > 0) {
+    if (result.arpEntries.length === 1) {
+      const arp = result.arpEntries[0]
+      lines.push(`The ARP table shows this MAC resolving to ${arp.address} on interface ${arp.interface} (${arp.status || "unknown status"}).`)
+    } else {
+      const ips = result.arpEntries.map(a => a.address).join(", ")
+      lines.push(`The ARP table has ${result.arpEntries.length} entries for this MAC across IPs: ${ips}. Multiple ARP entries may indicate the device has multiple IP addresses or is present on multiple subnets.`)
+    }
+  } else {
+    lines.push(`No ARP entry was found for this MAC. The device may not have communicated at Layer 3 recently, or its ARP entry may have timed out.`)
+  }
+
+  // Bridge host summary
+  if (result.bridgeHost) {
+    const portType = result.bridgeHost.dynamic === "true" ? "dynamically learned" : result.bridgeHost.local === "true" ? "a local" : "a static"
+    lines.push(`The bridge host table shows this MAC is ${portType} entry on physical port ${result.bridgeHost.on_interface}, which is a member of bridge ${result.bridgeHost.bridge}.`)
+  } else {
+    lines.push(`This MAC was not found in the bridge host table. The device may not be connected to a bridged port, or the bridge host entry may have aged out.`)
+  }
+
+  // VLAN summary
+  if (result.physicalPort && result.vlans.length > 0) {
+    const tagged = result.vlans.filter(v => v.tagged).map(v => v.vlanId)
+    const untagged = result.vlans.filter(v => !v.tagged).map(v => v.vlanId)
+    const parts: string[] = []
+    if (untagged.length > 0) parts.push(`untagged on VLAN ${untagged.join(", ")}`)
+    if (tagged.length > 0) parts.push(`tagged on VLAN${tagged.length > 1 ? "s" : ""} ${tagged.join(", ")}`)
+    lines.push(`Port ${result.physicalPort} is ${parts.join(" and ")}. ${untagged.length > 0 ? `Traffic from this device arrives untagged and is assigned to VLAN ${untagged[0]}.` : "All traffic on this port is tagged."}`)
+  } else if (result.physicalPort) {
+    lines.push(`No VLAN membership was found for ${result.physicalPort}. Bridge VLAN filtering may not be enabled, or the port may use the default VLAN.`)
+  }
+
+  // Neighbor summary
+  if (result.neighbor) {
+    const n = result.neighbor
+    const ip = n.address4 || n.address || "unknown IP"
+    lines.push(`The upstream device on ${result.physicalPort} is "${n.identity || "unknown"}" (${n.board || "unknown board"}, ${n.platform || "unknown platform"}, version ${n.version || "unknown"}), reachable at ${ip}. This means the traced MAC is behind or directly on this neighboring device.`)
+  } else if (result.physicalPort) {
+    lines.push(`No neighbor was discovered on ${result.physicalPort} via MNDP/LLDP/CDP. The connected device may not support neighbor discovery protocols, or it could be an end-user device (PC, phone, etc.) rather than network equipment.`)
+  }
+
+  return lines
 }
 
 function Field({ label, value, mono, highlight }: { label: string; value: string; mono?: boolean; highlight?: boolean }) {
