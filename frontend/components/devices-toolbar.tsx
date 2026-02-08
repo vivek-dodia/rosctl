@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Search, RotateCw, Download, Upload, Plus, Building2, Columns3, Check } from "lucide-react"
+import { Search, RotateCw, Download, Upload, Plus, Building2, Columns3, Check, Shield } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
 import { AddDeviceDialog } from "@/components/add-device-dialog"
@@ -17,6 +17,9 @@ interface DevicesToolbarProps {
   siteFilter: number | null
   onSiteChange: (siteId: number | null) => void
   sites: Site[]
+  roleFilter: string
+  onRoleChange: (role: string) => void
+  roles: string[]
   selectedCount: number
   onBulkAction: (action: string) => void
   onDeviceAdded?: () => void
@@ -32,6 +35,9 @@ export function DevicesToolbar({
   siteFilter,
   onSiteChange,
   sites,
+  roleFilter,
+  onRoleChange,
+  roles,
   selectedCount,
   onBulkAction,
   onDeviceAdded,
@@ -110,6 +116,29 @@ export function DevicesToolbar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Role Filter */}
+        {roles.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                <Shield className="h-4 w-4 mr-1.5" />
+                {roleFilter === "all" ? "All Roles" : roleFilter}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onClick={() => onRoleChange("all")}>
+                All Roles
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {roles.map((role) => (
+                <DropdownMenuItem key={role} onClick={() => onRoleChange(role)}>
+                  <span className="capitalize">{role}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
 
       {/* Actions */}
