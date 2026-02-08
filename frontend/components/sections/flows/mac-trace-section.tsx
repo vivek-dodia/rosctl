@@ -121,13 +121,13 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
       const physicalPort = bridgeHost?.on_interface || null
       const bridge = bridgeHost?.bridge || null
 
-      // Find neighbor on the same physical port or bridge
+      // Find neighbor on the same physical port
       // RouterOS neighbor interface field may contain comma-separated values (e.g. "sfp-sfpplus11,BR-CGNAT")
-      // or just the bridge name, so check if any part matches
+      // Only match on physical port name, not bridge name, to avoid false matches
       const neighbor = physicalPort
         ? (neighborData.find((n: Neighbor) => {
             const ifaces = (n.interface || "").split(",").map((s: string) => s.trim())
-            return ifaces.includes(physicalPort) || (bridge && ifaces.includes(bridge))
+            return ifaces.includes(physicalPort)
           }) as Neighbor | undefined) || null
         : null
 
