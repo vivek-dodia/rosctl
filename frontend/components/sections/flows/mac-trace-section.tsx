@@ -46,8 +46,9 @@ interface BridgeHost {
   on_interface: string
   bridge: string
   vid?: string
-  age?: string
-  type?: string
+  dynamic?: string
+  local?: string
+  external?: string
 }
 
 interface BridgeVlan {
@@ -274,8 +275,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
                 <Field label="Bridge" value={result.bridgeHost.bridge} mono />
                 <Field label="MAC" value={result.bridgeHost.mac_address} mono />
                 <Field label="VLAN ID" value={result.bridgeHost.vid || "-"} />
-                <Field label="Age" value={result.bridgeHost.age || "-"} />
-                <Field label="Type" value={result.bridgeHost.type || "-"} />
+                <Field label="Type" value={result.bridgeHost.dynamic === "true" ? "Dynamic" : result.bridgeHost.local === "true" ? "Local" : result.bridgeHost.external === "true" ? "External" : "Static"} />
               </div>
             ) : (
               <div className="p-6 text-center">
