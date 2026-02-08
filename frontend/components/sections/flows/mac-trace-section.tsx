@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown } from "lucide-react"
+import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -54,10 +54,23 @@ interface BridgeHost {
   external?: string
 }
 
+interface Neighbor {
+  identity?: string
+  address?: string
+  address4?: string
+  mac_address?: string
+  interface?: string
+  board?: string
+  platform?: string
+  version?: string
+  discovered_by?: string
+}
+
 interface TraceResult {
   lease: DhcpLease | null
   arpEntries: ArpEntry[]
   bridgeHost: BridgeHost | null
+  neighbor: Neighbor | null
   vlans: { vlanId: string; tagged: boolean }[]
   physicalPort: string | null
   bridge: string | null
@@ -84,11 +97,12 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
     setError(null)
 
     try {
-      // Steps 1-3 in parallel: DHCP, ARP, Bridge Hosts
-      const [dhcpResp, arpResp, bridgeHostResp] = await Promise.all([
+      // Steps 1-4 in parallel: DHCP, ARP, Bridge Hosts, Neighbors
+      const [dhcpResp, arpResp, bridgeHostResp, neighborResp] = await Promise.all([
         api.executeCommand(deviceId, "/ip/dhcp-server/lease/print", true).catch(() => ({ success: false, data: [] })),
         api.executeCommand(deviceId, "/ip/arp/print detail", true).catch(() => ({ success: false, data: [] })),
         api.executeCommand(deviceId, "/interface/bridge/host/print", true).catch(() => ({ success: false, data: [] })),
+        api.executeCommand(deviceId, "/ip/neighbor/print detail", true).catch(() => ({ success: false, data: [] })),
       ])
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -97,6 +111,8 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
       const arpData: any[] = arpResp.success && Array.isArray(arpResp.data) ? arpResp.data : []
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const bridgeHostData: any[] = bridgeHostResp.success && Array.isArray(bridgeHostResp.data) ? bridgeHostResp.data : []
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const neighborData: any[] = neighborResp.success && Array.isArray(neighborResp.data) ? neighborResp.data : []
 
       const lease = dhcpData.find((row) => matchesMac(row, normalized)) as DhcpLease | undefined
       const arpEntries = arpData.filter((row) => matchesMac(row, normalized)) as ArpEntry[]
@@ -104,6 +120,11 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
 
       const physicalPort = bridgeHost?.on_interface || null
       const bridge = bridgeHost?.bridge || null
+
+      // Find neighbor on the same physical port
+      const neighbor = physicalPort
+        ? (neighborData.find((n: Neighbor) => n.interface === physicalPort) as Neighbor | undefined) || null
+        : null
 
       // Step 4: Bridge VLANs — find VLAN membership for the physical port
       let vlans: { vlanId: string; tagged: boolean }[] = []
@@ -130,6 +151,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
         lease: lease || null,
         arpEntries,
         bridgeHost: bridgeHost || null,
+        neighbor,
         vlans,
         physicalPort,
         bridge,
@@ -336,7 +358,34 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
                 <Field label="VLAN ID" value={result.bridgeHost.vid || "-"} />
                 <Field label="Type" value={result.bridgeHost.dynamic === "true" ? "Dynamic" : result.bridgeHost.local === "true" ? "Local" : result.bridgeHost.external === "true" ? "External" : "Static"} />
               </div>
-            ) : (
+            ) : null}
+
+            {/* Neighbor on same port */}
+            {result.bridgeHost && result.neighbor && (
+              <div className="border-t border-border">
+                <div className="flex items-center gap-3 px-4 py-3 bg-secondary/30">
+                  <Radio className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm font-medium text-foreground">Neighbor on {result.physicalPort}</span>
+                </div>
+                <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <Field label="Identity" value={result.neighbor.identity || "-"} highlight />
+                  <Field label="IP Address" value={result.neighbor.address4 || result.neighbor.address || "-"} mono />
+                  <Field label="MAC" value={result.neighbor.mac_address || "-"} mono />
+                  <Field label="Board" value={result.neighbor.board || "-"} />
+                  <Field label="Platform" value={result.neighbor.platform || "-"} />
+                  <Field label="Version" value={result.neighbor.version || "-"} />
+                </div>
+              </div>
+            )}
+
+            {result.bridgeHost && !result.neighbor && (
+              <div className="border-t border-border px-4 py-3 flex items-center gap-2">
+                <Radio className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm text-muted-foreground">No neighbor discovered on {result.physicalPort}</span>
+              </div>
+            )}
+
+            {!result.bridgeHost && (
               <div className="p-6 text-center">
                 <p className="text-sm text-muted-foreground">MAC not found in bridge host table</p>
               </div>
