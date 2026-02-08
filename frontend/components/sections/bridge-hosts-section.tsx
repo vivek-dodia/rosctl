@@ -50,6 +50,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [filterType, setFilterType] = useState<"all" | "dynamic" | "static" | "local">("all")
+  const [filterInterface, setFilterInterface] = useState<"all" | "ether" | "sfp">("all")
 
   // Dialog state
   const [deletingHost, setDeletingHost] = useState<BridgeHostData | null>(null)
@@ -59,13 +60,20 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
-  // Filter based on search query and type
+  // Filter based on search query, type, and interface type
   const filteredHosts = hosts.filter(host => {
     // Type filter
     if (filterType !== "all") {
       if (filterType === "dynamic" && host.dynamic !== "true") return false
       if (filterType === "static" && (host.dynamic === "true" || host.local === "true")) return false
       if (filterType === "local" && host.local !== "true") return false
+    }
+
+    // Interface type filter
+    if (filterInterface !== "all") {
+      const iface = (host.on_interface || host.interface || "").toLowerCase()
+      if (filterInterface === "ether" && !iface.startsWith("ether")) return false
+      if (filterInterface === "sfp" && !iface.startsWith("sfp")) return false
     }
 
     // Search filter
@@ -266,7 +274,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
         </button>
       </div>
 
-      {/* Search and Bulk Actions */}
+      {/* Search, Interface Filter, and Bulk Actions */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -286,6 +294,16 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
             </button>
           )}
         </div>
+
+        <select
+          value={filterInterface}
+          onChange={(e) => setFilterInterface(e.target.value as "all" | "ether" | "sfp")}
+          className="h-9 px-3 text-sm bg-card border border-border rounded-lg text-foreground focus:outline-none focus:ring-1 focus:ring-foreground/20"
+        >
+          <option value="all">All Interfaces</option>
+          <option value="ether">Ether</option>
+          <option value="sfp">SFP</option>
+        </select>
 
         {canManageDevices && selectedIds.size > 0 && (
           <div className="flex items-center gap-2">
@@ -310,7 +328,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
           <Server className="h-12 w-12 mx-auto mb-4 text-muted-foreground/50" />
           <h3 className="text-lg font-medium text-foreground mb-2">No Bridge Hosts</h3>
           <p className="text-sm text-muted-foreground">
-            {searchQuery || filterType !== "all" ? "No hosts match your filters" : "No MAC addresses learned yet"}
+            {searchQuery || filterType !== "all" || filterInterface !== "all" ? "No hosts match your filters" : "No MAC addresses learned yet"}
           </p>
         </div>
       ) : (
