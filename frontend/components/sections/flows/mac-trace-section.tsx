@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react"
-import { Search, RefreshCw, Loader2, Globe, Server, Layers, Network, Cable, Tags, FileText, Shuffle } from "lucide-react"
+import { useState, useEffect, useCallback, useRef } from "react"
+import { Search, RefreshCw, Loader2, Server, Layers, Tags, CheckCircle2, XCircle, ArrowDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -16,6 +16,11 @@ function normalizeMac(mac: string): string {
   return mac.replace(/[:\-.\s]/g, "").toLowerCase()
 }
 
+// Format normalized hex as colon-separated MAC
+function formatMac(hex: string): string {
+  return hex.replace(/(.{2})(?=.)/g, "$1:").toUpperCase()
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function matchesMac(record: Record<string, any>, normalizedMac: string): boolean {
   for (const value of Object.values(record)) {
@@ -26,162 +31,46 @@ function matchesMac(record: Record<string, any>, normalizedMac: string): boolean
   return false
 }
 
-// Generate +/-1 byte variations of a normalized hex string
-// e.g. "20d0" → ["1fd0", "21d0", "20cf", "20d1"]
-function generateMacVariations(normalizedMac: string): string[] {
-  // Pad to even length so we can split into bytes
-  const hex = normalizedMac.length % 2 === 1 ? "0" + normalizedMac : normalizedMac
-  const bytes: number[] = []
-  for (let i = 0; i < hex.length; i += 2) {
-    bytes.push(parseInt(hex.slice(i, i + 2), 16))
-  }
-
-  const variations = new Set<string>()
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i]
-    for (const delta of [-1, 1]) {
-      const varied = b + delta
-      if (varied < 0 || varied > 0xff) continue
-      const newBytes = [...bytes]
-      newBytes[i] = varied
-      const variant = newBytes.map((v) => v.toString(16).padStart(2, "0")).join("")
-      variations.add(variant)
-    }
-  }
-  return [...variations]
+interface DhcpLease {
+  status: string
+  address: string
+  "mac-address": string
+  "host-name": string
+  server: string
+  "expires-after"?: string
+  type?: string
 }
 
-// Extract all MAC-like values from a record
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function extractMacs(record: Record<string, any>): string[] {
-  const macs: string[] = []
-  for (const value of Object.values(record)) {
-    if (typeof value === "string") {
-      // Match MAC-like patterns: at least 4 hex chars with optional separators
-      const normalized = normalizeMac(value)
-      if (/^[0-9a-f]{4,12}$/.test(normalized)) {
-        macs.push(normalized)
-      }
-    }
-  }
-  return macs
+interface BridgeHost {
+  "mac-address": string
+  "on-interface": string
+  bridge: string
+  vid?: string
+  age?: string
+  type?: string
 }
 
-interface FuzzyMatch {
-  mac: string          // the actual MAC found in data
-  variation: string    // the variation pattern that matched
-  source: string       // which data source (card title)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  row: Record<string, any>
+interface BridgeVlan {
+  bridge: string
+  "vlan-ids": string
+  tagged: string
+  untagged: string
 }
 
-interface TraceCardConfig {
-  id: string
-  title: string
-  icon: React.ElementType
-  command: string
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  columns: { key: string; label: string; render?: (val: any, row: any) => React.ReactNode }[]
+interface TraceResult {
+  lease: DhcpLease | null
+  bridgeHost: BridgeHost | null
+  vlans: { vlanId: string; tagged: boolean }[]
+  physicalPort: string | null
+  bridge: string | null
 }
-
-const TRACE_CARDS: TraceCardConfig[] = [
-  {
-    id: "arp",
-    title: "ARP Table",
-    icon: Globe,
-    command: "/ip/arp/print detail",
-    columns: [
-      { key: "address", label: "IP" },
-      { key: "mac-address", label: "MAC" },
-      { key: "interface", label: "Interface" },
-      { key: "dynamic", label: "Dynamic" },
-    ],
-  },
-  {
-    id: "dhcp",
-    title: "DHCP Leases",
-    icon: Server,
-    command: "/ip/dhcp-server/lease/print",
-    columns: [
-      { key: "address", label: "IP" },
-      { key: "mac-address", label: "MAC" },
-      { key: "host-name", label: "Hostname" },
-      { key: "server", label: "Server" },
-      { key: "status", label: "Status" },
-    ],
-  },
-  {
-    id: "bridge-fdb",
-    title: "Bridge FDB",
-    icon: Layers,
-    command: "/interface/bridge/host/print",
-    columns: [
-      { key: "mac-address", label: "MAC" },
-      { key: "bridge", label: "Bridge" },
-      { key: "on-interface", label: "Port" },
-      { key: "vid", label: "VLAN ID" },
-      { key: "age", label: "Age" },
-    ],
-  },
-  {
-    id: "interfaces",
-    title: "Interfaces",
-    icon: Network,
-    command: "/interface/print detail",
-    columns: [
-      { key: "name", label: "Name" },
-      { key: "type", label: "Type" },
-      { key: "mac-address", label: "MAC" },
-      { key: "running", label: "Running" },
-      { key: "disabled", label: "Disabled" },
-    ],
-  },
-  {
-    id: "bridge-ports",
-    title: "Bridge Ports",
-    icon: Cable,
-    command: "/interface/bridge/port/print detail",
-    columns: [
-      { key: "interface", label: "Interface" },
-      { key: "bridge", label: "Bridge" },
-      { key: "pvid", label: "PVID" },
-      { key: "trusted", label: "Trusted" },
-    ],
-  },
-  {
-    id: "bridge-vlans",
-    title: "Bridge VLANs",
-    icon: Tags,
-    command: "/interface/bridge/vlan/print detail",
-    columns: [
-      { key: "bridge", label: "Bridge" },
-      { key: "vlan-ids", label: "VLAN IDs" },
-      { key: "tagged", label: "Tagged" },
-      { key: "untagged", label: "Untagged" },
-    ],
-  },
-  {
-    id: "logs",
-    title: "Logs",
-    icon: FileText,
-    command: "/log/print",
-    columns: [
-      { key: "time", label: "Time" },
-      { key: "topics", label: "Topics" },
-      { key: "message", label: "Message" },
-    ],
-  },
-]
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type TraceResults = Record<string, any[]>
 
 export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) {
   const [macInput, setMacInput] = useState("")
   const [tracing, setTracing] = useState(false)
-  const [results, setResults] = useState<TraceResults | null>(null)
-  const [rawData, setRawData] = useState<TraceResults | null>(null)
+  const [result, setResult] = useState<TraceResult | null>(null)
   const [tracedMac, setTracedMac] = useState("")
+  const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const prevRefreshKey = useRef(refreshKey)
 
@@ -194,92 +83,70 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
 
     setTracing(true)
     setTracedMac(mac)
+    setError(null)
 
     try {
-      const promises = TRACE_CARDS.map((card) =>
-        api.executeCommand(deviceId, card.command, true).catch(() => ({ success: false, data: [] }))
-      )
+      // Step 1: DHCP Leases — find the lease for this MAC
+      // Step 2: Bridge Hosts — find the physical port
+      // Run these two in parallel since they're independent
+      const [dhcpResp, bridgeHostResp] = await Promise.all([
+        api.executeCommand(deviceId, "/ip/dhcp-server/lease/print", true).catch(() => ({ success: false, data: [] })),
+        api.executeCommand(deviceId, "/interface/bridge/host/print", true).catch(() => ({ success: false, data: [] })),
+      ])
 
-      const responses = await Promise.all(promises)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const dhcpData: any[] = dhcpResp.success && Array.isArray(dhcpResp.data) ? dhcpResp.data : []
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const bridgeHostData: any[] = bridgeHostResp.success && Array.isArray(bridgeHostResp.data) ? bridgeHostResp.data : []
 
-      const newResults: TraceResults = {}
-      TRACE_CARDS.forEach((card, idx) => {
-        const resp = responses[idx]
+      const lease = dhcpData.find((row) => matchesMac(row, normalized)) as DhcpLease | undefined
+      const bridgeHost = bridgeHostData.find((row) => matchesMac(row, normalized)) as BridgeHost | undefined
+
+      const physicalPort = bridgeHost?.["on-interface"] || null
+      const bridge = bridgeHost?.bridge || null
+
+      // Step 3: Bridge VLANs — find VLAN membership for the physical port
+      let vlans: { vlanId: string; tagged: boolean }[] = []
+
+      if (physicalPort) {
+        const vlanResp = await api.executeCommand(deviceId, "/interface/bridge/vlan/print detail", true).catch(() => ({ success: false, data: [] }))
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const allData: any[] = resp.success && Array.isArray(resp.data) ? resp.data : []
-        newResults[card.id] = allData
+        const vlanData: any[] = vlanResp.success && Array.isArray(vlanResp.data) ? vlanResp.data : []
+
+        for (const row of vlanData) {
+          const tagged = (row["tagged"] || "").split(",").map((s: string) => s.trim())
+          const untagged = (row["untagged"] || "").split(",").map((s: string) => s.trim())
+          const vlanIds = row["vlan-ids"] || ""
+
+          if (tagged.includes(physicalPort)) {
+            vlans.push({ vlanId: vlanIds, tagged: true })
+          } else if (untagged.includes(physicalPort)) {
+            vlans.push({ vlanId: vlanIds, tagged: false })
+          }
+        }
+      }
+
+      setResult({
+        lease: lease || null,
+        bridgeHost: bridgeHost || null,
+        vlans,
+        physicalPort,
+        bridge,
       })
-
-      setRawData(newResults)
-
-      // MAC-based filtering
-      const filteredResults: TraceResults = {}
-
-      // Direct MAC match cards
-      for (const cardId of ["arp", "dhcp", "bridge-fdb", "interfaces"]) {
-        filteredResults[cardId] = newResults[cardId].filter((row) => matchesMac(row, normalized))
-      }
-
-      // Cross-reference: collect all interface names associated with this MAC
-      const matchedInterfaces = new Set<string>()
-
-      // From bridge FDB: the port where MAC was learned + the bridge itself
-      for (const row of filteredResults["bridge-fdb"]) {
-        if (row["on-interface"]) matchedInterfaces.add(row["on-interface"])
-        if (row["bridge"]) matchedInterfaces.add(row["bridge"])
-      }
-      // From ARP: the interface where MAC was seen
-      for (const row of filteredResults["arp"]) {
-        if (row["interface"]) matchedInterfaces.add(row["interface"])
-      }
-      // From interfaces: matched by MAC address
-      for (const row of filteredResults["interfaces"]) {
-        if (row["name"]) matchedInterfaces.add(row["name"])
-      }
-
-      // Filter bridge ports by matched interfaces
-      filteredResults["bridge-ports"] = matchedInterfaces.size > 0
-        ? newResults["bridge-ports"].filter((row) =>
-            matchedInterfaces.has(row["interface"]) || matchedInterfaces.has(row["bridge"])
-          )
-        : []
-
-      // Helper: check if any matched interface appears in a comma-separated list
-      const listContainsMatchedIface = (list: string) => {
-        const items = list.split(",").map((s) => s.trim())
-        return items.some((item) => matchedInterfaces.has(item))
-      }
-
-      // Filter bridge VLANs by matched interfaces in tagged/untagged lists
-      filteredResults["bridge-vlans"] = matchedInterfaces.size > 0
-        ? newResults["bridge-vlans"].filter((row) => {
-            const tagged = row["tagged"] || ""
-            const untagged = row["untagged"] || ""
-            const bridge = row["bridge"] || ""
-            return matchedInterfaces.has(bridge) ||
-              listContainsMatchedIface(tagged) ||
-              listContainsMatchedIface(untagged)
-          })
-        : []
-
-      // Filter logs by MAC string
-      filteredResults["logs"] = newResults["logs"].filter((row) => matchesMac(row, normalized))
-
-      setResults(filteredResults)
     } catch {
-      // Individual card errors handled above via .catch()
+      setError("Failed to trace MAC address")
     } finally {
       setTracing(false)
     }
   }, [deviceId])
 
-  // Re-run trace on refreshKey change if already traced
+  // Re-run trace on refreshKey change
   useEffect(() => {
-    if (prevRefreshKey.current !== refreshKey && results && tracedMac) {
+    if (prevRefreshKey.current !== refreshKey && result && tracedMac) {
       prevRefreshKey.current = refreshKey
       runTrace(tracedMac)
     }
-  }, [refreshKey, results, tracedMac, runTrace])
+  }, [refreshKey, result, tracedMac, runTrace])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -288,62 +155,15 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
     }
   }
 
-  const totalMatches = results
-    ? Object.values(results).reduce((sum, arr) => sum + arr.length, 0)
-    : 0
-
-  // Fuzzy MAC variations — scan raw data for +/-1 byte neighbors
-  const fuzzyMatches = useMemo(() => {
-    if (!rawData || !tracedMac) return []
-    const normalized = normalizeMac(tracedMac)
-    if (normalized.length < 4) return [] // need at least 2 bytes for meaningful variations
-
-    const variations = generateMacVariations(normalized)
-    const macSources = ["arp", "dhcp", "bridge-fdb", "interfaces"] as const
-    const cardTitles: Record<string, string> = {
-      "arp": "ARP Table",
-      "dhcp": "DHCP Leases",
-      "bridge-fdb": "Bridge FDB",
-      "interfaces": "Interfaces",
-    }
-
-    const matches: FuzzyMatch[] = []
-    const seen = new Set<string>() // dedupe by mac+source
-
-    for (const variant of variations) {
-      for (const sourceId of macSources) {
-        const rows = rawData[sourceId] || []
-        for (const row of rows) {
-          const rowMacs = extractMacs(row)
-          for (const rowMac of rowMacs) {
-            if (rowMac.includes(variant) && !rowMac.includes(normalized)) {
-              const key = `${rowMac}:${sourceId}`
-              if (!seen.has(key)) {
-                seen.add(key)
-                matches.push({
-                  mac: rowMac,
-                  variation: variant,
-                  source: cardTitles[sourceId] || sourceId,
-                  row,
-                })
-              }
-            }
-          }
-        }
-      }
-    }
-    return matches
-  }, [rawData, tracedMac])
-
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-foreground">MAC Address Trace</h2>
-          <p className="text-sm text-muted-foreground">Search across ARP, DHCP, bridge tables, interfaces, VLANs, and logs</p>
+          <p className="text-sm text-muted-foreground">Trace a MAC through DHCP, bridge hosts, and VLANs</p>
         </div>
-        {results && (
+        {result && (
           <Button variant="outline" size="sm" onClick={() => runTrace(tracedMac)} disabled={tracing}>
             <RefreshCw className={`h-4 w-4 mr-2 ${tracing ? "animate-spin" : ""}`} />
             Refresh
@@ -360,7 +180,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
             type="text"
             value={macInput}
             onChange={(e) => setMacInput(e.target.value)}
-            placeholder="Enter MAC address (e.g. AA:BB:CC:DD:EE:FF)"
+            placeholder="Enter MAC address or partial (e.g. 12:8F)"
             className="w-full pl-10 pr-4 py-2.5 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-foreground/20 font-mono"
             disabled={tracing}
           />
@@ -371,167 +191,169 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
         </Button>
       </form>
 
-      {/* Results */}
-      {tracing && !results && (
+      {/* Loading */}
+      {tracing && !result && (
         <div className="flex items-center justify-center h-48 bg-card rounded-lg">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-6 w-6 animate-spin text-foreground" />
-            <p className="text-sm text-muted-foreground">Querying 7 data sources...</p>
+            <p className="text-sm text-muted-foreground">Tracing MAC address...</p>
           </div>
         </div>
       )}
 
-      {results && (
-        <>
-          {/* Summary */}
+      {/* Error */}
+      {error && (
+        <div className="bg-card rounded-lg p-6 text-center">
+          <XCircle className="h-5 w-5 text-destructive mx-auto mb-2" />
+          <p className="text-sm text-destructive">{error}</p>
+        </div>
+      )}
+
+      {/* Results */}
+      {result && (
+        <div className="flex flex-col gap-3">
+          {/* Traced MAC summary */}
           <div className="flex items-center gap-3 text-sm">
             <span className="text-muted-foreground">
               Traced <code className="bg-secondary px-1.5 py-0.5 rounded font-mono text-foreground">{tracedMac}</code>
             </span>
-            <Badge variant="secondary">{totalMatches} total match{totalMatches !== 1 ? "es" : ""}</Badge>
           </div>
 
-          {/* Result Cards */}
-          <div className="flex flex-col gap-3">
-            {TRACE_CARDS.map((card) => {
-              const data = results[card.id] || []
-              return (
-                <TraceResultCard
-                  key={card.id}
-                  title={card.title}
-                  icon={card.icon}
-                  columns={card.columns}
-                  data={data}
-                />
-              )
-            })}
-          </div>
-
-          {/* Fuzzy MAC Variations */}
+          {/* Step 1: DHCP Lease */}
           <div className="bg-card rounded-lg overflow-hidden">
             <div className="flex items-center gap-3 p-4 border-b border-border">
               <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
-                <Shuffle className="h-4 w-4 text-foreground" />
+                <Server className="h-4 w-4 text-foreground" />
               </div>
-              <div className="flex-1">
-                <h3 className="font-medium text-foreground">Nearby MACs</h3>
-                <p className="text-xs text-muted-foreground">Devices with +/-1 byte variation — useful for multi-interface devices</p>
+              <h3 className="font-medium text-foreground flex-1">DHCP Lease</h3>
+              {result.lease ? (
+                <Badge variant="default">Found</Badge>
+              ) : (
+                <Badge variant="secondary">No lease</Badge>
+              )}
+            </div>
+
+            {result.lease ? (
+              <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <Field label="Status" value={result.lease.status} highlight={result.lease.status === "bound"} />
+                <Field label="IP Address" value={result.lease.address} mono />
+                <Field label="MAC" value={result.lease["mac-address"]} mono />
+                <Field label="Hostname" value={result.lease["host-name"] || "-"} />
+                <Field label="DHCP Server" value={result.lease.server} />
+                <Field label="Type" value={result.lease.type || "-"} />
               </div>
-              <Badge variant={fuzzyMatches.length > 0 ? "default" : "secondary"}>
-                {fuzzyMatches.length}
+            ) : (
+              <div className="p-6 text-center">
+                <p className="text-sm text-muted-foreground">No DHCP lease found for this MAC</p>
+              </div>
+            )}
+          </div>
+
+          {/* Arrow connector */}
+          <div className="flex justify-center">
+            <ArrowDown className="h-4 w-4 text-muted-foreground" />
+          </div>
+
+          {/* Step 2: Bridge Host (Physical Port) */}
+          <div className="bg-card rounded-lg overflow-hidden">
+            <div className="flex items-center gap-3 p-4 border-b border-border">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
+                <Layers className="h-4 w-4 text-foreground" />
+              </div>
+              <h3 className="font-medium text-foreground flex-1">Bridge Host</h3>
+              {result.bridgeHost ? (
+                <Badge variant="default">Found</Badge>
+              ) : (
+                <Badge variant="secondary">Not learned</Badge>
+              )}
+            </div>
+
+            {result.bridgeHost ? (
+              <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <Field label="Physical Port" value={result.bridgeHost["on-interface"]} mono highlight />
+                <Field label="Bridge" value={result.bridgeHost.bridge} mono />
+                <Field label="MAC" value={result.bridgeHost["mac-address"]} mono />
+                <Field label="VLAN ID" value={result.bridgeHost.vid || "-"} />
+                <Field label="Age" value={result.bridgeHost.age || "-"} />
+                <Field label="Type" value={result.bridgeHost.type || "-"} />
+              </div>
+            ) : (
+              <div className="p-6 text-center">
+                <p className="text-sm text-muted-foreground">MAC not found in bridge host table</p>
+              </div>
+            )}
+          </div>
+
+          {/* Arrow connector */}
+          <div className="flex justify-center">
+            <ArrowDown className="h-4 w-4 text-muted-foreground" />
+          </div>
+
+          {/* Step 3: VLAN Membership */}
+          <div className="bg-card rounded-lg overflow-hidden">
+            <div className="flex items-center gap-3 p-4 border-b border-border">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
+                <Tags className="h-4 w-4 text-foreground" />
+              </div>
+              <h3 className="font-medium text-foreground flex-1">
+                VLAN Membership{result.physicalPort ? ` for ${result.physicalPort}` : ""}
+              </h3>
+              <Badge variant={result.vlans.length > 0 ? "default" : "secondary"}>
+                {result.vlans.length}
               </Badge>
             </div>
 
-            {fuzzyMatches.length === 0 ? (
+            {!result.physicalPort ? (
               <div className="p-6 text-center">
-                <p className="text-sm text-muted-foreground">No nearby MAC variations found</p>
+                <p className="text-sm text-muted-foreground">No physical port identified — cannot look up VLANs</p>
+              </div>
+            ) : result.vlans.length === 0 ? (
+              <div className="p-6 text-center">
+                <p className="text-sm text-muted-foreground">No VLAN entries found for {result.physicalPort}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
                     <tr className="text-muted-foreground text-sm border-b border-border">
-                      <th className="p-3 text-left font-medium">MAC Address</th>
-                      <th className="p-3 text-left font-medium">Variation</th>
-                      <th className="p-3 text-left font-medium">Source</th>
-                      <th className="p-3 text-left font-medium">Details</th>
+                      <th className="p-3 text-left font-medium">VLAN ID</th>
+                      <th className="p-3 text-left font-medium">Mode</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {fuzzyMatches.map((match, idx) => {
-                      // Format the raw MAC for display
-                      const displayMac = match.mac.replace(/(.{2})(?=.)/g, "$1:")
-                      const detail = match.row["address"] || match.row["host-name"] || match.row["name"] || match.row["on-interface"] || "-"
-                      return (
-                        <tr
-                          key={idx}
-                          className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
-                        >
-                          <td className="p-3">
-                            <code className="text-sm text-foreground font-mono">{displayMac}</code>
-                          </td>
-                          <td className="p-3">
-                            <code className="text-xs text-muted-foreground font-mono">{match.variation.replace(/(.{2})(?=.)/g, "$1:")}</code>
-                          </td>
-                          <td className="p-3">
-                            <span className="text-sm text-muted-foreground">{match.source}</span>
-                          </td>
-                          <td className="p-3">
-                            <span className="text-sm text-foreground font-mono">{detail}</span>
-                          </td>
-                        </tr>
-                      )
-                    })}
+                    {result.vlans.map((vlan, idx) => (
+                      <tr
+                        key={idx}
+                        className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
+                      >
+                        <td className="p-3">
+                          <code className="text-sm text-foreground font-mono">{vlan.vlanId}</code>
+                        </td>
+                        <td className="p-3">
+                          <Badge variant={vlan.tagged ? "outline" : "default"} className="text-xs">
+                            {vlan.tagged ? "Tagged" : "Untagged"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   )
 }
 
-interface TraceResultCardProps {
-  title: string
-  icon: React.ElementType
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  columns: { key: string; label: string; render?: (val: any, row: any) => React.ReactNode }[]
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  data: any[]
-}
-
-function TraceResultCard({ title, icon: Icon, columns, data }: TraceResultCardProps) {
+function Field({ label, value, mono, highlight }: { label: string; value: string; mono?: boolean; highlight?: boolean }) {
   return (
-    <div className="bg-card rounded-lg overflow-hidden">
-      <div className="flex items-center gap-3 p-4 border-b border-border">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary/50">
-          <Icon className="h-4 w-4 text-foreground" />
-        </div>
-        <h3 className="font-medium text-foreground flex-1">{title}</h3>
-        <Badge variant={data.length > 0 ? "default" : "secondary"}>
-          {data.length}
-        </Badge>
-      </div>
-
-      {data.length === 0 ? (
-        <div className="p-6 text-center">
-          <p className="text-sm text-muted-foreground">No matches found</p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="text-muted-foreground text-sm border-b border-border">
-                {columns.map((col) => (
-                  <th key={col.key} className="p-3 text-left font-medium">{col.label}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((row, idx) => (
-                <tr
-                  key={idx}
-                  className="border-b border-border last:border-0 hover:bg-secondary/50 transition-colors"
-                >
-                  {columns.map((col) => (
-                    <td key={col.key} className="p-3">
-                      {col.render ? (
-                        col.render(row[col.key], row)
-                      ) : (
-                        <span className="text-sm text-foreground font-mono">
-                          {row[col.key] ?? "-"}
-                        </span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={`text-sm ${mono ? "font-mono" : ""} ${highlight ? "text-foreground font-medium" : "text-foreground"}`}>
+        {value}
+      </span>
     </div>
   )
 }
