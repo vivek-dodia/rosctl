@@ -100,7 +100,6 @@ export const navItems: NavItem[] = [
     label: "Flows",
     id: "flows-menu",
     children: [
-      { label: "Overview", id: "flows-overview" },
       { label: "MAC Trace", id: "flow-mac-trace" },
     ],
   },
@@ -321,7 +320,6 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
   // All sections use RouterOS API, so they all work with agent mode
   const agentEnabledSections = [
     // Flows
-    "flows-overview",
     "flow-mac-trace",
     // Main sections
     "interfaces-overview",
