@@ -6,6 +6,13 @@ import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { SectionError } from "@/components/section-error"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface RouteData {
   _index?: string
@@ -35,9 +42,24 @@ export function IpRoutesSection({ deviceId, refreshKey }: IpRoutesSectionProps) 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [filterType, setFilterType] = useState<string>("all")
+  const [filterStatus, setFilterStatus] = useState<string>("all")
 
-  // Filter routes based on search query
+  const isActive = (route: RouteData) => route.active === "true"
+  const isDynamic = (route: RouteData) => route.dynamic === "true"
+  const isDisabled = (route: RouteData) => route.disabled === "true"
+
+  // Filter routes based on search query and dropdown filters
   const filteredRoutes = routes.filter(route => {
+    if (filterType !== "all") {
+      if (filterType === "dynamic" && !isDynamic(route)) return false
+      if (filterType === "static" && isDynamic(route)) return false
+    }
+    if (filterStatus !== "all") {
+      if (filterStatus === "active" && !isActive(route)) return false
+      if (filterStatus === "inactive" && (isActive(route) || isDisabled(route))) return false
+      if (filterStatus === "disabled" && !isDisabled(route)) return false
+    }
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -83,10 +105,6 @@ export function IpRoutesSection({ deviceId, refreshKey }: IpRoutesSectionProps) 
     }
   }, [refreshKey, fetchRoutes])
 
-  const isActive = (route: RouteData) => route.active === "true"
-  const isDynamic = (route: RouteData) => route.dynamic === "true"
-  const isDisabled = (route: RouteData) => route.disabled === "true"
-
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 bg-card rounded-lg">
@@ -125,6 +143,27 @@ export function IpRoutesSection({ deviceId, refreshKey }: IpRoutesSectionProps) 
             </button>
           )}
         </div>
+        <Select value={filterType} onValueChange={setFilterType}>
+          <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Types</SelectItem>
+            <SelectItem value="dynamic">Dynamic</SelectItem>
+            <SelectItem value="static">Static</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="inactive">Inactive</SelectItem>
+            <SelectItem value="disabled">Disabled</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="bg-card rounded-lg overflow-hidden">

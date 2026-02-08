@@ -21,6 +21,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 interface InterfaceData {
   ".id"?: string
@@ -97,13 +104,28 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
   const [error, setError] = useState<string | null>(null)
   const [expandedInterfaces, setExpandedInterfaces] = useState<Set<string>>(new Set())
   const [searchQuery, setSearchQuery] = useState("")
+  const [filterType, setFilterType] = useState<string>("all")
+  const [filterStatus, setFilterStatus] = useState<string>("all")
   const [pvidUpdating, setPvidUpdating] = useState<string | null>(null)  // Track which interface PVID is being updated
   const [commentEditing, setCommentEditing] = useState<string | null>(null)
   const [commentValue, setCommentValue] = useState("")
   const [commentSaving, setCommentSaving] = useState(false)
 
-  // Filter interfaces based on search query
+  // Filter interfaces based on search query and dropdown filters
   const filteredInterfaces = interfaces.filter(iface => {
+    if (filterType !== "all") {
+      const t = (iface.type || "").toLowerCase()
+      if (filterType === "ether" && t !== "ether") return false
+      if (filterType === "vlan" && t !== "vlan") return false
+      if (filterType === "bridge" && t !== "bridge") return false
+      if (filterType === "sfp" && !t.startsWith("sfp")) return false
+      if (filterType === "wlan" && t !== "wlan" && t !== "wireless") return false
+    }
+    if (filterStatus !== "all") {
+      if (filterStatus === "up" && !isRunning(iface)) return false
+      if (filterStatus === "down" && (isRunning(iface) || isDisabled(iface))) return false
+      if (filterStatus === "disabled" && !isDisabled(iface)) return false
+    }
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -588,6 +610,30 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
             </button>
           )}
         </div>
+        <Select value={filterType} onValueChange={setFilterType}>
+          <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Types</SelectItem>
+            <SelectItem value="ether">Ether</SelectItem>
+            <SelectItem value="vlan">VLAN</SelectItem>
+            <SelectItem value="bridge">Bridge</SelectItem>
+            <SelectItem value="sfp">SFP</SelectItem>
+            <SelectItem value="wlan">Wireless</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger size="sm" className="w-auto min-w-[100px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="up">Up</SelectItem>
+            <SelectItem value="down">Down</SelectItem>
+            <SelectItem value="disabled">Disabled</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {filteredInterfaces.length === 0 && searchQuery ? (
