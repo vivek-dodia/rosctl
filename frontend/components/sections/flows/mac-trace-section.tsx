@@ -121,9 +121,14 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
       const physicalPort = bridgeHost?.on_interface || null
       const bridge = bridgeHost?.bridge || null
 
-      // Find neighbor on the same physical port
+      // Find neighbor on the same physical port or bridge
+      // RouterOS neighbor interface field may contain comma-separated values (e.g. "sfp-sfpplus11,BR-CGNAT")
+      // or just the bridge name, so check if any part matches
       const neighbor = physicalPort
-        ? (neighborData.find((n: Neighbor) => n.interface === physicalPort) as Neighbor | undefined) || null
+        ? (neighborData.find((n: Neighbor) => {
+            const ifaces = (n.interface || "").split(",").map((s: string) => s.trim())
+            return ifaces.includes(physicalPort) || (bridge && ifaces.includes(bridge))
+          }) as Neighbor | undefined) || null
         : null
 
       // Step 4: Bridge VLANs — find VLAN membership for the physical port
