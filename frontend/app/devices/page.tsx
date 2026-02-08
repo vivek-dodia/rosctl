@@ -27,6 +27,7 @@ function DevicesContent() {
   const [siteFilter, setSiteFilter] = useState<number | null>(siteParam ? parseInt(siteParam) : null)
   const [sites, setSites] = useState<Site[]>([])
   const [selectedDevices, setSelectedDevices] = useState<number[]>([])
+  const [roleFilter, setRoleFilter] = useState<string>("all")
 
   // Column visibility with localStorage persistence
   const [visibleColumns, setVisibleColumns] = useState<ColumnId[]>(() => {
@@ -100,6 +101,18 @@ function DevicesContent() {
     }
   }, [devices.length, isCheckingStatus])
 
+  // Get unique roles from devices for filter dropdown
+  const uniqueRoles = useMemo(() => {
+    const roles = devices.map(d => d.device_role).filter(Boolean) as string[]
+    return Array.from(new Set(roles)).sort()
+  }, [devices])
+
+  // Filter devices by role (client-side)
+  const filteredDevices = useMemo(() => {
+    if (roleFilter === "all") return devices
+    return devices.filter(d => d.device_role?.toLowerCase() === roleFilter.toLowerCase())
+  }, [devices, roleFilter])
+
   // Format relative time for last status check
   const formatRelativeTime = useCallback((date: Date) => {
     const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
@@ -164,7 +177,7 @@ function DevicesContent() {
                   </div>
                 </div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  {devices.length} router{devices.length !== 1 ? "s" : ""} managed
+                  {filteredDevices.length}{roleFilter !== "all" ? ` of ${devices.length}` : ""} device{filteredDevices.length !== 1 ? "s" : ""} managed
                   {lastStatusCheck && (
                     <span className="text-muted-foreground/60"> · Updated {formatRelativeTime(lastStatusCheck)}</span>
                   )}
@@ -180,6 +193,9 @@ function DevicesContent() {
               siteFilter={siteFilter}
               onSiteChange={setSiteFilter}
               sites={sites}
+              roleFilter={roleFilter}
+              onRoleChange={setRoleFilter}
+              roles={uniqueRoles}
               selectedCount={selectedDevices.length}
               onBulkAction={(action) => console.log(action, selectedDevices)}
               onDeviceAdded={() => { fetchDevices(); fetchSites(); }}
@@ -210,7 +226,7 @@ function DevicesContent() {
               </div>
             ) : (
               <DevicesTable
-                devices={devices}
+                devices={filteredDevices}
                 selectedDevices={selectedDevices}
                 onSelectionChange={setSelectedDevices}
                 visibleColumns={visibleColumns}
