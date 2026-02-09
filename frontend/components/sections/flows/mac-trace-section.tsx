@@ -474,18 +474,22 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
 
                 {/* Status conclusion */}
                 <div className={`flex items-center gap-3 px-4 py-3 border-b border-border ${
-                  summary.status === "online" ? "bg-green-500/5" :
-                  summary.status === "offline" ? "bg-destructive/5" :
-                  "bg-yellow-500/5"
+                  summary.status === "online" ? "bg-emerald-500/10" :
+                  summary.status === "offline" ? "bg-red-500/10" :
+                  "bg-yellow-500/10"
                 }`}>
                   {summary.status === "online" ? (
-                    <CircleCheck className="h-4 w-4 text-green-500 flex-shrink-0" />
+                    <CircleCheck className="h-4 w-4 text-emerald-500 flex-shrink-0" />
                   ) : summary.status === "offline" ? (
-                    <CircleX className="h-4 w-4 text-destructive flex-shrink-0" />
+                    <CircleX className="h-4 w-4 text-red-500 flex-shrink-0" />
                   ) : (
                     <AlertTriangle className="h-4 w-4 text-yellow-500 flex-shrink-0" />
                   )}
-                  <p className="text-sm text-foreground font-medium">{summary.statusReason}</p>
+                  <p className={`text-sm font-medium ${
+                    summary.status === "online" ? "text-emerald-500" :
+                    summary.status === "offline" ? "text-red-500" :
+                    "text-yellow-500"
+                  }`}>{summary.statusReason}</p>
                 </div>
 
                 {/* Main summary lines */}
@@ -501,7 +505,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
                     {summary.warnings.map((warning, idx) => (
                       <div key={idx} className="flex items-start gap-2">
                         <AlertTriangle className="h-4 w-4 text-yellow-500 flex-shrink-0 mt-0.5" />
-                        <p className="text-sm text-yellow-600 dark:text-yellow-400 leading-relaxed">{warning}</p>
+                        <p className="text-sm text-yellow-500 leading-relaxed">{warning}</p>
                       </div>
                     ))}
                   </div>
