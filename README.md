@@ -431,6 +431,33 @@ pnpm install
 pnpm dev
 ```
 
+### Production Deployment with `docker-compose.override.yml`
+
+For production or remote deployments, create a `docker-compose.override.yml` (gitignored) to override environment variables without modifying the tracked `docker-compose.yml`. Docker Compose automatically merges the override file.
+
+```yaml
+# docker-compose.override.yml
+services:
+  backend:
+    environment:
+      CORS_ORIGINS: http://localhost:3200,http://127.0.0.1:3200,https://your-domain.com
+      ADMIN_PASSWORD: "your-secure-password"
+
+  frontend:
+    environment:
+      NEXT_PUBLIC_API_URL: https://your-domain.com/api/v1
+```
+
+This keeps the main `docker-compose.yml` clean for development while allowing host-specific configuration. To update after new releases:
+
+```bash
+git pull
+docker compose pull
+docker compose up -d
+```
+
+The override file persists across pulls since it's gitignored.
+
 ### Docker Development Notes
 
 The Docker Compose stack uses pre-built images from `ghcr.io`. There are no volume mounts for live reloading — the code is baked into the images.
