@@ -19,16 +19,25 @@ export default function QuickStartPage() {
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Step 2: Add a Device</h2>
         <p className="text-muted-foreground">
-          From the Devices page, click the <strong>Add Device</strong> button and fill in:
+          From the Devices page, click <strong>Add Device</strong> and choose a connection mode:
         </p>
-        <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
-          <li><strong>Name</strong> - A friendly name for the device</li>
-          <li><strong>Host</strong> - IP address or hostname</li>
-          <li><strong>Port</strong> - API port (default: 8728)</li>
-          <li><strong>Username</strong> - RouterOS admin username</li>
-          <li><strong>Password</strong> - RouterOS admin password</li>
-          <li><strong>Connection Mode</strong> - Direct, MQTT, or Container</li>
-        </ul>
+        <div className="space-y-3 ml-4">
+          <div>
+            <div className="font-medium text-sm">Direct API (recommended for getting started)</div>
+            <ul className="list-disc list-inside space-y-1 text-muted-foreground text-sm mt-1">
+              <li><strong>Host</strong> - IP address or hostname of your RouterOS device</li>
+              <li><strong>API Credentials</strong> - Select a saved credential set or enter username/password manually</li>
+              <li><strong>SSH Terminal</strong> (optional) - Enable browser-based terminal access</li>
+            </ul>
+          </div>
+          <div>
+            <div className="font-medium text-sm">MQTT Agent / Container Agent</div>
+            <p className="text-sm text-muted-foreground mt-1">
+              For devices behind NAT/CGNAT, use the enrollment flow: generate a RouterOS script,
+              paste it on the device, then adopt from the Enrollment page.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-4">
@@ -45,11 +54,11 @@ export default function QuickStartPage() {
           Click on the device to view:
         </p>
         <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
-          <li><strong>System Overview</strong> - CPU, memory, uptime, and version info</li>
-          <li><strong>Interfaces</strong> - Network interface status and traffic</li>
-          <li><strong>Wireless</strong> - WiFi configuration and clients</li>
-          <li><strong>Terminal</strong> - Execute commands directly</li>
-          <li><strong>Tools</strong> - Ping, traceroute, bandwidth test</li>
+          <li><strong>Section Overviews</strong> - Summary dashboards for Interfaces, IP, Firewall, Routing, VPN, Switch, Hotspot, and Tools</li>
+          <li><strong>Terminal</strong> - Browser-based SSH terminal (Direct and Container Agent modes)</li>
+          <li><strong>Backups</strong> - Export and manage RouterOS configuration backups</li>
+          <li><strong>Staging</strong> - Stage configuration changes for review before applying</li>
+          <li><strong>Neighbors</strong> - Interactive topology view of discovered LLDP/CDP neighbors</li>
         </ul>
       </div>
 

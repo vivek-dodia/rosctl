@@ -94,7 +94,7 @@ async def create_default_admin():
     """Create default superuser if no users exist.
 
     The admin password is determined by:
-    1. ROSCTL_ADMIN_PASSWORD environment variable (recommended for production)
+    1. ADMIN_PASSWORD environment variable (recommended for production)
     2. admin_password setting in config
     3. Auto-generated secure random password (printed to console)
     """
@@ -136,7 +136,7 @@ async def create_default_admin():
                 print(f"   Password: {admin_password}")
                 print("")
                 print("   IMPORTANT: Save this password now! It will not be shown again.")
-                print("   To set a custom password, use ROSCTL_ADMIN_PASSWORD env var.")
+                print("   To set a custom password, use ADMIN_PASSWORD env var.")
                 print("=" * 60)
             else:
                 print(f"Default superuser created (admin) - password from {password_source}")

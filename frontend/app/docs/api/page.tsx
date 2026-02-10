@@ -312,23 +312,43 @@ Content-Type: application/json
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Response Format</h2>
         <p className="text-muted-foreground">
-          All responses are JSON formatted:
+          Responses are JSON. The API returns data directly without a wrapper object. Examples:
         </p>
-        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
-          <code className="text-sm font-mono">{`{
-  "success": true,
-  "data": { ... },
-  "message": "Operation completed"
-}`}</code>
-        </pre>
+        <div className="space-y-3">
+          <div>
+            <div className="text-sm font-medium mb-1">Login response</div>
+            <pre className="bg-secondary p-3 rounded text-sm font-mono">{`{
+  "access_token": "eyJhbG...",
+  "token_type": "bearer",
+  "user": { "id": 1, "username": "admin", ... }
+}`}</pre>
+          </div>
+          <div>
+            <div className="text-sm font-medium mb-1">List devices response</div>
+            <pre className="bg-secondary p-3 rounded text-sm font-mono">{`[
+  { "id": 1, "host": "192.168.1.1", "identity": "MikroTik", ... },
+  { "id": 2, "host": "192.168.1.2", "identity": "Office-Router", ... }
+]`}</pre>
+          </div>
+          <div>
+            <div className="text-sm font-medium mb-1">Error response</div>
+            <pre className="bg-secondary p-3 rounded text-sm font-mono">{`{
+  "detail": "Not authenticated"
+}`}</pre>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Rate Limiting</h2>
         <p className="text-muted-foreground">
-          API requests are rate limited to 100 requests per minute per user.
-          Exceeding this limit returns a 429 status code.
+          API endpoints have per-endpoint rate limits. Exceeding the limit returns a 429 status code.
         </p>
+        <ul className="list-disc list-inside space-y-1 text-muted-foreground text-sm">
+          <li><strong>Login</strong> - 5 requests per minute</li>
+          <li><strong>Register</strong> - 3 requests per minute</li>
+          <li><strong>Device commands</strong> - 30 requests per minute</li>
+        </ul>
       </div>
     </div>
   )

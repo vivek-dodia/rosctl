@@ -111,10 +111,6 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for full details.
 git clone https://github.com/vivek-dodia/rosctl.git
 cd rosctl
 
-# Copy environment files
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env.local
-
 # Start all services
 docker compose up -d
 
@@ -122,31 +118,30 @@ docker compose up -d
 # Frontend: http://localhost:3200
 ```
 
-**Note:** The frontend container automatically runs `pnpm install` before starting the dev server. This ensures dependencies are always up-to-date, even when switching branches or pulling changes.
+### Default Admin Account
+
+On first startup, rosctl creates an `admin` superuser account. The password is set by the `ADMIN_PASSWORD` environment variable in `docker-compose.yml`. If not set, a secure random password is auto-generated and printed to the backend logs:
+
+```bash
+docker compose logs backend | grep "Password:"
+```
+
+To set a custom password, edit the `ADMIN_PASSWORD` value in `docker-compose.yml` under the backend service environment, then recreate the stack with `docker compose up -d`.
 
 ### Configuration
 
-Edit `backend/.env`:
+The `docker-compose.yml` file is the source of truth for Docker deployments. Key environment variables on the backend service:
 
-```bash
-# Database (auto-configured by docker-compose)
-DATABASE_URL=postgresql+asyncpg://rosctl:rosctl@db:5432/rosctl
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DATABASE_URL` | `postgresql+asyncpg://rosctl:rosctl@db:5432/rosctl` | PostgreSQL connection string |
+| `SECRET_KEY` | `dev-secret-key-change-in-production` | JWT signing key (change in production) |
+| `AUTH_DISABLED` | `false` | Set to `true` to skip login (single-user mode) |
+| `ADMIN_PASSWORD` | `admin` | Initial admin password (only used on first startup) |
+| `MQTT_BROKER_HOST` | `mqtt` | Internal MQTT broker hostname |
+| `LOG_LEVEL` | `DEBUG` | Logging level |
 
-# Security
-SECRET_KEY=change-this-in-production
-AUTH_DISABLED=true  # Set to false for multi-user with login
-
-# Server
-HOST=0.0.0.0
-PORT=8000
-LOG_LEVEL=DEBUG
-
-# MQTT Broker (internal connection)
-MQTT_BROKER_HOST=mqtt
-MQTT_BROKER_PORT=1883
-```
-
-When `AUTH_DISABLED=true`, no login is required - useful for local/single-user deployments.
+For local development without Docker, copy `backend/.env.example` to `backend/.env` and edit as needed.
 
 ## Usage
 
@@ -356,6 +351,7 @@ Once the backend is running:
 | GET | `/api/v1/backups/{id}` | Get backup with config |
 | GET | `/api/v1/backups/{id}/download` | Download as .rsc file |
 | POST | `/api/v1/backups/{id}/push-github` | Push to GitHub |
+| POST | `/api/v1/backups/{id}/restore` | Restore backup to device |
 | DELETE | `/api/v1/backups/{id}` | Delete backup |
 | GET | `/api/v1/enrollment/keys` | List enrollment keys |
 | POST | `/api/v1/enrollment/keys` | Create enrollment key |
@@ -363,9 +359,12 @@ Once the backend is running:
 | POST | `/api/v1/enrollment/adopt/{serial}` | Adopt pending device |
 | GET | `/api/v1/agent/poll/{serial}` | MQTT agent polls for commands |
 | POST | `/api/v1/agent/heartbeat/{serial}` | MQTT agent submits heartbeat |
+| POST | `/api/v1/agent/response/{serial}` | MQTT agent submits command result |
 | WS | `/api/v1/agent/ws` | Container agent WebSocket |
 | GET | `/api/v1/agent/ws/status` | Connected container agents |
+| POST | `/api/v1/agent/ws/send/{serial}` | Send command to connected container agent |
 | GET | `/api/v1/settings` | Get system settings |
+| GET | `/api/v1/settings/public` | Get public settings (no auth required) |
 | PUT | `/api/v1/settings` | Update settings (admin+) |
 | GET | `/api/v1/users` | List users (superuser only) |
 | POST | `/api/v1/users` | Create user (superuser only) |
@@ -379,6 +378,7 @@ Once the backend is running:
 | PUT | `/api/v1/sites/{id}` | Update site (admin+) |
 | DELETE | `/api/v1/sites/{id}` | Delete site (admin+) |
 | GET | `/api/v1/devices/status` | Get device statuses (lightweight, DB only) |
+| POST | `/api/v1/devices/status/check` | Live bulk device status check |
 | GET | `/api/v1/devices/dashboard` | Get dashboard stats (counts, modes, firmware) |
 | GET | `/api/v1/settings/logs` | List system logs with filtering and pagination |
 | GET | `/api/v1/settings/logs/stats` | Get log statistics (counts by level/category) |
@@ -399,7 +399,7 @@ Once the backend is running:
 | POST | `/api/v1/devices/{id}/staging/reject` | Bulk reject staged changes (superuser) |
 | POST | `/api/v1/devices/{id}/staging/execute` | Execute approved changes with dependency ordering |
 | GET | `/api/v1/users/me` | Get current user info with permissions |
-| PUT | `/api/v1/users/{id}` | Update user (superuser only) |
+| PATCH | `/api/v1/users/{id}` | Update user (superuser only) |
 | DELETE | `/api/v1/users/{id}` | Delete user (superuser only) |
 | GET | `/api/v1/permission-sets` | List permission sets (superuser) |
 | POST | `/api/v1/permission-sets` | Create permission set (superuser) |
@@ -433,32 +433,16 @@ pnpm dev
 
 ### Docker Development Notes
 
-The frontend container uses volume mounts for live reloading but runs `pnpm install` on startup to handle dependency changes:
+The Docker Compose stack uses pre-built images from `ghcr.io`. There are no volume mounts for live reloading — the code is baked into the images.
 
-```yaml
-# docker-compose.yml frontend command
-command: sh -c "pnpm install && pnpm dev"
-```
+### Updating After New Releases
 
-This means:
-- Code changes are reflected immediately (hot reload)
-- New packages are installed automatically when `package.json` changes
-- No need to rebuild the container for dependency updates
-
-### Rebuild After Code Changes
-
-After pulling new code (`git pull`), you need to rebuild the Docker images:
+After a new release, pull the latest images and recreate the containers:
 
 ```bash
-# Rebuild all services
-docker compose up -d --build
-
-# Or rebuild specific services
-docker compose up -d --build frontend
-docker compose up -d --build backend
+docker compose pull
+docker compose up -d
 ```
-
-This is required because the code is copied into the images at build time. Without `--build`, Docker will run the old images with stale code.
 
 ### Database Migrations
 

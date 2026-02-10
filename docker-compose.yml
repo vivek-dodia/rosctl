@@ -45,6 +45,7 @@ services:
       MQTT_BROKER_HOST: mqtt
       MQTT_BROKER_PORT: 1883
       MQTT_CLIENT_ID: rosctl-controller
+      ADMIN_PASSWORD: admin
     depends_on:
       db:
         condition: service_healthy
