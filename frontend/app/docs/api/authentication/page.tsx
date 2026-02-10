@@ -33,8 +33,18 @@ export default function ApiAuthPage() {
   "token_type": "bearer",
   "user": {
     "id": 1,
+    "uuid": "a1b2c3d4-...",
     "username": "admin",
-    "role": "superuser"
+    "email": "admin@rosctl.local",
+    "role": "superuser",
+    "is_active": true,
+    "permission_set_id": 1,
+    "permission_set": {
+      "id": 1,
+      "name": "Superuser"
+    },
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z"
   }
 }`}</pre>
             </div>
@@ -56,9 +66,18 @@ export default function ApiAuthPage() {
             <div className="text-sm font-medium mb-1">Response</div>
             <pre className="bg-secondary p-3 rounded text-sm font-mono">{`{
   "id": 1,
+  "uuid": "a1b2c3d4-...",
   "username": "admin",
+  "email": "admin@rosctl.local",
   "role": "superuser",
-  "created_at": "2024-01-01T00:00:00Z"
+  "is_active": true,
+  "permission_set_id": 1,
+  "permission_set": {
+    "id": 1,
+    "name": "Superuser"
+  },
+  "created_at": "2024-01-01T00:00:00Z",
+  "updated_at": "2024-01-01T00:00:00Z"
 }`}</pre>
           </div>
         </div>

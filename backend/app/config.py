@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     auth_disabled: bool = False  # Set to True to disable auth (for internal/dev use)
 
     # Initial admin password - if not set, a random password will be generated
-    # IMPORTANT: Change this in production or use ROSCTL_ADMIN_PASSWORD env var
+    # IMPORTANT: Change this in production or use ADMIN_PASSWORD env var
     admin_password: str = ""
 
     # Server

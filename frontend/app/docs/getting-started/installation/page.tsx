@@ -50,7 +50,7 @@ docker compose up -d`}</code>
           </div>
           <div className="p-4 border border-border rounded-lg">
             <div className="font-medium">MQTT Broker</div>
-            <p className="text-sm text-muted-foreground">Eclipse Mosquitto for device communication</p>
+            <p className="text-sm text-muted-foreground">NanoMQ for device communication</p>
           </div>
         </div>
       </div>
@@ -58,14 +58,22 @@ docker compose up -d`}</code>
       <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Default Credentials</h2>
         <p className="text-muted-foreground">
-          After installation, log in with the default superuser account:
+          On first startup, rosctl creates a default <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">admin</code> superuser account.
+          The password is determined by:
+        </p>
+        <ul className="list-disc list-inside space-y-2 text-muted-foreground">
+          <li>The <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">ADMIN_PASSWORD</code> environment variable in <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">docker-compose.yml</code> (if set)</li>
+          <li>Otherwise, a secure random password is auto-generated and printed to the backend console logs</li>
+        </ul>
+        <p className="text-muted-foreground mt-2">
+          To view the auto-generated password:
         </p>
         <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
-          <code className="text-sm font-mono">{`Username: superuser
-Password: superuser123`}</code>
+          <code className="text-sm font-mono">{`docker compose logs backend | grep "Password:"`}</code>
         </pre>
-        <p className="text-sm text-muted-foreground">
-          Change these credentials after first login for security.
+        <p className="text-muted-foreground mt-2">
+          To set a custom password, add or edit the <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">ADMIN_PASSWORD</code> environment
+          variable in your <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">docker-compose.yml</code> under the backend service, then recreate the stack.
         </p>
       </div>
     </div>
