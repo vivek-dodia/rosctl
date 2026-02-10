@@ -56,6 +56,42 @@ docker compose up -d`}</code>
       </div>
 
       <div className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Production Deployment</h2>
+        <p className="text-muted-foreground">
+          For production or remote deployments, create a <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">docker-compose.override.yml</code> file
+          to override environment variables without modifying the tracked <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">docker-compose.yml</code>.
+          Docker Compose automatically merges the override file, and it is already gitignored.
+        </p>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">{`# docker-compose.override.yml
+services:
+  backend:
+    environment:
+      CORS_ORIGINS: http://localhost:3200,https://your-domain.com
+      ADMIN_PASSWORD: "your-secure-password"
+
+  frontend:
+    environment:
+      NEXT_PUBLIC_API_URL: https://your-domain.com/api/v1`}</code>
+        </pre>
+        <p className="text-muted-foreground mt-2">
+          This keeps the main <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">docker-compose.yml</code> clean for development
+          while allowing host-specific configuration. If you are placing rosctl behind a reverse proxy (e.g. nginx),
+          make sure to proxy both the frontend (<code className="bg-secondary px-1.5 py-0.5 rounded text-sm">/</code>) and
+          backend API (<code className="bg-secondary px-1.5 py-0.5 rounded text-sm">/api/</code>) under the same domain
+          to avoid CORS and mixed-content issues.
+        </p>
+        <p className="text-muted-foreground mt-2">
+          To update after new releases, the override file persists across pulls:
+        </p>
+        <pre className="bg-secondary p-4 rounded-lg overflow-x-auto">
+          <code className="text-sm font-mono">{`git pull
+docker compose pull
+docker compose up -d`}</code>
+        </pre>
+      </div>
+
+      <div className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight">Default Credentials</h2>
         <p className="text-muted-foreground">
           On first startup, rosctl creates a default <code className="bg-secondary px-1.5 py-0.5 rounded text-sm">admin</code> superuser account.
