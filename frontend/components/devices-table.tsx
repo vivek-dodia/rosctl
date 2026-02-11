@@ -1,10 +1,12 @@
 "use client"
 
-import { ChevronRight } from "lucide-react"
+import { useState, useMemo } from "react"
+import { ChevronRight, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { Status } from "@/components/ui/status"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -32,6 +34,9 @@ export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
 
 export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "role", "ip", "version", "lastSeen", "site", "location"]
 
+const PAGE_SIZES = [25, 50, 100] as const
+const DEFAULT_PAGE_SIZE = 50
+
 interface DevicesTableProps {
   devices: Device[]
   selectedDevices: number[]
@@ -40,13 +45,34 @@ interface DevicesTableProps {
 }
 
 export function DevicesTable({ devices, selectedDevices, onSelectionChange, visibleColumns }: DevicesTableProps) {
-  const allSelected = devices.length > 0 && selectedDevices.length === devices.length
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+
+  // Reset to first page when devices list changes (e.g. filter applied)
+  const deviceCount = devices.length
+  const totalPages = Math.max(1, Math.ceil(deviceCount / pageSize))
+
+  // Clamp page if devices shrink (e.g. after filter)
+  const currentPage = Math.min(page, totalPages - 1)
+  if (currentPage !== page) setPage(currentPage)
+
+  const pagedDevices = useMemo(
+    () => devices.slice(currentPage * pageSize, (currentPage + 1) * pageSize),
+    [devices, currentPage, pageSize]
+  )
+
+  const allPageSelected = pagedDevices.length > 0 && pagedDevices.every(d => selectedDevices.includes(d.id))
 
   const toggleAll = () => {
-    if (allSelected) {
-      onSelectionChange([])
+    if (allPageSelected) {
+      // Deselect only visible page devices
+      const pageIds = new Set(pagedDevices.map(d => d.id))
+      onSelectionChange(selectedDevices.filter(id => !pageIds.has(id)))
     } else {
-      onSelectionChange(devices.map((d) => d.id))
+      // Add visible page devices to selection
+      const existing = new Set(selectedDevices)
+      const merged = [...selectedDevices, ...pagedDevices.filter(d => !existing.has(d.id)).map(d => d.id)]
+      onSelectionChange(merged)
     }
   }
 
@@ -66,6 +92,9 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
   // Helper to check if column is visible
   const isVisible = (columnId: ColumnId) => visibleColumns.includes(columnId)
 
+  // Skip pagination bar when everything fits on one page
+  const showPagination = deviceCount > PAGE_SIZES[0]
+
   return (
     <div className="rounded-lg border border-border/40 bg-card">
       <Table>
@@ -73,9 +102,9 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[40px]">
               <Checkbox
-                checked={allSelected}
+                checked={allPageSelected}
                 onCheckedChange={toggleAll}
-                aria-label="Select all"
+                aria-label="Select all on this page"
               />
             </TableHead>
             {isVisible("status") && <TableHead>Status</TableHead>}
@@ -92,7 +121,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
           </TableRow>
         </TableHeader>
         <TableBody>
-          {devices.map((device) => {
+          {pagedDevices.map((device) => {
             const isSelected = selectedDevices.includes(device.id)
             const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
@@ -230,6 +259,50 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
           })}
         </TableBody>
       </Table>
+
+      {/* Pagination */}
+      {showPagination && (
+        <div className="flex items-center justify-between px-4 py-3 border-t border-border/40">
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-muted-foreground">
+              Showing {currentPage * pageSize + 1} - {Math.min((currentPage + 1) * pageSize, deviceCount)} of {deviceCount}
+            </p>
+            <select
+              value={pageSize}
+              onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0) }}
+              className="bg-transparent border border-border rounded px-1.5 py-1 text-sm text-muted-foreground"
+            >
+              {PAGE_SIZES.map(size => (
+                <option key={size} value={size}>{size} / page</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => p - 1)}
+              disabled={currentPage === 0}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Prev
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {currentPage + 1} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => p + 1)}
+              disabled={currentPage >= totalPages - 1}
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
