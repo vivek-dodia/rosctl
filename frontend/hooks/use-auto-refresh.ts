@@ -15,18 +15,21 @@ export function useAutoRefresh({
 }: UseAutoRefreshOptions) {
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date())
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const isRefreshingRef = useRef(false)
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
   const refresh = useCallback(async (forceRefresh = false) => {
-    if (isRefreshing) return
+    if (isRefreshingRef.current) return
+    isRefreshingRef.current = true
     setIsRefreshing(true)
     try {
       await onRefresh(forceRefresh)
       setLastRefresh(new Date())
     } finally {
+      isRefreshingRef.current = false
       setIsRefreshing(false)
     }
-  }, [onRefresh, isRefreshing])
+  }, [onRefresh])
 
   useEffect(() => {
     if (!enabled) {

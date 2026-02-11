@@ -86,10 +86,17 @@ func NewTerminalManager(config *Config, sendMsg func(*Message) error) *TerminalM
 	}
 }
 
+const maxTerminalSessions = 5
+
 // StartSession creates a new SSH terminal session
 func (tm *TerminalManager) StartSession(sessionID string, cols, rows int) error {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
+
+	// Enforce session limit
+	if len(tm.sessions) >= maxTerminalSessions {
+		return fmt.Errorf("maximum terminal sessions (%d) reached", maxTerminalSessions)
+	}
 
 	// Check if session already exists
 	if _, exists := tm.sessions[sessionID]; exists {
@@ -419,18 +426,31 @@ func (tm *TerminalManager) RunCommand(command string) (string, error) {
 	}
 	defer session.Close()
 
-	// Run the command and capture output
-	output, err := session.CombinedOutput(command)
-	if err != nil {
-		// For /export, RouterOS may return exit status 1 even on success
-		// Check if we got meaningful output
-		if len(output) > 0 {
-			log.Printf("Command returned error but has output (%d bytes), using output", len(output))
-			return string(output), nil
-		}
-		return "", fmt.Errorf("command failed: %w", err)
+	// Run the command with a timeout to prevent indefinite blocking
+	type cmdResult struct {
+		output []byte
+		err    error
 	}
+	ch := make(chan cmdResult, 1)
+	go func() {
+		out, err := session.CombinedOutput(command)
+		ch <- cmdResult{out, err}
+	}()
 
-	log.Printf("Command completed, output size: %d bytes", len(output))
-	return string(output), nil
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			// For /export, RouterOS may return exit status 1 even on success
+			// Check if we got meaningful output
+			if len(r.output) > 0 {
+				log.Printf("Command returned error but has output (%d bytes), using output", len(r.output))
+				return string(r.output), nil
+			}
+			return "", fmt.Errorf("command failed: %w", r.err)
+		}
+		log.Printf("Command completed, output size: %d bytes", len(r.output))
+		return string(r.output), nil
+	case <-time.After(120 * time.Second):
+		return "", fmt.Errorf("command timed out after 120s")
+	}
 }

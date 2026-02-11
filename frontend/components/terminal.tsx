@@ -8,6 +8,30 @@ import { Button } from "@/components/ui/button"
 import { Status } from "@/components/ui/status"
 import { cn } from "@/lib/utils"
 
+// Cache xterm modules at module level to avoid re-importing on every reconnect
+let xtermModulesCache: {
+  Terminal: typeof import("@xterm/xterm").Terminal
+  FitAddon: typeof import("@xterm/addon-fit").FitAddon
+  WebLinksAddon: typeof import("@xterm/addon-web-links").WebLinksAddon
+} | null = null
+let xtermModulesPromise: Promise<NonNullable<typeof xtermModulesCache>> | null = null
+
+async function getXtermModules() {
+  if (xtermModulesCache) return xtermModulesCache
+  if (xtermModulesPromise) return xtermModulesPromise
+  xtermModulesPromise = (async () => {
+    const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
+      import("@xterm/xterm"),
+      import("@xterm/addon-fit"),
+      import("@xterm/addon-web-links"),
+    ])
+    await import("@xterm/xterm/css/xterm.css")
+    xtermModulesCache = { Terminal, FitAddon, WebLinksAddon } as any
+    return xtermModulesCache!
+  })()
+  return xtermModulesPromise
+}
+
 interface TerminalProps {
   deviceId: number
   deviceName?: string
@@ -97,13 +121,8 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
     setError(null)
 
     try {
-      // Dynamic imports for xterm (client-side only)
-      const { Terminal: XTerm } = await import("@xterm/xterm")
-      const { FitAddon } = await import("@xterm/addon-fit")
-      const { WebLinksAddon } = await import("@xterm/addon-web-links")
-
-      // Import xterm CSS
-      await import("@xterm/xterm/css/xterm.css")
+      // Load xterm modules (cached after first import)
+      const { Terminal: XTerm, FitAddon, WebLinksAddon } = await getXtermModules()
 
       // Clean up existing terminal
       if (xtermRef.current) {
