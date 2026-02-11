@@ -111,12 +111,55 @@ class SettingsUpdate(BaseModel):
 
 
 async def get_setting(db: AsyncSession, key: str, default: str = "") -> str:
-    """Get a setting value from the database."""
+    """Get a single setting value from the database."""
     result = await db.execute(
         select(SystemSettings).where(SystemSettings.key == key)
     )
     setting = result.scalar_one_or_none()
     return setting.value if setting else default
+
+
+async def get_all_settings(db: AsyncSession) -> dict[str, str]:
+    """Load all settings in a single query. Returns {key: value} dict."""
+    result = await db.execute(select(SystemSettings))
+    return {s.key: s.value for s in result.scalars()}
+
+
+def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
+    """Build SettingsResponse from a settings dict (single reusable helper)."""
+    def g(key: str) -> str:
+        return settings.get(key, DEFAULT_SETTINGS.get(key, ""))
+
+    visible_menus_str = g("visible_menus")
+    try:
+        visible_menus = json.loads(visible_menus_str) if visible_menus_str else []
+    except json.JSONDecodeError:
+        visible_menus = []
+
+    return SettingsResponse(
+        mqtt_public_host=g("mqtt_public_host"),
+        mqtt_public_port=g("mqtt_public_port"),
+        github_enabled=g("github_enabled") == "true",
+        github_repo=g("github_repo"),
+        github_token_set=bool(g("github_token")),
+        snmp_enabled=g("snmp_enabled") == "true",
+        snmp_version=g("snmp_version"),
+        snmp_community_set=bool(g("snmp_community")),
+        snmp_port=g("snmp_port"),
+        health_check_interval=g("health_check_interval"),
+        agent_timeout_threshold=g("agent_timeout_threshold"),
+        netbox_enabled=g("netbox_enabled") == "true",
+        netbox_url=g("netbox_url"),
+        netbox_token_set=bool(g("netbox_token")),
+        netbox_status_filter=g("netbox_status_filter"),
+        netbox_platform_filter=g("netbox_platform_filter"),
+        netbox_sync_interval=g("netbox_sync_interval"),
+        netbox_default_api_credential_id=g("netbox_default_api_credential_id"),
+        netbox_default_ssh_credential_id=g("netbox_default_ssh_credential_id"),
+        netbox_default_snmp_enabled=g("netbox_default_snmp_enabled") == "true",
+        netbox_default_terminal_enabled=g("netbox_default_terminal_enabled") == "true",
+        visible_menus=visible_menus,
+    )
 
 
 async def set_setting(db: AsyncSession, key: str, value: str) -> None:
@@ -139,12 +182,11 @@ async def get_public_settings(
     current_user: User = Depends(get_current_user),
 ):
     """Get MQTT settings for agent script generation. Requires authentication."""
-    mqtt_host = await get_setting(db, "mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"])
-    mqtt_port = await get_setting(db, "mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"])
+    settings = await get_all_settings(db)
 
     return PublicSettingsResponse(
-        mqtt_public_host=mqtt_host,
-        mqtt_public_port=mqtt_port,
+        mqtt_public_host=settings.get("mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"]),
+        mqtt_public_port=settings.get("mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"]),
     )
 
 
@@ -153,64 +195,9 @@ async def get_settings(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Get all settings (requires auth)."""
-    mqtt_host = await get_setting(db, "mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"])
-    mqtt_port = await get_setting(db, "mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"])
-    github_enabled = await get_setting(db, "github_enabled", DEFAULT_SETTINGS["github_enabled"])
-    github_token = await get_setting(db, "github_token", DEFAULT_SETTINGS["github_token"])
-    github_repo = await get_setting(db, "github_repo", DEFAULT_SETTINGS["github_repo"])
-
-    # SNMP settings
-    snmp_enabled = await get_setting(db, "snmp_enabled", DEFAULT_SETTINGS["snmp_enabled"])
-    snmp_version = await get_setting(db, "snmp_version", DEFAULT_SETTINGS["snmp_version"])
-    snmp_community = await get_setting(db, "snmp_community", DEFAULT_SETTINGS["snmp_community"])
-    snmp_port = await get_setting(db, "snmp_port", DEFAULT_SETTINGS["snmp_port"])
-    health_check_interval = await get_setting(db, "health_check_interval", DEFAULT_SETTINGS["health_check_interval"])
-    agent_timeout_threshold = await get_setting(db, "agent_timeout_threshold", DEFAULT_SETTINGS["agent_timeout_threshold"])
-
-    # NetBox settings
-    netbox_enabled = await get_setting(db, "netbox_enabled", DEFAULT_SETTINGS["netbox_enabled"])
-    netbox_url = await get_setting(db, "netbox_url", DEFAULT_SETTINGS["netbox_url"])
-    netbox_token = await get_setting(db, "netbox_token", DEFAULT_SETTINGS["netbox_token"])
-    netbox_status_filter = await get_setting(db, "netbox_status_filter", DEFAULT_SETTINGS["netbox_status_filter"])
-    netbox_platform_filter = await get_setting(db, "netbox_platform_filter", DEFAULT_SETTINGS["netbox_platform_filter"])
-    netbox_sync_interval = await get_setting(db, "netbox_sync_interval", DEFAULT_SETTINGS["netbox_sync_interval"])
-    netbox_default_api_credential_id = await get_setting(db, "netbox_default_api_credential_id", DEFAULT_SETTINGS["netbox_default_api_credential_id"])
-    netbox_default_ssh_credential_id = await get_setting(db, "netbox_default_ssh_credential_id", DEFAULT_SETTINGS["netbox_default_ssh_credential_id"])
-    netbox_default_snmp_enabled = await get_setting(db, "netbox_default_snmp_enabled", DEFAULT_SETTINGS["netbox_default_snmp_enabled"])
-    netbox_default_terminal_enabled = await get_setting(db, "netbox_default_terminal_enabled", DEFAULT_SETTINGS["netbox_default_terminal_enabled"])
-
-    # Available menus - parse JSON array
-    visible_menus_str = await get_setting(db, "visible_menus", DEFAULT_SETTINGS["visible_menus"])
-    try:
-        visible_menus = json.loads(visible_menus_str) if visible_menus_str else []
-    except json.JSONDecodeError:
-        visible_menus = []
-
-    return SettingsResponse(
-        mqtt_public_host=mqtt_host,
-        mqtt_public_port=mqtt_port,
-        github_enabled=github_enabled == "true",
-        github_repo=github_repo,
-        github_token_set=bool(github_token),
-        snmp_enabled=snmp_enabled == "true",
-        snmp_version=snmp_version,
-        snmp_community_set=bool(snmp_community),
-        snmp_port=snmp_port,
-        health_check_interval=health_check_interval,
-        agent_timeout_threshold=agent_timeout_threshold,
-        netbox_enabled=netbox_enabled == "true",
-        netbox_url=netbox_url,
-        netbox_token_set=bool(netbox_token),
-        netbox_status_filter=netbox_status_filter,
-        netbox_platform_filter=netbox_platform_filter,
-        netbox_sync_interval=netbox_sync_interval,
-        netbox_default_api_credential_id=netbox_default_api_credential_id,
-        netbox_default_ssh_credential_id=netbox_default_ssh_credential_id,
-        netbox_default_snmp_enabled=netbox_default_snmp_enabled == "true",
-        netbox_default_terminal_enabled=netbox_default_terminal_enabled == "true",
-        visible_menus=visible_menus,
-    )
+    """Get all settings (requires auth). Single query instead of N+1."""
+    settings = await get_all_settings(db)
+    return _build_settings_response(settings)
 
 
 @router.put("", response_model=SettingsResponse)
@@ -315,64 +302,9 @@ async def update_settings(
             user_id=current_user.id if current_user else None,
         )
 
-    # Return updated settings
-    mqtt_host = await get_setting(db, "mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"])
-    mqtt_port = await get_setting(db, "mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"])
-    github_enabled = await get_setting(db, "github_enabled", DEFAULT_SETTINGS["github_enabled"])
-    github_token = await get_setting(db, "github_token", DEFAULT_SETTINGS["github_token"])
-    github_repo = await get_setting(db, "github_repo", DEFAULT_SETTINGS["github_repo"])
-
-    # SNMP settings
-    snmp_enabled = await get_setting(db, "snmp_enabled", DEFAULT_SETTINGS["snmp_enabled"])
-    snmp_version = await get_setting(db, "snmp_version", DEFAULT_SETTINGS["snmp_version"])
-    snmp_community = await get_setting(db, "snmp_community", DEFAULT_SETTINGS["snmp_community"])
-    snmp_port = await get_setting(db, "snmp_port", DEFAULT_SETTINGS["snmp_port"])
-    health_check_interval = await get_setting(db, "health_check_interval", DEFAULT_SETTINGS["health_check_interval"])
-    agent_timeout_threshold = await get_setting(db, "agent_timeout_threshold", DEFAULT_SETTINGS["agent_timeout_threshold"])
-
-    # NetBox settings
-    netbox_enabled = await get_setting(db, "netbox_enabled", DEFAULT_SETTINGS["netbox_enabled"])
-    netbox_url = await get_setting(db, "netbox_url", DEFAULT_SETTINGS["netbox_url"])
-    netbox_token = await get_setting(db, "netbox_token", DEFAULT_SETTINGS["netbox_token"])
-    netbox_status_filter = await get_setting(db, "netbox_status_filter", DEFAULT_SETTINGS["netbox_status_filter"])
-    netbox_platform_filter = await get_setting(db, "netbox_platform_filter", DEFAULT_SETTINGS["netbox_platform_filter"])
-    netbox_sync_interval = await get_setting(db, "netbox_sync_interval", DEFAULT_SETTINGS["netbox_sync_interval"])
-    netbox_default_api_credential_id = await get_setting(db, "netbox_default_api_credential_id", DEFAULT_SETTINGS["netbox_default_api_credential_id"])
-    netbox_default_ssh_credential_id = await get_setting(db, "netbox_default_ssh_credential_id", DEFAULT_SETTINGS["netbox_default_ssh_credential_id"])
-    netbox_default_snmp_enabled = await get_setting(db, "netbox_default_snmp_enabled", DEFAULT_SETTINGS["netbox_default_snmp_enabled"])
-    netbox_default_terminal_enabled = await get_setting(db, "netbox_default_terminal_enabled", DEFAULT_SETTINGS["netbox_default_terminal_enabled"])
-
-    # Available menus - parse JSON array
-    visible_menus_str = await get_setting(db, "visible_menus", DEFAULT_SETTINGS["visible_menus"])
-    try:
-        visible_menus = json.loads(visible_menus_str) if visible_menus_str else []
-    except json.JSONDecodeError:
-        visible_menus = []
-
-    return SettingsResponse(
-        mqtt_public_host=mqtt_host,
-        mqtt_public_port=mqtt_port,
-        github_enabled=github_enabled == "true",
-        github_repo=github_repo,
-        github_token_set=bool(github_token),
-        snmp_enabled=snmp_enabled == "true",
-        snmp_version=snmp_version,
-        snmp_community_set=bool(snmp_community),
-        snmp_port=snmp_port,
-        health_check_interval=health_check_interval,
-        agent_timeout_threshold=agent_timeout_threshold,
-        netbox_enabled=netbox_enabled == "true",
-        netbox_url=netbox_url,
-        netbox_token_set=bool(netbox_token),
-        netbox_status_filter=netbox_status_filter,
-        netbox_platform_filter=netbox_platform_filter,
-        netbox_sync_interval=netbox_sync_interval,
-        netbox_default_api_credential_id=netbox_default_api_credential_id,
-        netbox_default_ssh_credential_id=netbox_default_ssh_credential_id,
-        netbox_default_snmp_enabled=netbox_default_snmp_enabled == "true",
-        netbox_default_terminal_enabled=netbox_default_terminal_enabled == "true",
-        visible_menus=visible_menus,
-    )
+    # Return updated settings (single query)
+    settings = await get_all_settings(db)
+    return _build_settings_response(settings)
 
 
 class GitHubTestResponse(BaseModel):
