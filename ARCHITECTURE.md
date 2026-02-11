@@ -275,7 +275,7 @@ DELETE /api/v1/sites/{id}              # Delete site (admin+)
 GET    /api/v1/devices/status          # Get all device statuses from DB (no live API calls)
 ```
 
-This endpoint is used for fast status polling in the UI (5-second interval). It reads cached status from the database rather than making live connections to devices.
+This endpoint is used for fast status polling in the UI (15-second interval, paused when tab is hidden). It reads cached status from the database rather than making live connections to devices.
 
 ### Configuration Staging
 
@@ -458,7 +458,7 @@ ws://rosctl:8000/api/v1/agent/ws?device_token=xxx   # Adopted device
   }
 }
 
-// Heartbeat (every 10 seconds)
+// Heartbeat (every 30 seconds, configurable via HEARTBEAT_INTERVAL env var)
 {
   "type": "heartbeat",
   "payload": {
@@ -929,6 +929,8 @@ class SystemLogger:
     """
     Async logging service that writes to both Python logger and database.
     Captures connection errors, health check failures, command results, etc.
+    Log entries are buffered and flushed in batches (every 5s or 50 entries)
+    to reduce database round-trips.
     """
 
     async def debug(category, message, details=None, device_id=None, user_id=None): ...
@@ -936,6 +938,7 @@ class SystemLogger:
     async def warning(category, message, details=None, device_id=None, user_id=None): ...
     async def error(category, message, details=None, device_id=None, user_id=None): ...
     async def critical(category, message, details=None, device_id=None, user_id=None): ...
+    async def flush(): ...  # Flush buffered entries to DB
 
 # Singleton instance
 system_logger = SystemLogger()
@@ -966,14 +969,17 @@ class HealthScheduler:
     Background task that periodically checks device health.
     - Direct mode: SNMP poll (if enabled) or API ping
     - Agent mode: Check last_seen against timeout threshold
+    - Checks run in parallel (up to 20 concurrent) using asyncio.gather + Semaphore
+    - Settings are cached in memory with 60s TTL to reduce DB queries
+    - Log cleanup runs as a separate async task (decoupled from health check loop)
     """
 
     async def start():
         # Start background task at configured interval (default 5 min)
 
     async def check_all_devices():
-        # For each device:
-        # - Direct: SNMP get sysName/sysUpTime or API test
+        # Parallel check all devices (semaphore-limited to 20 concurrent):
+        # - Direct: SNMP get sysName/sysUpTime or API test (via asyncio.to_thread)
         # - Agent: Compare last_seen with agent_timeout_threshold
 
     async def stop():
@@ -1081,7 +1087,7 @@ Different types of data have different cache durations based on volatility:
 | Category | TTL | Examples |
 |----------|-----|----------|
 | Static | 5 minutes | RouterBoard info, license, identity, packages, users |
-| Structural | 30 seconds | Interfaces, firewall rules, routes, DHCP config, BGP/OSPF config |
+| Structural | 120 seconds | Interfaces, firewall rules, routes, DHCP config, BGP/OSPF config |
 | Dynamic | No cache | CPU/memory, connections, leases, ARP, logs, any `monitor`/`active` commands |
 
 ### Cache Invalidation
@@ -1098,7 +1104,7 @@ class ApiCache {
   private inFlight: Map<string, Promise<any>>  // Request deduplication
   private cache: Map<string, { data: any, expires: number }>  // TTL cache
 
-  getTTL(command: string): number  // 300000 | 30000 | 0
+  getTTL(command: string): number  // 300000 | 120000 | 0
   async get(key, fetcher, bypassCache): Promise<any>
   invalidateDevice(deviceId: number): void
 }
@@ -1118,9 +1124,9 @@ API endpoints are protected with rate limiting using slowapi:
 RATE_LIMITS = {
     "login": "5/minute",
     "register": "3/minute",
-    "device_command": "30/minute",
+    "device_command": "300/minute",
     "device_create": "10/minute",
-    "device_test": "10/minute",
+    "device_test": "30/minute",
 }
 ```
 
@@ -1220,12 +1226,12 @@ All CRUD operations are logged to `rosctl.log` with:
 
 ### Credential Encryption
 
-Device passwords are encrypted using Fernet symmetric encryption:
+Device passwords are encrypted using Fernet symmetric encryption. The cipher instance is cached at module level (derived once from `SECRET_KEY` via SHA256) to avoid repeated key derivation on every encrypt/decrypt call.
 
 ```python
 from cryptography.fernet import Fernet
 
-# Key derived from SECRET_KEY
+# Key derived from SECRET_KEY (cached, not re-derived per call)
 cipher = Fernet(key)
 
 # Encrypt before saving to DB
