@@ -206,12 +206,18 @@ func (c *WSClient) Run() {
 		}
 
 		// Start read/write goroutines
+		// Use sync.Once so either goroutine can signal disconnect safely
 		done := make(chan struct{})
-		go c.readPump(done)
-		go c.writePump(done)
+		closeOnce := &sync.Once{}
+		signalDone := func() { closeOnce.Do(func() { close(done) }) }
 
-		// Wait for disconnect
-		<-done
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); c.readPump(done, signalDone) }()
+		go func() { defer wg.Done(); c.writePump(done, signalDone) }()
+
+		// Wait for both goroutines to finish before reconnecting
+		wg.Wait()
 
 		c.mu.Lock()
 		c.connected = false
@@ -231,8 +237,8 @@ func (c *WSClient) waitBeforeReconnect() {
 	}
 }
 
-func (c *WSClient) readPump(done chan struct{}) {
-	defer close(done)
+func (c *WSClient) readPump(done <-chan struct{}, signalDone func()) {
+	defer signalDone()
 	defer c.conn.Close()
 
 	// Set read deadline for stale connection detection.
@@ -281,10 +287,12 @@ func (c *WSClient) readPump(done chan struct{}) {
 	}
 }
 
-func (c *WSClient) writePump(done chan struct{}) {
+func (c *WSClient) writePump(done <-chan struct{}, signalDone func()) {
 	// Application-level heartbeat replaces WebSocket ping/pong
 	heartbeatTicker := time.NewTicker(getHeartbeatInterval())
 	defer heartbeatTicker.Stop()
+	defer signalDone()
+	defer c.conn.Close() // unblocks readPump's ReadMessage()
 
 	for {
 		select {
