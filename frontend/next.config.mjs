@@ -7,6 +7,9 @@ const nextConfig = {
     unoptimized: false,
   },
   devIndicators: false,
+  compress: true,
+  poweredByHeader: false,
+  productionBrowserSourceMaps: false,
 }
 
 export default nextConfig

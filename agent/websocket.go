@@ -327,8 +327,8 @@ func (c *WSClient) SendMessage(msg *Message) error {
 	select {
 	case c.send <- data:
 		return nil
-	default:
-		return fmt.Errorf("send buffer full")
+	case <-time.After(5 * time.Second):
+		return fmt.Errorf("send buffer full, message dropped after 5s timeout")
 	}
 }
 

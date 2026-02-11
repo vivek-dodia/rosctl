@@ -743,9 +743,8 @@ async def update_device(
         setattr(device, field, value)
 
     await db.commit()
-    await db.refresh(device)
 
-    # Re-load with site relationship
+    # Re-load with site relationship in a single query
     result = await db.execute(
         select(Device).options(selectinload(Device.site)).where(Device.id == device_id)
     )
