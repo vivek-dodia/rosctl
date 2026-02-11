@@ -65,8 +65,8 @@ services:
   frontend:
     image: ghcr.io/vivek-dodia/rosctl-frontend:latest
     container_name: rosctl-frontend
-    mem_limit: 256m
-    cpus: 0.5
+    mem_limit: 1g
+    cpus: 1.0
     ports:
       - "3200:3000"
     environment:

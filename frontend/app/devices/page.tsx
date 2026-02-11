@@ -17,6 +17,7 @@ function DevicesContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
+  const isCheckingRef = useRef(false)
   const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null)
   const statusCheckInterval = useRef<NodeJS.Timeout | null>(null)
   const relativeTimeInterval = useRef<NodeJS.Timeout | null>(null)
@@ -76,7 +77,8 @@ function DevicesContent() {
   }, [])
 
   const checkStatus = useCallback(async () => {
-    if (isCheckingStatus || devices.length === 0) return
+    if (isCheckingRef.current) return
+    isCheckingRef.current = true
     setIsCheckingStatus(true)
     try {
       // Use fast GET endpoint that reads from DB (updated by background health scheduler)
@@ -97,9 +99,10 @@ function DevicesContent() {
     } catch (err) {
       console.error("Failed to check device status:", err)
     } finally {
+      isCheckingRef.current = false
       setIsCheckingStatus(false)
     }
-  }, [devices.length, isCheckingStatus])
+  }, [])
 
   // Get unique roles from devices for filter dropdown
   const uniqueRoles = useMemo(() => {
@@ -175,7 +178,8 @@ function DevicesContent() {
       stopPolling()
       document.removeEventListener("visibilitychange", handleVisibility)
     }
-  }, [loading, devices.length, checkStatus])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, devices.length])
 
 
   return (
