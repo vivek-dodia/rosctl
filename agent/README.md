@@ -54,6 +54,7 @@ After running this command, you must physically power cycle the router or press 
 | `ROUTEROS_PORT` | No | `8728` | RouterOS API port |
 | `ROUTEROS_USER` | No | `admin` | RouterOS API username |
 | `ROUTEROS_PASS` | Yes | - | RouterOS API password |
+| `HEARTBEAT_INTERVAL` | No | `30` | Heartbeat interval in seconds |
 | `DATA_DIR` | No | `/data` | Persistent data directory |
 
 ## Building
@@ -95,7 +96,7 @@ go run .
 // Registration
 {"type": "register", "payload": {"serial": "...", "identity": "...", ...}}
 
-// Heartbeat (every 10s)
+// Heartbeat (every 30s, configurable via HEARTBEAT_INTERVAL)
 {"type": "heartbeat", "payload": {"serial": "...", "system": {...}}}
 
 // Command response

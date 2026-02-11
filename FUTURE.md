@@ -479,7 +479,7 @@ Each agent gets a unique token for authentication:
 
 4. **Offline Handling**: How long to cache commands when device is offline? Immediate fail vs queue?
 
-5. **Resource Limits**: What are safe polling intervals for basic agent to avoid impacting router performance? Current: heartbeat every 10s.
+5. **Resource Limits**: What are safe polling intervals for basic agent to avoid impacting router performance? Current: MQTT agent heartbeat every 10s, container agent heartbeat every 30s (configurable via `HEARTBEAT_INTERVAL`).
 
 6. **Terminal Security**: Should terminal access require additional authentication step?
 
