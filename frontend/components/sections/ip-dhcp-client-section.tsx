@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Globe, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -38,7 +38,7 @@ export function IpDhcpClientSection({ deviceId, refreshKey }: IpDhcpClientSectio
   const [searchQuery, setSearchQuery] = useState("")
 
   // Filter based on search query
-  const filteredClients = clients.filter(client => {
+  const filteredClients = useMemo(() => clients.filter(client => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -49,7 +49,7 @@ export function IpDhcpClientSection({ deviceId, refreshKey }: IpDhcpClientSectio
       client.primary_dns?.toLowerCase().includes(query) ||
       client.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [clients, searchQuery])
 
   const fetchClients = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

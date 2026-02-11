@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
 import { Loader2, RefreshCw, Cable, Search, X, Plus, Pencil, Trash2, Power, PowerOff, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -83,10 +83,13 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
   // Get unique bridge names for filter dropdown
-  const uniqueBridges = Array.from(new Set(ports.map(p => p.bridge).filter(Boolean))).sort() as string[]
+  const uniqueBridges = useMemo(() =>
+    Array.from(new Set(ports.map(p => p.bridge).filter(Boolean))).sort() as string[],
+    [ports]
+  )
 
   // Filter based on search query and bridge filter
-  const filteredPorts = ports.filter(port => {
+  const filteredPorts = useMemo(() => ports.filter(port => {
     if (filterBridge !== "all" && port.bridge !== filterBridge) return false
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
@@ -96,7 +99,7 @@ export function BridgePortsSection({ deviceId, refreshKey }: BridgePortsSectionP
       port.pvid?.toLowerCase().includes(query) ||
       port.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [ports, filterBridge, searchQuery])
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

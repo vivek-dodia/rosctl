@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Server, Search, X, Trash2, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -68,7 +68,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
   // Filter based on search query, type, and interface type
-  const filteredHosts = hosts.filter(host => {
+  const filteredHosts = useMemo(() => hosts.filter(host => {
     // Type filter
     if (filterType !== "all") {
       if (filterType === "dynamic" && host.dynamic !== "true") return false
@@ -93,7 +93,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
       host.on_interface?.toLowerCase().includes(query) ||
       host.vid?.toLowerCase().includes(query)
     )
-  })
+  }), [hosts, filterType, filterInterface, searchQuery])
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -138,7 +138,7 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
   }
 
   // Selection handlers (only for static entries)
-  const selectableHosts = filteredHosts.filter(h => isStatic(h))
+  const selectableHosts = useMemo(() => filteredHosts.filter(h => isStatic(h)), [filteredHosts])
 
   const toggleSelectAll = () => {
     if (selectedIds.size === selectableHosts.length) {
@@ -220,9 +220,9 @@ export function BridgeHostsSection({ deviceId, refreshKey }: BridgeHostsSectionP
 
   // Stats
   const totalHosts = hosts.length
-  const dynamicHosts = hosts.filter(h => isDynamic(h)).length
-  const staticHosts = hosts.filter(h => isStatic(h)).length
-  const localHosts = hosts.filter(h => isLocal(h)).length
+  const dynamicHosts = useMemo(() => hosts.filter(h => isDynamic(h)).length, [hosts])
+  const staticHosts = useMemo(() => hosts.filter(h => isStatic(h)).length, [hosts])
+  const localHosts = useMemo(() => hosts.filter(h => isLocal(h)).length, [hosts])
 
   if (loading) {
     return (

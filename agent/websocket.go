@@ -6,22 +6,34 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
+func getHeartbeatInterval() time.Duration {
+	if s := os.Getenv("HEARTBEAT_INTERVAL"); s != "" {
+		if v, err := strconv.Atoi(s); err == nil && v > 0 {
+			return time.Duration(v) * time.Second
+		}
+	}
+	return defaultHeartbeatInterval
+}
+
 const (
 	// Time allowed to write a message
 	writeWait = 10 * time.Second
 
-	// Read timeout - we rely on application-level heartbeats (every 10s)
+	// Read timeout - we rely on application-level heartbeats (every 30s)
 	// so give enough time for a few missed heartbeats before considering dead
-	readTimeout = 60 * time.Second
+	readTimeout = 120 * time.Second
 
-	// Heartbeat interval - application-level keepalive
-	heartbeatInterval = 10 * time.Second
+	// Default heartbeat interval - application-level keepalive
+	// Can be overridden via HEARTBEAT_INTERVAL env var (in seconds)
+	defaultHeartbeatInterval = 30 * time.Second
 
 	// Reconnect delays
 	initialReconnectDelay = 1 * time.Second
@@ -102,7 +114,7 @@ func NewWSClient(config *Config, handler MessageHandler) *WSClient {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &WSClient{
 		config:  config,
-		send:    make(chan []byte, 256),
+		send:    make(chan []byte, 1024),
 		handler: handler,
 		ctx:     ctx,
 		cancel:  cancel,
@@ -263,7 +275,7 @@ func (c *WSClient) readPump(done chan struct{}) {
 
 func (c *WSClient) writePump(done chan struct{}) {
 	// Application-level heartbeat replaces WebSocket ping/pong
-	heartbeatTicker := time.NewTicker(heartbeatInterval)
+	heartbeatTicker := time.NewTicker(getHeartbeatInterval())
 	defer heartbeatTicker.Stop()
 
 	for {
@@ -305,6 +317,11 @@ func (c *WSClient) SendMessage(msg *Message) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
+	}
+
+	// Warn when buffer is >80% full
+	if bufLen := len(c.send); bufLen > cap(c.send)*80/100 {
+		log.Printf("WARNING: send buffer at %d/%d (%.0f%% full)", bufLen, cap(c.send), float64(bufLen)/float64(cap(c.send))*100)
 	}
 
 	select {

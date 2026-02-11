@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Wifi, WifiOff, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -58,7 +58,7 @@ export function WirelessSection({ deviceId, refreshKey }: WirelessSectionProps) 
   const [searchQuery, setSearchQuery] = useState("")
 
   // Filter based on search query
-  const filteredInterfaces = interfaces.filter(iface => {
+  const filteredInterfaces = useMemo(() => interfaces.filter(iface => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -68,9 +68,9 @@ export function WirelessSection({ deviceId, refreshKey }: WirelessSectionProps) 
       iface.mode?.toLowerCase().includes(query) ||
       iface.frequency?.toLowerCase().includes(query)
     )
-  })
+  }), [interfaces, searchQuery])
 
-  const filteredRegistrations = registrations.filter(reg => {
+  const filteredRegistrations = useMemo(() => registrations.filter(reg => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -78,7 +78,7 @@ export function WirelessSection({ deviceId, refreshKey }: WirelessSectionProps) 
       reg.mac_address?.toLowerCase().includes(query) ||
       reg.signal_strength?.toLowerCase().includes(query)
     )
-  })
+  }), [registrations, searchQuery])
 
   const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
     if (showLoading) setLoading(true)

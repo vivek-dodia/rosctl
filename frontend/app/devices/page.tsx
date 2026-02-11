@@ -18,8 +18,8 @@ function DevicesContent() {
   const [error, setError] = useState<string | null>(null)
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
   const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null)
-  const [, forceUpdate] = useState(0) // For re-rendering relative time
   const statusCheckInterval = useRef<NodeJS.Timeout | null>(null)
+  const relativeTimeInterval = useRef<NodeJS.Timeout | null>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("status") || "all")
@@ -124,11 +124,14 @@ function DevicesContent() {
     return `${hours}h ago`
   }, [])
 
-  // Update relative time display every second
+  // Update relative time display every 30 seconds (not every second)
+  const [, forceUpdate] = useState(0)
   useEffect(() => {
     if (!lastStatusCheck) return
-    const interval = setInterval(() => forceUpdate(n => n + 1), 1000)
-    return () => clearInterval(interval)
+    relativeTimeInterval.current = setInterval(() => forceUpdate(n => n + 1), 30000)
+    return () => {
+      if (relativeTimeInterval.current) clearInterval(relativeTimeInterval.current)
+    }
   }, [lastStatusCheck])
 
   useEffect(() => {
@@ -136,20 +139,41 @@ function DevicesContent() {
     fetchSites()
   }, [fetchDevices, fetchSites])
 
-  // Start status polling after initial load
+  // Start status polling after initial load, pause when tab is hidden
   useEffect(() => {
     if (loading || devices.length === 0) return
 
     // Check status immediately on first load
     checkStatus()
 
-    // Poll every 5 seconds (fast since it just reads from DB)
-    statusCheckInterval.current = setInterval(checkStatus, 5000)
+    const startPolling = () => {
+      if (!statusCheckInterval.current) {
+        statusCheckInterval.current = setInterval(checkStatus, 15000)
+      }
+    }
 
-    return () => {
+    const stopPolling = () => {
       if (statusCheckInterval.current) {
         clearInterval(statusCheckInterval.current)
+        statusCheckInterval.current = null
       }
+    }
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopPolling()
+      } else {
+        checkStatus()
+        startPolling()
+      }
+    }
+
+    startPolling()
+    document.addEventListener("visibilitychange", handleVisibility)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener("visibilitychange", handleVisibility)
     }
   }, [loading, devices.length, checkStatus])
 

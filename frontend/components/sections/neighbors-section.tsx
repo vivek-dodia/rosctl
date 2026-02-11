@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Network, Search, X, LayoutGrid, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -48,7 +48,7 @@ export function NeighborsSection({ deviceId, refreshKey, deviceInfo }: Neighbors
   const [viewMode, setViewMode] = useState<ViewMode>("topology")
 
   // Filter neighbors based on search query
-  const filteredNeighbors = neighbors.filter(neighbor => {
+  const filteredNeighbors = useMemo(() => neighbors.filter(neighbor => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -61,7 +61,7 @@ export function NeighborsSection({ deviceId, refreshKey, deviceInfo }: Neighbors
       neighbor.board?.toLowerCase().includes(query) ||
       neighbor.version?.toLowerCase().includes(query)
     )
-  })
+  }), [neighbors, searchQuery])
 
   const fetchNeighbors = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

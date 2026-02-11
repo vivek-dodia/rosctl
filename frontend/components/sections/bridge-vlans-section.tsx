@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Network, Search, X, Trash2, Power, PowerOff, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -66,10 +66,13 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
   // Get unique bridge names for filter dropdown
-  const uniqueBridges = Array.from(new Set(vlans.map(v => v.bridge).filter(Boolean))).sort() as string[]
+  const uniqueBridges = useMemo(() =>
+    Array.from(new Set(vlans.map(v => v.bridge).filter(Boolean))).sort() as string[],
+    [vlans]
+  )
 
   // Filter based on search query and bridge filter
-  const filteredVlans = vlans.filter(vlan => {
+  const filteredVlans = useMemo(() => vlans.filter(vlan => {
     if (filterBridge !== "all" && vlan.bridge !== filterBridge) return false
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
@@ -80,7 +83,7 @@ export function BridgeVlansSection({ deviceId, refreshKey }: BridgeVlansSectionP
       vlan.untagged?.toLowerCase().includes(query) ||
       vlan.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [vlans, filterBridge, searchQuery])
 
   const fetchData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

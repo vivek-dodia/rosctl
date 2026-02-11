@@ -1,129 +1,138 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Header } from "@/components/header"
 import { DeviceSidebar } from "@/components/device-sidebar"
 import { DeviceHeader } from "@/components/device-header"
 import { EditDeviceDialog } from "@/components/edit-device-dialog"
-import { InterfacesSection } from "@/components/sections/interfaces-section"
-import { InterfacesOverviewSection } from "@/components/sections/interfaces-overview-section"
-import { IpAddressesSection } from "@/components/sections/ip-addresses-section"
-import { IpOverviewSection } from "@/components/sections/ip-overview-section"
-import { IpFirewallSection } from "@/components/sections/ip-firewall-section"
-import { IpRoutesSection } from "@/components/sections/ip-routes-section"
-import { IpArpSection } from "@/components/sections/ip-arp-section"
-import { IpDhcpServerSection } from "@/components/sections/ip-dhcp-server-section"
-import { IpDhcpClientSection } from "@/components/sections/ip-dhcp-client-section"
-import { IpDnsSection } from "@/components/sections/ip-dns-section"
-import { SystemResourcesSection } from "@/components/sections/system-resources-section"
-import { SystemIdentitySection } from "@/components/sections/system-identity-section"
-import { SystemSchedulerSection } from "@/components/sections/system-scheduler-section"
-import { SystemScriptsSection } from "@/components/sections/system-scripts-section"
-import { SystemUsersSection } from "@/components/sections/system-users-section"
-import { SystemBackupSection } from "@/components/sections/system-backup-section"
-import { SystemRebootSection } from "@/components/sections/system-reboot-section"
-import { NeighborsSection } from "@/components/sections/neighbors-section"
-import { WirelessSection } from "@/components/sections/wireless-section"
-import { BridgeSection } from "@/components/sections/bridge-section"
-import { BridgeOverviewSection } from "@/components/sections/bridge-overview-section"
-import { BridgePortsSection } from "@/components/sections/bridge-ports-section"
-import { BridgeVlansSection } from "@/components/sections/bridge-vlans-section"
-import { BridgeHostsSection } from "@/components/sections/bridge-hosts-section"
-import { ToolsSection } from "@/components/sections/tools-section"
-import { UserManagerSection } from "@/components/sections/user-manager-section"
-import { QueuesSection } from "@/components/sections/queues-section"
-import { TerminalSection } from "@/components/sections/terminal-section"
-import { GraphsSection } from "@/components/sections/graphs-section"
-import { LogsSection } from "@/components/sections/logs-section"
-import { FilesSection } from "@/components/sections/files-section"
-import { PackagesSection } from "@/components/sections/packages-section"
-import { ServicesSection } from "@/components/sections/services-section"
-import { HealthSection } from "@/components/sections/health-section"
-import { CertificatesSection } from "@/components/sections/certificates-section"
-import { ContainersSection } from "@/components/sections/containers-section"
-import { IPv6Section } from "@/components/sections/ipv6-section"
-import { HotspotSection } from "@/components/sections/hotspot-section"
-import { WireGuardSection } from "@/components/sections/wireguard-section"
-import { CapsManSection } from "@/components/sections/capsman-section"
-import { PPPSection } from "@/components/sections/ppp-section"
-import { FirewallNatSection } from "@/components/sections/firewall-nat-section"
-import { FirewallOverviewSection } from "@/components/sections/firewall-overview-section"
-import { FirewallMangleSection } from "@/components/sections/firewall-mangle-section"
-import { FirewallConnectionsSection } from "@/components/sections/firewall-connections-section"
-import { FirewallAddressListsSection } from "@/components/sections/firewall-address-lists-section"
-import { VlansSection } from "@/components/sections/vlans-section"
-import { BondingSection } from "@/components/sections/bonding-section"
-import { TunnelsSection } from "@/components/sections/tunnels-section"
-import { L2tpSection } from "@/components/sections/l2tp-section"
-import { SstpSection } from "@/components/sections/sstp-section"
-import { OpenVpnSection } from "@/components/sections/openvpn-section"
-import { IpsecSection } from "@/components/sections/ipsec-section"
-import { RoutingSection } from "@/components/sections/routing-section"
-import { RoutingOverviewSection } from "@/components/sections/routing-overview-section"
-import { VpnOverviewSection } from "@/components/sections/vpn-overview-section"
-import { ToolsOverviewSection } from "@/components/sections/tools-overview-section"
-import { SwitchOverviewSection } from "@/components/sections/switch-overview-section"
-import { HotspotOverviewSection } from "@/components/sections/hotspot-overview-section"
-import { SystemNtpSection } from "@/components/sections/system-ntp-section"
-import { SystemClockSection } from "@/components/sections/system-clock-section"
-import { SystemRouterboardSection } from "@/components/sections/system-routerboard-section"
-import { SystemLicenseSection } from "@/components/sections/system-license-section"
-import { SystemHistorySection } from "@/components/sections/system-history-section"
-import { SnmpSection } from "@/components/sections/snmp-section"
-import { DhcpLeasesSection } from "@/components/sections/dhcp-leases-section"
-import { NetwatchSection } from "@/components/sections/netwatch-section"
-import { InterfaceListsSection } from "@/components/sections/interface-lists-section"
-import { RadiusSection } from "@/components/sections/radius-section"
-import { SwitchSection } from "@/components/sections/switch-section"
-import { PppoeServerSection } from "@/components/sections/pppoe-server-section"
-import { VrrpSection } from "@/components/sections/vrrp-section"
-import { Layer7Section } from "@/components/sections/layer7-section"
-import { TrafficFlowSection } from "@/components/sections/traffic-flow-section"
-import { EmailSection } from "@/components/sections/email-section"
-import { MplsSection } from "@/components/sections/mpls-section"
-import { GpsSection } from "@/components/sections/gps-section"
-import { SmsSection } from "@/components/sections/sms-section"
-import { PoeSection } from "@/components/sections/poe-section"
-import { LedsSection } from "@/components/sections/leds-section"
-import { LcdSection } from "@/components/sections/lcd-section"
-import { UpsSection } from "@/components/sections/ups-section"
-import { KidControlSection } from "@/components/sections/kid-control-section"
-import { ZerotierSection } from "@/components/sections/zerotier-section"
-import { IotSection } from "@/components/sections/iot-section"
-import { IpPoolsSection } from "@/components/sections/ip-pools-section"
-import { PppSecretsSection } from "@/components/sections/ppp-secrets-section"
-import { PppProfilesSection } from "@/components/sections/ppp-profiles-section"
-import { DhcpNetworksSection } from "@/components/sections/dhcp-networks-section"
-import { FirewallRawSection } from "@/components/sections/firewall-raw-section"
-import { CloudSection } from "@/components/sections/cloud-section"
-import { LoggingSection } from "@/components/sections/logging-section"
-import { WatchdogSection } from "@/components/sections/watchdog-section"
-import { DiskSection } from "@/components/sections/disk-section"
-import { PartitionsSection } from "@/components/sections/partitions-section"
-import { ConsoleSection } from "@/components/sections/console-section"
-import { NoteSection } from "@/components/sections/note-section"
-import { BfdSection } from "@/components/sections/bfd-section"
-import { IgmpProxySection } from "@/components/sections/igmp-proxy-section"
-import { PimSection } from "@/components/sections/pim-section"
-import { HotspotWalledGardenSection } from "@/components/sections/hotspot-walled-garden-section"
-import { HotspotUsersSection } from "@/components/sections/hotspot-users-section"
-import { HotspotActiveSection } from "@/components/sections/hotspot-active-section"
-import { WebProxySection } from "@/components/sections/web-proxy-section"
-import { UpnpSection } from "@/components/sections/upnp-section"
-import { SocksSection } from "@/components/sections/socks-section"
-import { GraphingSection } from "@/components/sections/graphing-section"
-import { SnifferSection } from "@/components/sections/sniffer-section"
-import { ProfileSection } from "@/components/sections/profile-section"
-import { SystemOverviewSection } from "@/components/sections/system-overview-section"
-import { BackupsSection } from "@/components/sections/backups-section"
-import { MacTraceSection } from "@/components/sections/flows/mac-trace-section"
 import { Terminal } from "@/components/terminal"
 import { DeviceCommandPalette } from "@/components/device-command-palette"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { StagingProvider } from "@/contexts/staging-context"
 import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
+
+// Lazy-load all section components - only the active section gets imported
+const InterfacesSection = lazy(() => import("@/components/sections/interfaces-section").then(m => ({ default: m.InterfacesSection })))
+const InterfacesOverviewSection = lazy(() => import("@/components/sections/interfaces-overview-section").then(m => ({ default: m.InterfacesOverviewSection })))
+const IpAddressesSection = lazy(() => import("@/components/sections/ip-addresses-section").then(m => ({ default: m.IpAddressesSection })))
+const IpOverviewSection = lazy(() => import("@/components/sections/ip-overview-section").then(m => ({ default: m.IpOverviewSection })))
+const IpFirewallSection = lazy(() => import("@/components/sections/ip-firewall-section").then(m => ({ default: m.IpFirewallSection })))
+const IpRoutesSection = lazy(() => import("@/components/sections/ip-routes-section").then(m => ({ default: m.IpRoutesSection })))
+const IpArpSection = lazy(() => import("@/components/sections/ip-arp-section").then(m => ({ default: m.IpArpSection })))
+const IpDhcpServerSection = lazy(() => import("@/components/sections/ip-dhcp-server-section").then(m => ({ default: m.IpDhcpServerSection })))
+const IpDhcpClientSection = lazy(() => import("@/components/sections/ip-dhcp-client-section").then(m => ({ default: m.IpDhcpClientSection })))
+const IpDnsSection = lazy(() => import("@/components/sections/ip-dns-section").then(m => ({ default: m.IpDnsSection })))
+const SystemResourcesSection = lazy(() => import("@/components/sections/system-resources-section").then(m => ({ default: m.SystemResourcesSection })))
+const SystemIdentitySection = lazy(() => import("@/components/sections/system-identity-section").then(m => ({ default: m.SystemIdentitySection })))
+const SystemSchedulerSection = lazy(() => import("@/components/sections/system-scheduler-section").then(m => ({ default: m.SystemSchedulerSection })))
+const SystemScriptsSection = lazy(() => import("@/components/sections/system-scripts-section").then(m => ({ default: m.SystemScriptsSection })))
+const SystemUsersSection = lazy(() => import("@/components/sections/system-users-section").then(m => ({ default: m.SystemUsersSection })))
+const SystemBackupSection = lazy(() => import("@/components/sections/system-backup-section").then(m => ({ default: m.SystemBackupSection })))
+const SystemRebootSection = lazy(() => import("@/components/sections/system-reboot-section").then(m => ({ default: m.SystemRebootSection })))
+const NeighborsSection = lazy(() => import("@/components/sections/neighbors-section").then(m => ({ default: m.NeighborsSection })))
+const WirelessSection = lazy(() => import("@/components/sections/wireless-section").then(m => ({ default: m.WirelessSection })))
+const BridgeSection = lazy(() => import("@/components/sections/bridge-section").then(m => ({ default: m.BridgeSection })))
+const BridgeOverviewSection = lazy(() => import("@/components/sections/bridge-overview-section").then(m => ({ default: m.BridgeOverviewSection })))
+const BridgePortsSection = lazy(() => import("@/components/sections/bridge-ports-section").then(m => ({ default: m.BridgePortsSection })))
+const BridgeVlansSection = lazy(() => import("@/components/sections/bridge-vlans-section").then(m => ({ default: m.BridgeVlansSection })))
+const BridgeHostsSection = lazy(() => import("@/components/sections/bridge-hosts-section").then(m => ({ default: m.BridgeHostsSection })))
+const ToolsSection = lazy(() => import("@/components/sections/tools-section").then(m => ({ default: m.ToolsSection })))
+const UserManagerSection = lazy(() => import("@/components/sections/user-manager-section").then(m => ({ default: m.UserManagerSection })))
+const QueuesSection = lazy(() => import("@/components/sections/queues-section").then(m => ({ default: m.QueuesSection })))
+const GraphsSection = lazy(() => import("@/components/sections/graphs-section").then(m => ({ default: m.GraphsSection })))
+const LogsSection = lazy(() => import("@/components/sections/logs-section").then(m => ({ default: m.LogsSection })))
+const FilesSection = lazy(() => import("@/components/sections/files-section").then(m => ({ default: m.FilesSection })))
+const PackagesSection = lazy(() => import("@/components/sections/packages-section").then(m => ({ default: m.PackagesSection })))
+const ServicesSection = lazy(() => import("@/components/sections/services-section").then(m => ({ default: m.ServicesSection })))
+const HealthSection = lazy(() => import("@/components/sections/health-section").then(m => ({ default: m.HealthSection })))
+const CertificatesSection = lazy(() => import("@/components/sections/certificates-section").then(m => ({ default: m.CertificatesSection })))
+const ContainersSection = lazy(() => import("@/components/sections/containers-section").then(m => ({ default: m.ContainersSection })))
+const IPv6Section = lazy(() => import("@/components/sections/ipv6-section").then(m => ({ default: m.IPv6Section })))
+const HotspotSection = lazy(() => import("@/components/sections/hotspot-section").then(m => ({ default: m.HotspotSection })))
+const WireGuardSection = lazy(() => import("@/components/sections/wireguard-section").then(m => ({ default: m.WireGuardSection })))
+const CapsManSection = lazy(() => import("@/components/sections/capsman-section").then(m => ({ default: m.CapsManSection })))
+const PPPSection = lazy(() => import("@/components/sections/ppp-section").then(m => ({ default: m.PPPSection })))
+const FirewallNatSection = lazy(() => import("@/components/sections/firewall-nat-section").then(m => ({ default: m.FirewallNatSection })))
+const FirewallOverviewSection = lazy(() => import("@/components/sections/firewall-overview-section").then(m => ({ default: m.FirewallOverviewSection })))
+const FirewallMangleSection = lazy(() => import("@/components/sections/firewall-mangle-section").then(m => ({ default: m.FirewallMangleSection })))
+const FirewallConnectionsSection = lazy(() => import("@/components/sections/firewall-connections-section").then(m => ({ default: m.FirewallConnectionsSection })))
+const FirewallAddressListsSection = lazy(() => import("@/components/sections/firewall-address-lists-section").then(m => ({ default: m.FirewallAddressListsSection })))
+const VlansSection = lazy(() => import("@/components/sections/vlans-section").then(m => ({ default: m.VlansSection })))
+const BondingSection = lazy(() => import("@/components/sections/bonding-section").then(m => ({ default: m.BondingSection })))
+const TunnelsSection = lazy(() => import("@/components/sections/tunnels-section").then(m => ({ default: m.TunnelsSection })))
+const L2tpSection = lazy(() => import("@/components/sections/l2tp-section").then(m => ({ default: m.L2tpSection })))
+const SstpSection = lazy(() => import("@/components/sections/sstp-section").then(m => ({ default: m.SstpSection })))
+const OpenVpnSection = lazy(() => import("@/components/sections/openvpn-section").then(m => ({ default: m.OpenVpnSection })))
+const IpsecSection = lazy(() => import("@/components/sections/ipsec-section").then(m => ({ default: m.IpsecSection })))
+const RoutingSection = lazy(() => import("@/components/sections/routing-section").then(m => ({ default: m.RoutingSection })))
+const RoutingOverviewSection = lazy(() => import("@/components/sections/routing-overview-section").then(m => ({ default: m.RoutingOverviewSection })))
+const VpnOverviewSection = lazy(() => import("@/components/sections/vpn-overview-section").then(m => ({ default: m.VpnOverviewSection })))
+const ToolsOverviewSection = lazy(() => import("@/components/sections/tools-overview-section").then(m => ({ default: m.ToolsOverviewSection })))
+const SwitchOverviewSection = lazy(() => import("@/components/sections/switch-overview-section").then(m => ({ default: m.SwitchOverviewSection })))
+const HotspotOverviewSection = lazy(() => import("@/components/sections/hotspot-overview-section").then(m => ({ default: m.HotspotOverviewSection })))
+const SystemNtpSection = lazy(() => import("@/components/sections/system-ntp-section").then(m => ({ default: m.SystemNtpSection })))
+const SystemClockSection = lazy(() => import("@/components/sections/system-clock-section").then(m => ({ default: m.SystemClockSection })))
+const SystemRouterboardSection = lazy(() => import("@/components/sections/system-routerboard-section").then(m => ({ default: m.SystemRouterboardSection })))
+const SystemLicenseSection = lazy(() => import("@/components/sections/system-license-section").then(m => ({ default: m.SystemLicenseSection })))
+const SystemHistorySection = lazy(() => import("@/components/sections/system-history-section").then(m => ({ default: m.SystemHistorySection })))
+const SnmpSection = lazy(() => import("@/components/sections/snmp-section").then(m => ({ default: m.SnmpSection })))
+const DhcpLeasesSection = lazy(() => import("@/components/sections/dhcp-leases-section").then(m => ({ default: m.DhcpLeasesSection })))
+const NetwatchSection = lazy(() => import("@/components/sections/netwatch-section").then(m => ({ default: m.NetwatchSection })))
+const InterfaceListsSection = lazy(() => import("@/components/sections/interface-lists-section").then(m => ({ default: m.InterfaceListsSection })))
+const RadiusSection = lazy(() => import("@/components/sections/radius-section").then(m => ({ default: m.RadiusSection })))
+const SwitchSection = lazy(() => import("@/components/sections/switch-section").then(m => ({ default: m.SwitchSection })))
+const PppoeServerSection = lazy(() => import("@/components/sections/pppoe-server-section").then(m => ({ default: m.PppoeServerSection })))
+const VrrpSection = lazy(() => import("@/components/sections/vrrp-section").then(m => ({ default: m.VrrpSection })))
+const Layer7Section = lazy(() => import("@/components/sections/layer7-section").then(m => ({ default: m.Layer7Section })))
+const TrafficFlowSection = lazy(() => import("@/components/sections/traffic-flow-section").then(m => ({ default: m.TrafficFlowSection })))
+const EmailSection = lazy(() => import("@/components/sections/email-section").then(m => ({ default: m.EmailSection })))
+const MplsSection = lazy(() => import("@/components/sections/mpls-section").then(m => ({ default: m.MplsSection })))
+const GpsSection = lazy(() => import("@/components/sections/gps-section").then(m => ({ default: m.GpsSection })))
+const SmsSection = lazy(() => import("@/components/sections/sms-section").then(m => ({ default: m.SmsSection })))
+const PoeSection = lazy(() => import("@/components/sections/poe-section").then(m => ({ default: m.PoeSection })))
+const LedsSection = lazy(() => import("@/components/sections/leds-section").then(m => ({ default: m.LedsSection })))
+const LcdSection = lazy(() => import("@/components/sections/lcd-section").then(m => ({ default: m.LcdSection })))
+const UpsSection = lazy(() => import("@/components/sections/ups-section").then(m => ({ default: m.UpsSection })))
+const KidControlSection = lazy(() => import("@/components/sections/kid-control-section").then(m => ({ default: m.KidControlSection })))
+const ZerotierSection = lazy(() => import("@/components/sections/zerotier-section").then(m => ({ default: m.ZerotierSection })))
+const IotSection = lazy(() => import("@/components/sections/iot-section").then(m => ({ default: m.IotSection })))
+const IpPoolsSection = lazy(() => import("@/components/sections/ip-pools-section").then(m => ({ default: m.IpPoolsSection })))
+const PppSecretsSection = lazy(() => import("@/components/sections/ppp-secrets-section").then(m => ({ default: m.PppSecretsSection })))
+const PppProfilesSection = lazy(() => import("@/components/sections/ppp-profiles-section").then(m => ({ default: m.PppProfilesSection })))
+const DhcpNetworksSection = lazy(() => import("@/components/sections/dhcp-networks-section").then(m => ({ default: m.DhcpNetworksSection })))
+const FirewallRawSection = lazy(() => import("@/components/sections/firewall-raw-section").then(m => ({ default: m.FirewallRawSection })))
+const CloudSection = lazy(() => import("@/components/sections/cloud-section").then(m => ({ default: m.CloudSection })))
+const LoggingSection = lazy(() => import("@/components/sections/logging-section").then(m => ({ default: m.LoggingSection })))
+const WatchdogSection = lazy(() => import("@/components/sections/watchdog-section").then(m => ({ default: m.WatchdogSection })))
+const DiskSection = lazy(() => import("@/components/sections/disk-section").then(m => ({ default: m.DiskSection })))
+const PartitionsSection = lazy(() => import("@/components/sections/partitions-section").then(m => ({ default: m.PartitionsSection })))
+const ConsoleSection = lazy(() => import("@/components/sections/console-section").then(m => ({ default: m.ConsoleSection })))
+const NoteSection = lazy(() => import("@/components/sections/note-section").then(m => ({ default: m.NoteSection })))
+const BfdSection = lazy(() => import("@/components/sections/bfd-section").then(m => ({ default: m.BfdSection })))
+const IgmpProxySection = lazy(() => import("@/components/sections/igmp-proxy-section").then(m => ({ default: m.IgmpProxySection })))
+const PimSection = lazy(() => import("@/components/sections/pim-section").then(m => ({ default: m.PimSection })))
+const HotspotWalledGardenSection = lazy(() => import("@/components/sections/hotspot-walled-garden-section").then(m => ({ default: m.HotspotWalledGardenSection })))
+const HotspotUsersSection = lazy(() => import("@/components/sections/hotspot-users-section").then(m => ({ default: m.HotspotUsersSection })))
+const HotspotActiveSection = lazy(() => import("@/components/sections/hotspot-active-section").then(m => ({ default: m.HotspotActiveSection })))
+const WebProxySection = lazy(() => import("@/components/sections/web-proxy-section").then(m => ({ default: m.WebProxySection })))
+const UpnpSection = lazy(() => import("@/components/sections/upnp-section").then(m => ({ default: m.UpnpSection })))
+const SocksSection = lazy(() => import("@/components/sections/socks-section").then(m => ({ default: m.SocksSection })))
+const GraphingSection = lazy(() => import("@/components/sections/graphing-section").then(m => ({ default: m.GraphingSection })))
+const SnifferSection = lazy(() => import("@/components/sections/sniffer-section").then(m => ({ default: m.SnifferSection })))
+const ProfileSection = lazy(() => import("@/components/sections/profile-section").then(m => ({ default: m.ProfileSection })))
+const SystemOverviewSection = lazy(() => import("@/components/sections/system-overview-section").then(m => ({ default: m.SystemOverviewSection })))
+const BackupsSection = lazy(() => import("@/components/sections/backups-section").then(m => ({ default: m.BackupsSection })))
+const MacTraceSection = lazy(() => import("@/components/sections/flows/mac-trace-section").then(m => ({ default: m.MacTraceSection })))
+
+function SectionLoader() {
+  return (
+    <div className="flex items-center justify-center h-64 bg-card rounded-lg">
+      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+    </div>
+  )
+}
 
 export default function DevicePage() {
   const params = useParams()
@@ -199,13 +208,34 @@ export default function DevicePage() {
       }
     }
 
-    // Poll every 5 seconds
-    statusPollInterval.current = setInterval(pollStatus, 5000)
+    const startPolling = () => {
+      if (!statusPollInterval.current) {
+        statusPollInterval.current = setInterval(pollStatus, 15000)
+      }
+    }
 
-    return () => {
+    const stopPolling = () => {
       if (statusPollInterval.current) {
         clearInterval(statusPollInterval.current)
+        statusPollInterval.current = null
       }
+    }
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopPolling()
+      } else {
+        pollStatus()
+        startPolling()
+      }
+    }
+
+    startPolling()
+    document.addEventListener("visibilitychange", handleVisibility)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener("visibilitychange", handleVisibility)
     }
   }, [device?.id, loading])
 
@@ -609,7 +639,9 @@ export default function DevicePage() {
                 isRefreshing={isRefreshing}
               />
 
-              {renderSection()}
+              <Suspense fallback={<SectionLoader />}>
+                {renderSection()}
+              </Suspense>
             </div>
           </main>
         </div>

@@ -124,10 +124,10 @@ class ApiCache {
       }
     }
 
-    // Check if it's a structural command (30s cache)
+    // Check if it's a structural command (120s cache)
     for (const structuralCmd of STRUCTURAL_COMMANDS) {
       if (normalizedCommand.startsWith(structuralCmd.toLowerCase())) {
-        return 30000; // 30 seconds
+        return 120000; // 120 seconds
       }
     }
 
