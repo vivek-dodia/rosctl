@@ -485,47 +485,48 @@ async def agent_websocket(
                         },
                     )
 
-        # Main message loop
-        while True:
-            try:
-                data = await receive_json_safe(websocket)
-                if data is None:
-                    logger.warning(f"Invalid/oversized message from agent {agent_serial}")
-                    continue
+        # Main message loop — reuse a single DB session for the connection lifetime
+        async with async_session_maker() as db:
+            while True:
+                try:
+                    data = await receive_json_safe(websocket)
+                    if data is None:
+                        logger.warning(f"Invalid/oversized message from agent {agent_serial}")
+                        continue
 
-                msg_type = data.get("type")
-                payload = data.get("payload", {})
-                msg_id = data.get("id")
+                    msg_type = data.get("type")
+                    payload = data.get("payload", {})
+                    msg_id = data.get("id")
 
-                if msg_type == "heartbeat":
-                    await handle_agent_heartbeat(agent_serial, payload)
+                    if msg_type == "heartbeat":
+                        await handle_agent_heartbeat(db, agent_serial, payload)
 
-                elif msg_type == "response":
-                    # Handle command/fetch response
-                    response_id = payload.get("id") or msg_id
-                    if response_id:
-                        await agent_manager.handle_response(agent_serial, response_id, payload)
+                    elif msg_type == "response":
+                        # Handle command/fetch response
+                        response_id = payload.get("id") or msg_id
+                        if response_id:
+                            await agent_manager.handle_response(agent_serial, response_id, payload)
 
-                elif msg_type == "terminal_output":
-                    # Terminal output - forward to frontend
-                    session_id = payload.get("session_id")
-                    data = payload.get("data")
-                    if session_id and data:
-                        await agent_manager.handle_terminal_output(agent_serial, session_id, data)
+                    elif msg_type == "terminal_output":
+                        # Terminal output - forward to frontend
+                        session_id = payload.get("session_id")
+                        data = payload.get("data")
+                        if session_id and data:
+                            await agent_manager.handle_terminal_output(agent_serial, session_id, data)
 
-                elif msg_type == "terminal_status":
-                    # Terminal status - forward to frontend
-                    session_id = payload.get("session_id")
-                    connected = payload.get("connected", False)
-                    error = payload.get("error")
-                    if session_id:
-                        await agent_manager.handle_terminal_status(agent_serial, session_id, connected, error)
+                    elif msg_type == "terminal_status":
+                        # Terminal status - forward to frontend
+                        session_id = payload.get("session_id")
+                        connected = payload.get("connected", False)
+                        error = payload.get("error")
+                        if session_id:
+                            await agent_manager.handle_terminal_status(agent_serial, session_id, connected, error)
 
-                else:
-                    logger.warning(f"Unknown message type from {agent_serial}: {msg_type}")
+                    else:
+                        logger.warning(f"Unknown message type from {agent_serial}: {msg_type}")
 
-            except json.JSONDecodeError:
-                logger.warning(f"Invalid JSON from agent {agent_serial}")
+                except json.JSONDecodeError:
+                    logger.warning(f"Invalid JSON from agent {agent_serial}")
 
     except WebSocketDisconnect:
         logger.info(f"Agent disconnected: {agent_serial}")
@@ -569,43 +570,45 @@ async def agent_websocket(
         await ws_rate_limiter.connection_closed(websocket)
 
 
-async def handle_agent_heartbeat(serial: str, payload: dict):
-    """Process heartbeat from agent and update database."""
+async def handle_agent_heartbeat(db: AsyncSession, serial: str, payload: dict):
+    """Process heartbeat from agent and update database.
+
+    Accepts an existing DB session to avoid creating a new one per heartbeat.
+    """
     await agent_manager.update_heartbeat(serial, payload)
 
-    async with async_session_maker() as db:
-        result = await db.execute(
-            select(Device).where(
-                and_(
-                    Device.serial == serial,
-                    Device.connection_mode == ConnectionMode.AGENT.value
-                )
+    result = await db.execute(
+        select(Device).where(
+            and_(
+                Device.serial == serial,
+                Device.connection_mode == ConnectionMode.AGENT.value
             )
         )
-        device = result.scalars().first()
+    )
+    device = result.scalars().first()
 
-        if device:
-            device.last_seen = datetime.now(timezone.utc)
-            device.status = "online"
+    if device:
+        device.last_seen = datetime.now(timezone.utc)
+        device.status = "online"
 
-            # Extract system info
-            system_info = payload.get("system", {})
+        # Extract system info
+        system_info = payload.get("system", {})
 
-            # Update agent metrics
-            device.agent_metrics = {
-                "connection_type": "websocket",
-                "uptime": system_info.get("uptime"),
-                "cpu_load": system_info.get("cpu_load"),
-                "memory_free": system_info.get("memory_free"),
-                "memory_total": system_info.get("memory_total"),
-                "memory_percent": system_info.get("memory_percent"),
-                "disk_free": system_info.get("disk_free"),
-                "disk_total": system_info.get("disk_total"),
-                "interfaces": payload.get("interfaces"),
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }
+        # Update agent metrics
+        device.agent_metrics = {
+            "connection_type": "websocket",
+            "uptime": system_info.get("uptime"),
+            "cpu_load": system_info.get("cpu_load"),
+            "memory_free": system_info.get("memory_free"),
+            "memory_total": system_info.get("memory_total"),
+            "memory_percent": system_info.get("memory_percent"),
+            "disk_free": system_info.get("disk_free"),
+            "disk_total": system_info.get("disk_total"),
+            "interfaces": payload.get("interfaces"),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
 
-            await db.commit()
+        await db.commit()
 
 
 # ============== Helper Endpoints ==============
