@@ -235,9 +235,14 @@ func (c *WSClient) readPump(done chan struct{}) {
 	defer close(done)
 	defer c.conn.Close()
 
-	// No read deadline - we rely on application-level heartbeats for keepalive
-	// The server doesn't send periodic messages, so we just wait for commands
-	c.conn.SetReadDeadline(time.Time{}) // No timeout
+	// Set read deadline for stale connection detection.
+	// Reset on every received message or pong. If nothing arrives
+	// within readTimeout (120s), the connection is considered dead.
+	c.conn.SetReadDeadline(time.Now().Add(readTimeout))
+	c.conn.SetPongHandler(func(string) error {
+		c.conn.SetReadDeadline(time.Now().Add(readTimeout))
+		return nil
+	})
 
 	for {
 		_, data, err := c.conn.ReadMessage()
@@ -247,6 +252,9 @@ func (c *WSClient) readPump(done chan struct{}) {
 			}
 			return
 		}
+
+		// Reset deadline on every received message
+		c.conn.SetReadDeadline(time.Now().Add(readTimeout))
 
 		var msg Message
 		if err := json.Unmarshal(data, &msg); err != nil {
@@ -295,6 +303,13 @@ func (c *WSClient) writePump(done chan struct{}) {
 			}
 
 		case <-heartbeatTicker.C:
+			// Send WebSocket ping for connection liveness detection
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				log.Printf("Ping write error: %v", err)
+				return
+			}
+
 			// Send application-level heartbeat (serves as keepalive)
 			payload, err := c.handler.GetHeartbeat()
 			if err != nil {

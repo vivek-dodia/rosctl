@@ -13,9 +13,10 @@ import (
 
 // RouterOSClient manages the connection to the local RouterOS API
 type RouterOSClient struct {
-	config *Config
-	client *routeros.Client
-	mu     sync.Mutex
+	config   *Config
+	client   *routeros.Client
+	mu       sync.Mutex
+	fetchPool chan *routeros.Client // Pool of connections for FetchData
 }
 
 // SystemInfo contains RouterOS system information
@@ -38,10 +39,13 @@ type SystemResources struct {
 	DiskTotal   int64   `json:"disk_total,omitempty"`
 }
 
+const fetchPoolSize = 3
+
 // NewRouterOSClient creates a new RouterOS API client
 func NewRouterOSClient(config *Config) *RouterOSClient {
 	return &RouterOSClient{
-		config: config,
+		config:    config,
+		fetchPool: make(chan *routeros.Client, fetchPoolSize),
 	}
 }
 
@@ -78,13 +82,22 @@ func (r *RouterOSClient) ConnectWithRetry(maxAttempts int, delay time.Duration) 
 	return fmt.Errorf("failed to connect after %d attempts: %w", maxAttempts, lastErr)
 }
 
-// Close closes the RouterOS connection
+// Close closes the RouterOS connection and drains the fetch pool
 func (r *RouterOSClient) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.client != nil {
 		r.client.Close()
 		r.client = nil
+	}
+	// Drain and close pooled connections
+	for {
+		select {
+		case c := <-r.fetchPool:
+			c.Close()
+		default:
+			return
+		}
 	}
 }
 
@@ -240,8 +253,29 @@ func (r *RouterOSClient) RunCommand(command string) ([]map[string]string, error)
 	return result, nil
 }
 
+// getFetchClient returns a pooled connection or dials a new one
+func (r *RouterOSClient) getFetchClient() (*routeros.Client, error) {
+	select {
+	case c := <-r.fetchPool:
+		return c, nil
+	default:
+		return routeros.Dial(r.config.RouterOSAddr(), r.config.RouterOSUser, r.config.RouterOSPass)
+	}
+}
+
+// returnFetchClient returns a connection to the pool, or closes it if pool is full
+func (r *RouterOSClient) returnFetchClient(c *routeros.Client) {
+	select {
+	case r.fetchPool <- c:
+		// Returned to pool
+	default:
+		// Pool full, close connection
+		c.Close()
+	}
+}
+
 // FetchData retrieves data for a specific resource path
-// Uses an isolated connection to avoid response mixing with heartbeat goroutine
+// Uses pooled isolated connections to avoid response mixing with heartbeat goroutine
 func (r *RouterOSClient) FetchData(resource string) ([]map[string]string, error) {
 	// Map frontend resource names to RouterOS API paths
 	pathMap := map[string]string{
@@ -262,17 +296,16 @@ func (r *RouterOSClient) FetchData(resource string) ([]map[string]string, error)
 		path = resource + "/print"
 	}
 
-	// Create an isolated connection to avoid response mixing bug in go-routeros
-	// when heartbeat goroutine shares the same client connection
-	client, err := routeros.Dial(r.config.RouterOSAddr(), r.config.RouterOSUser, r.config.RouterOSPass)
+	// Get a connection from pool (or dial a new one)
+	client, err := r.getFetchClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect: %w", err)
 	}
-	defer client.Close()
 
 	// Parse command into path and arguments
 	parts := strings.Fields(path)
 	if len(parts) == 0 {
+		r.returnFetchClient(client)
 		return nil, fmt.Errorf("empty command")
 	}
 
@@ -280,10 +313,16 @@ func (r *RouterOSClient) FetchData(resource string) ([]map[string]string, error)
 	if err != nil {
 		// Handle !empty response (no data) - not a real error
 		if strings.Contains(err.Error(), "!empty") || strings.Contains(err.Error(), "unknown RouterOS reply word") {
+			r.returnFetchClient(client)
 			return []map[string]string{}, nil
 		}
+		// Connection error — don't return to pool
+		client.Close()
 		return nil, err
 	}
+
+	// Return healthy connection to pool
+	r.returnFetchClient(client)
 
 	result := make([]map[string]string, 0, len(reply.Re))
 	for _, re := range reply.Re {
