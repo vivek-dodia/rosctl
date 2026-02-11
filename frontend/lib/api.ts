@@ -334,7 +334,8 @@ class ApiClient {
 
   // Enrollment - Pending Devices
   async getPendingDevices(): Promise<PendingDevice[]> {
-    return this.request<PendingDevice[]>("/enrollment/pending");
+    const result = await this.request<PendingDeviceList>("/enrollment/pending");
+    return result.devices;
   }
 
   async adoptDevice(serial: string, data?: AdoptDeviceRequest): Promise<AdoptedDevice> {
@@ -973,6 +974,11 @@ export interface PendingDevice {
   netbox_site_name: string | null;
   netbox_location: string | null;
   device_role: string | null;
+}
+
+export interface PendingDeviceList {
+  devices: PendingDevice[];
+  total: number;
 }
 
 export interface AdoptDeviceRequest {

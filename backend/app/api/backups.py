@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status, Request
 from fastapi.responses import Response
 from sqlalchemy import select, func
+from sqlalchemy.orm import defer
 import asyncssh
 
 from typing import Annotated
@@ -268,9 +269,10 @@ async def list_backups(
     total_result = await db.execute(count_query)
     total = total_result.scalar()
 
-    # Get backups
+    # Get backups (defer config column — only metadata needed for list)
     query = (
         select(DeviceBackup)
+        .options(defer(DeviceBackup.config))
         .where(DeviceBackup.device_id == device_id)
         .order_by(DeviceBackup.created_at.desc())
         .offset(skip)

@@ -12,7 +12,7 @@ from app.core.rate_limiter import limiter, RATE_LIMITS
 
 logger = logging.getLogger(__name__)
 from pydantic import BaseModel
-from sqlalchemy import select, delete, and_
+from sqlalchemy import select, delete, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -71,6 +71,11 @@ class PendingDeviceResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class PendingDeviceListResponse(BaseModel):
+    devices: list[PendingDeviceResponse]
+    total: int
 
 
 class AdoptDeviceRequest(BaseModel):
@@ -168,16 +173,30 @@ async def delete_enrollment_key(
 
 # ============== Pending Devices ==============
 
-@router.get("/pending", response_model=List[PendingDeviceResponse])
+@router.get("/pending", response_model=PendingDeviceListResponse)
 async def list_pending_devices(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    skip: int = 0,
+    limit: int = 50,
 ):
-    """List all devices pending adoption."""
-    result = await db.execute(
-        select(PendingDevice).order_by(PendingDevice.last_seen.desc())
+    """List devices pending adoption with pagination."""
+    count_result = await db.execute(
+        select(func.count()).select_from(PendingDevice)
     )
-    return result.scalars().all()
+    total = count_result.scalar() or 0
+
+    result = await db.execute(
+        select(PendingDevice)
+        .order_by(PendingDevice.last_seen.desc())
+        .offset(skip)
+        .limit(limit)
+    )
+
+    return PendingDeviceListResponse(
+        devices=result.scalars().all(),
+        total=total,
+    )
 
 
 async def _get_setting(db: AsyncSession, key: str, default: str = "") -> str:
