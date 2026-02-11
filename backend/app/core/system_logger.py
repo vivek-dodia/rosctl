@@ -1,7 +1,9 @@
 """
 System logger for capturing internal events to database.
 Writes to both Python logger (console/file) and database.
+Batches DB writes to reduce overhead.
 """
+import asyncio
 import logging
 import traceback
 from typing import Any
@@ -11,10 +13,15 @@ from app.models.system_log import SystemLog
 
 logger = logging.getLogger(__name__)
 
+# Batch configuration
+BATCH_SIZE = 50
+FLUSH_INTERVAL = 5.0  # seconds
+
 
 class SystemLogger:
     """
     Async system logger that writes to both Python logging and database.
+    Buffers log entries and flushes to DB periodically or when buffer is full.
 
     Usage:
         from app.core.system_logger import system_logger
@@ -26,6 +33,60 @@ class SystemLogger:
             device_id=1
         )
     """
+
+    def __init__(self):
+        self._buffer: list[dict] = []
+        self._lock = asyncio.Lock()
+        self._flush_task: asyncio.Task | None = None
+
+    def _ensure_flush_task(self):
+        """Start the periodic flush task if not already running."""
+        if self._flush_task is None or self._flush_task.done():
+            try:
+                loop = asyncio.get_running_loop()
+                self._flush_task = loop.create_task(self._periodic_flush())
+            except RuntimeError:
+                pass
+
+    async def _periodic_flush(self):
+        """Periodically flush buffered log entries to the database."""
+        while True:
+            try:
+                await asyncio.sleep(FLUSH_INTERVAL)
+                await self.flush()
+            except asyncio.CancelledError:
+                # Final flush on shutdown
+                await self.flush()
+                break
+            except Exception as e:
+                logger.warning(f"Periodic log flush error: {e}")
+
+    async def flush(self):
+        """Flush all buffered log entries to the database."""
+        async with self._lock:
+            if not self._buffer:
+                return
+            entries = self._buffer.copy()
+            self._buffer.clear()
+
+        if not entries:
+            return
+
+        try:
+            async with async_session_maker() as session:
+                for entry in entries:
+                    log_entry = SystemLog(
+                        level=entry["level"],
+                        category=entry["category"],
+                        message=entry["message"],
+                        details=entry.get("details"),
+                        device_id=entry.get("device_id"),
+                        user_id=entry.get("user_id"),
+                    )
+                    session.add(log_entry)
+                await session.commit()
+        except Exception as e:
+            logger.warning(f"Failed to flush {len(entries)} system logs to database: {e}")
 
     async def _log(
         self,
@@ -59,22 +120,24 @@ class SystemLogger:
         # Log to Python logger (console/file)
         logger.log(py_level, full_message)
 
-        # Write to database
-        try:
-            async with async_session_maker() as session:
-                log_entry = SystemLog(
-                    level=level,
-                    category=category,
-                    message=message,
-                    details=details,
-                    device_id=device_id,
-                    user_id=user_id,
-                )
-                session.add(log_entry)
-                await session.commit()
-        except Exception as e:
-            # Don't let database errors break the application
-            logger.warning(f"Failed to write system log to database: {e}")
+        # Buffer for database write
+        entry = {
+            "level": level,
+            "category": category,
+            "message": message,
+            "details": details,
+            "device_id": device_id,
+            "user_id": user_id,
+        }
+
+        self._ensure_flush_task()
+
+        async with self._lock:
+            self._buffer.append(entry)
+            should_flush = len(self._buffer) >= BATCH_SIZE
+
+        if should_flush:
+            await self.flush()
 
     async def debug(
         self,

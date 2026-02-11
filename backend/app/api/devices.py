@@ -137,6 +137,62 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
     )
 
 
+def _fetch_device_info_sync(host, api_user, password, api_port, api_ssl, api_ssl_verify) -> dict:
+    """Synchronous helper to fetch device info via RouterOS API (runs in thread)."""
+    result = {
+        "success": False,
+        "identity": None,
+        "version": None,
+        "board": None,
+        "architecture": None,
+        "error": None,
+    }
+
+    try:
+        connection = routeros_api.RouterOsApiPool(
+            host,
+            username=api_user,
+            password=password,
+            port=api_port or 8728,
+            use_ssl=api_ssl or False,
+            ssl_verify=api_ssl_verify,
+            plaintext_login=True,
+        )
+        api = connection.get_api()
+
+        try:
+            identity_resource = api.get_resource("/system/identity")
+            identity_result = identity_resource.get()
+            if identity_result:
+                result["identity"] = identity_result[0].get("name")
+        except Exception:
+            pass
+
+        try:
+            resource = api.get_resource("/system/resource")
+            resource_result = resource.get()
+            if resource_result:
+                res = resource_result[0]
+                version = res.get("version", "")
+                result["version"] = version.split()[0] if version else None
+                result["board"] = res.get("board-name")
+                result["architecture"] = res.get("architecture-name")
+        except Exception:
+            pass
+
+        connection.disconnect()
+        result["success"] = True
+
+    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        result["error"] = sanitize_error_message(str(e))
+        result["_status"] = "offline"
+    except Exception as e:
+        result["error"] = str(e)
+        result["_status"] = "unknown"
+
+    return result
+
+
 async def fetch_device_info(device: Device) -> dict:
     """Fetch system info from a direct-mode device and update the device record.
 
@@ -147,78 +203,39 @@ async def fetch_device_info(device: Device) -> dict:
     Returns a dict with the fetched info, or error details if connection failed.
     The device object is updated in place but NOT committed to DB.
     """
-    result = {
-        "success": False,
-        "identity": None,
-        "version": None,
-        "board": None,
-        "architecture": None,
-        "error": None,
-    }
-
     if not device.host or not device.api_user or not device.api_password:
-        result["error"] = "Missing host or credentials"
-        return result
+        return {
+            "success": False, "identity": None, "version": None,
+            "board": None, "architecture": None, "error": "Missing host or credentials",
+        }
 
-    try:
-        password = decrypt_credential(device.api_password)
+    password = decrypt_credential(device.api_password)
 
-        connection = routeros_api.RouterOsApiPool(
-            device.host,
-            username=device.api_user,
-            password=password,
-            port=device.api_port or 8728,
-            use_ssl=device.api_ssl or False,
-            ssl_verify=device.api_ssl_verify,
-            plaintext_login=True,
-        )
-        api = connection.get_api()
+    result = await asyncio.to_thread(
+        _fetch_device_info_sync,
+        device.host, device.api_user, password,
+        device.api_port, device.api_ssl, device.api_ssl_verify,
+    )
 
-        # Get system identity
-        try:
-            identity_resource = api.get_resource("/system/identity")
-            identity_result = identity_resource.get()
-            if identity_result:
-                result["identity"] = identity_result[0].get("name")
-                device.identity = result["identity"]
-        except Exception as e:
-            logger.debug(f"Failed to fetch identity: {e}")
-
-        # Get system resource info (version, board, architecture)
-        try:
-            resource = api.get_resource("/system/resource")
-            resource_result = resource.get()
-            if resource_result:
-                res = resource_result[0]
-                version = res.get("version", "")
-                result["version"] = version.split()[0] if version else None
-                result["board"] = res.get("board-name")
-                result["architecture"] = res.get("architecture-name")
-
-                device.version = result["version"]
-                device.board = result["board"]
-                device.architecture = result["architecture"]
-        except Exception as e:
-            logger.debug(f"Failed to fetch resource info: {e}")
-
-        connection.disconnect()
-
-        # Mark device as online since we connected successfully
+    # Update device object from thread result
+    if result["success"]:
+        if result["identity"]:
+            device.identity = result["identity"]
+        if result["version"]:
+            device.version = result["version"]
+        if result["board"]:
+            device.board = result["board"]
+        if result.get("architecture"):
+            device.architecture = result["architecture"]
         device.status = "online"
         device.last_seen = datetime.now(timezone.utc)
-        result["success"] = True
-
         logger.info(f"Fetched device info for {device.host}: identity={result['identity']}, version={result['version']}, board={result['board']}")
-
-    except routeros_api.exceptions.RouterOsApiConnectionError as e:
+    elif result.get("_status") == "offline":
         device.status = "offline"
-        result["error"] = sanitize_error_message(str(e))
         logger.warning(f"Failed to connect to device {device.host}: {result['error']}")
-
-    except Exception as e:
+    else:
         device.status = "unknown"
-        result["error"] = str(e)
-        logger.warning(f"Failed to fetch device info for {device.host}: {e}")
+        logger.warning(f"Failed to fetch device info for {device.host}: {result['error']}")
 
     return result
 
@@ -429,16 +446,31 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
     """
     from app.api.firmware import fetch_latest_versions, compare_versions, clean_version
 
-    # Get all devices
-    result = await db.execute(select(Device))
-    devices = result.scalars().all()
+    # Use SQL aggregation for status/mode counts instead of loading all objects
+    count_query = select(
+        Device.status,
+        Device.connection_mode,
+        func.count().label("cnt"),
+    ).group_by(Device.status, Device.connection_mode)
+    count_result = await db.execute(count_query)
+    count_rows = count_result.all()
 
-    total = len(devices)
-    online = sum(1 for d in devices if d.status == "online")
-    offline = sum(1 for d in devices if d.status == "offline")
+    total = 0
+    online = 0
+    offline = 0
+    agent_mode = 0
+    direct_mode = 0
+    for row_status, row_mode, cnt in count_rows:
+        total += cnt
+        if row_status == "online":
+            online += cnt
+        elif row_status == "offline":
+            offline += cnt
+        if row_mode == "agent":
+            agent_mode += cnt
+        else:
+            direct_mode += cnt
     unknown = total - online - offline
-    direct_mode = sum(1 for d in devices if d.connection_mode != "agent")
-    agent_mode = sum(1 for d in devices if d.connection_mode == "agent")
 
     online_percentage = (online / total * 100) if total > 0 else 0.0
 
@@ -447,31 +479,35 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
     latest_stable = firmware.stable.version if firmware.stable else None
     latest_lts = firmware.long_term.version if firmware.long_term else None
 
+    # Only load devices with versions for firmware comparison (lightweight query)
+    version_query = select(
+        Device.id, Device.name, Device.identity, Device.version
+    ).where(Device.version.isnot(None), Device.version != "")
+    version_result = await db.execute(version_query)
+    version_rows = version_result.all()
+
     # Check which devices need updates
     outdated_devices = []
-    for device in devices:
-        if not device.version:
-            continue
-
-        current = clean_version(device.version)
+    for dev_id, dev_name, dev_identity, dev_version in version_rows:
+        current = clean_version(dev_version)
         major = current.split(".")[0] if current else "7"
 
         # v6 compares to LTS, v7+ compares to stable
         if major == "6" and latest_lts:
             if compare_versions(current, latest_lts):
                 outdated_devices.append(DeviceUpdateInfo(
-                    id=device.id,
-                    name=device.name,
-                    identity=device.identity,
+                    id=dev_id,
+                    name=dev_name,
+                    identity=dev_identity,
                     current_version=current,
                     latest_version=latest_lts,
                 ))
         elif latest_stable:
             if compare_versions(current, latest_stable):
                 outdated_devices.append(DeviceUpdateInfo(
-                    id=device.id,
-                    name=device.name,
-                    identity=device.identity,
+                    id=dev_id,
+                    name=dev_name,
+                    identity=dev_identity,
                     current_version=current,
                     latest_version=latest_stable,
                 ))
@@ -526,6 +562,19 @@ async def check_devices_status(db: DB, current_user: CurrentUser):
 
     statuses = []
 
+    def _check_device_sync(dev_host, dev_api_user, dev_api_password, dev_api_port, dev_api_ssl, dev_api_ssl_verify):
+        """Synchronous RouterOS identity check (runs in thread)."""
+        password = decrypt_credential(dev_api_password) if dev_api_password else ""
+        connection = routeros_api.RouterOsApiPool(
+            host=dev_host, port=dev_api_port, username=dev_api_user,
+            password=password, use_ssl=dev_api_ssl, ssl_verify=dev_api_ssl_verify,
+            plaintext_login=True,
+        )
+        api = connection.get_api()
+        identity_resource = api.get_resource("/system/identity")
+        identity_resource.get()
+        connection.disconnect()
+
     for device in devices:
         # Agent mode devices get status from MQTT heartbeats, not API checks
         if device.connection_mode == "agent":
@@ -537,14 +586,11 @@ async def check_devices_status(db: DB, current_user: CurrentUser):
             continue
 
         try:
-            connection = get_api_connection(device)
-            api = connection.get_api()
-
-            # Quick lightweight check - just get identity
-            identity_resource = api.get_resource("/system/identity")
-            identity_resource.get()
-
-            connection.disconnect()
+            await asyncio.to_thread(
+                _check_device_sync,
+                device.host, device.api_user, device.api_password,
+                device.api_port, device.api_ssl, device.api_ssl_verify,
+            )
 
             # Update device status
             device.status = "online"
@@ -956,25 +1002,21 @@ async def execute_command(
     if device.connection_mode == "agent":
         return await execute_agent_fetch(device, resource_path, db)
 
-    try:
+    def _execute_command_sync():
         connection = get_api_connection(device)
         api = connection.get_api()
-
-        # Get the resource
         resource = api.get_resource(resource_path)
         data = resource.get()
-
         connection.disconnect()
-
-        # Convert to list of dicts with normalized keys
+        # Normalize keys in thread to avoid blocking event loop
         result_data = []
         for item in data:
-            normalized = {}
-            for key, value in item.items():
-                # Normalize key names (replace - with _)
-                normalized_key = key.replace("-", "_")
-                normalized[normalized_key] = value
+            normalized = {k.replace("-", "_"): v for k, v in item.items()}
             result_data.append(normalized)
+        return result_data
+
+    try:
+        result_data = await asyncio.to_thread(_execute_command_sync)
 
         # Update last seen
         device.status = "online"

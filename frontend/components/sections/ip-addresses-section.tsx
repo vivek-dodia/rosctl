@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -41,7 +41,7 @@ export function IpAddressesSection({ deviceId, refreshKey }: IpAddressesSectionP
   const isDisabled = (addr: IpAddressData) => addr.disabled === "true"
 
   // Filter addresses based on search query and dropdown filters
-  const filteredAddresses = addresses.filter(addr => {
+  const filteredAddresses = useMemo(() => addresses.filter(addr => {
     if (filterType !== "all") {
       if (filterType === "dynamic" && !isDynamic(addr)) return false
       if (filterType === "static" && isDynamic(addr)) return false
@@ -58,7 +58,7 @@ export function IpAddressesSection({ deviceId, refreshKey }: IpAddressesSectionP
       addr.interface?.toLowerCase().includes(query) ||
       addr.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [addresses, filterType, filterStatus, searchQuery])
 
   const fetchAddresses = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

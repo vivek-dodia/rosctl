@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Globe2, Search, X, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -54,7 +54,7 @@ export function IpDnsSection({ deviceId, refreshKey }: IpDnsSectionProps) {
   const [flushing, setFlushing] = useState(false)
 
   // Filter based on search query
-  const filteredCache = cache.filter(entry => {
+  const filteredCache = useMemo(() => cache.filter(entry => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -63,9 +63,9 @@ export function IpDnsSection({ deviceId, refreshKey }: IpDnsSectionProps) {
       entry.data?.toLowerCase().includes(query) ||
       entry.type?.toLowerCase().includes(query)
     )
-  })
+  }), [cache, searchQuery])
 
-  const filteredStatic = staticEntries.filter(entry => {
+  const filteredStatic = useMemo(() => staticEntries.filter(entry => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -74,7 +74,7 @@ export function IpDnsSection({ deviceId, refreshKey }: IpDnsSectionProps) {
       entry.data?.toLowerCase().includes(query) ||
       entry.type?.toLowerCase().includes(query)
     )
-  })
+  }), [staticEntries, searchQuery])
 
   const fetchSettings = async () => {
     try {

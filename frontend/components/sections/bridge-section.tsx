@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
 import { Loader2, RefreshCw, Layers, Search, X, Plus, Pencil, Trash2, Power, PowerOff, MoreHorizontal, GitBranch } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -102,7 +102,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
   // Filter based on search query
-  const filteredBridges = bridges.filter(bridge => {
+  const filteredBridges = useMemo(() => bridges.filter(bridge => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -110,9 +110,9 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
       bridge.mac_address?.toLowerCase().includes(query) ||
       bridge.protocol_mode?.toLowerCase().includes(query)
     )
-  })
+  }), [bridges, searchQuery])
 
-  const filteredPorts = ports.filter(port => {
+  const filteredPorts = useMemo(() => ports.filter(port => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -121,7 +121,7 @@ export function BridgeSection({ deviceId, refreshKey }: BridgeSectionProps) {
       port.pvid?.toLowerCase().includes(query) ||
       port.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [ports, searchQuery])
 
   const fetchData = useCallback(async (tab: TabType = activeTab, showLoading = false) => {
     if (showLoading) setLoading(true)

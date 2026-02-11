@@ -12,11 +12,17 @@ settings = get_settings()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
+_fernet_instance: Fernet | None = None
+
+
 def _get_fernet() -> Fernet:
-    """Get Fernet instance for symmetric encryption."""
-    key = hashlib.sha256(settings.secret_key.encode()).digest()
-    key_b64 = base64.urlsafe_b64encode(key)
-    return Fernet(key_b64)
+    """Get cached Fernet instance for symmetric encryption."""
+    global _fernet_instance
+    if _fernet_instance is None:
+        key = hashlib.sha256(settings.secret_key.encode()).digest()
+        key_b64 = base64.urlsafe_b64encode(key)
+        _fernet_instance = Fernet(key_b64)
+    return _fernet_instance
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:

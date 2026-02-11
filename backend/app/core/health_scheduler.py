@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import platform
+import time
 from datetime import datetime, timezone, timedelta
 
 from sqlalchemy import select, delete
@@ -56,6 +57,12 @@ DEFAULT_HEALTH_CHECK_INTERVAL = 5  # minutes (for SNMP checks)
 DEFAULT_AGENT_TIMEOUT = 2  # minutes
 PING_CHECK_INTERVAL = 10  # seconds (fast ping checks for real-time status)
 
+# Concurrency limit for parallel health checks
+HEALTH_CHECK_CONCURRENCY = 20
+
+# Settings cache TTL in seconds
+SETTINGS_CACHE_TTL = 60
+
 
 async def get_setting_value(session, key: str, default: str = "") -> str:
     """Get a setting value from the database."""
@@ -81,6 +88,10 @@ class HealthCheckScheduler:
         self._snmp_check_counter = 0  # Track iterations for SNMP checks
         self._log_cleanup_counter = 0  # Track iterations for log cleanup
         self._failure_counts: dict[int, int] = {}  # device_id -> consecutive failure count
+        self._semaphore = asyncio.Semaphore(HEALTH_CHECK_CONCURRENCY)
+        # Settings cache
+        self._settings_cache: dict[str, str] = {}
+        self._settings_cache_time: float = 0
 
     async def start(self):
         """Start the background health check loop."""
@@ -103,6 +114,28 @@ class HealthCheckScheduler:
                 pass
         logger.info("Health check scheduler stopped")
 
+    async def _get_cached_settings(self, session) -> dict[str, str]:
+        """Get settings from cache or DB, with 60-second TTL."""
+        now = time.monotonic()
+        if self._settings_cache and (now - self._settings_cache_time) < SETTINGS_CACHE_TTL:
+            return self._settings_cache
+
+        keys = [
+            "health_check_interval", "agent_timeout_threshold",
+            "snmp_enabled", "snmp_version", "snmp_community", "snmp_port",
+            "system_log_retention_days",
+        ]
+        cache = {}
+        for key in keys:
+            cache[key] = await get_setting_value(session, key, "")
+        self._settings_cache = cache
+        self._settings_cache_time = now
+        return cache
+
+    def invalidate_settings_cache(self):
+        """Invalidate the settings cache (call on settings update)."""
+        self._settings_cache_time = 0
+
     async def _run_loop(self):
         """Main loop - runs ping checks every 10 seconds, SNMP at configured interval."""
         # Initial delay to let the app fully start
@@ -110,13 +143,12 @@ class HealthCheckScheduler:
 
         while self._running:
             try:
-                # Get SNMP interval from settings
+                # Get settings from cache
                 snmp_interval_minutes = DEFAULT_HEALTH_CHECK_INTERVAL
                 try:
                     async with async_session_maker() as session:
-                        interval_str = await get_setting_value(
-                            session, "health_check_interval", str(DEFAULT_HEALTH_CHECK_INTERVAL)
-                        )
+                        settings = await self._get_cached_settings(session)
+                        interval_str = settings.get("health_check_interval", str(DEFAULT_HEALTH_CHECK_INTERVAL))
                         snmp_interval_minutes = int(interval_str) if interval_str.isdigit() else DEFAULT_HEALTH_CHECK_INTERVAL
                 except Exception:
                     pass
@@ -133,16 +165,51 @@ class HealthCheckScheduler:
                 await self._perform_health_checks(include_snmp=run_snmp)
                 self._snmp_check_counter += 1
 
-                # Run log cleanup hourly
+                # Run log cleanup hourly in a separate task (non-blocking)
                 self._log_cleanup_counter += 1
                 if self._log_cleanup_counter >= self.LOG_CLEANUP_INTERVAL:
                     self._log_cleanup_counter = 0
-                    await self._cleanup_old_logs()
+                    asyncio.create_task(self._cleanup_old_logs())
 
             except Exception as e:
                 logger.exception(f"Health check error: {e}")
 
             await asyncio.sleep(PING_CHECK_INTERVAL)
+
+    async def _check_single_device(
+        self,
+        device: Device,
+        include_snmp: bool,
+        snmp_enabled: bool,
+        global_version: str,
+        global_community: str,
+        global_port: int,
+        agent_timeout_minutes: int,
+    ) -> tuple[bool, bool]:
+        """Check a single device with semaphore-limited concurrency.
+
+        Returns (was_checked, was_online).
+        """
+        async with self._semaphore:
+            try:
+                if device.connection_mode == "agent":
+                    was_online = await self._check_agent_device(device, agent_timeout_minutes)
+                else:
+                    if not device.host:
+                        return (False, False)
+
+                    if include_snmp and snmp_enabled and device.snmp_enabled:
+                        was_online = await self._check_direct_device_snmp(
+                            device, global_version, global_community, global_port
+                        )
+                    else:
+                        was_online = await self._check_direct_device_ping(device)
+
+                return (True, was_online)
+            except Exception as e:
+                logger.warning(f"Health check failed for device {device.id}: {e}")
+                device.status = "unknown"
+                return (True, False)
 
     async def _perform_health_checks(self, include_snmp: bool = False):
         """Check all devices and update their status.
@@ -152,6 +219,9 @@ class HealthCheckScheduler:
                          If False, only run ping checks (faster, every 10 seconds).
         """
         async with async_session_maker() as session:
+            # Get cached settings
+            settings = await self._get_cached_settings(session)
+
             # Get global SNMP settings (only needed if include_snmp)
             snmp_enabled = False
             global_version = "v2c"
@@ -159,58 +229,35 @@ class HealthCheckScheduler:
             global_port = 161
 
             if include_snmp:
-                snmp_enabled = await get_setting_value(session, "snmp_enabled", "false") == "true"
+                snmp_enabled = settings.get("snmp_enabled", "false") == "true"
                 if snmp_enabled:
-                    global_version = await get_setting_value(session, "snmp_version", "v2c")
-                    global_community_enc = await get_setting_value(session, "snmp_community", "")
+                    global_version = settings.get("snmp_version", "") or "v2c"
+                    global_community_enc = settings.get("snmp_community", "")
                     global_community = decrypt_credential(global_community_enc) if global_community_enc else "public"
-                    global_port_str = await get_setting_value(session, "snmp_port", "161")
+                    global_port_str = settings.get("snmp_port", "") or "161"
                     global_port = int(global_port_str) if global_port_str.isdigit() else 161
 
-            agent_timeout_str = await get_setting_value(
-                session, "agent_timeout_threshold", str(DEFAULT_AGENT_TIMEOUT)
-            )
+            agent_timeout_str = settings.get("agent_timeout_threshold", "") or str(DEFAULT_AGENT_TIMEOUT)
             agent_timeout_minutes = int(agent_timeout_str) if agent_timeout_str.isdigit() else DEFAULT_AGENT_TIMEOUT
 
             # Get all devices
             result = await session.execute(select(Device))
             devices = result.scalars().all()
 
-            checked_count = 0
-            online_count = 0
-            offline_count = 0
+            # Run health checks in parallel with semaphore
+            tasks = [
+                self._check_single_device(
+                    device, include_snmp, snmp_enabled,
+                    global_version, global_community, global_port,
+                    agent_timeout_minutes,
+                )
+                for device in devices
+            ]
+            results = await asyncio.gather(*tasks)
 
-            for device in devices:
-                try:
-                    if device.connection_mode == "agent":
-                        # For agent mode: check last_seen timestamp
-                        was_online = await self._check_agent_device(device, agent_timeout_minutes)
-                    else:
-                        # For direct mode devices
-                        if not device.host:
-                            continue  # Skip devices without host
-
-                        # Use SNMP only if include_snmp=True and device has SNMP enabled
-                        if include_snmp and snmp_enabled and device.snmp_enabled:
-                            was_online = await self._check_direct_device_snmp(
-                                device,
-                                global_version,
-                                global_community,
-                                global_port
-                            )
-                        else:
-                            # Default: use ping check (runs every 10 seconds)
-                            was_online = await self._check_direct_device_ping(device)
-
-                    checked_count += 1
-                    if was_online:
-                        online_count += 1
-                    else:
-                        offline_count += 1
-
-                except Exception as e:
-                    logger.warning(f"Health check failed for device {device.id}: {e}")
-                    device.status = "unknown"
+            checked_count = sum(1 for checked, _ in results if checked)
+            online_count = sum(1 for checked, online in results if checked and online)
+            offline_count = checked_count - online_count
 
             await session.commit()
 

@@ -60,11 +60,40 @@ export default function EnrollmentPage() {
 
   useEffect(() => {
     fetchData()
-    // Poll pending devices every 5 seconds
-    const interval = setInterval(() => {
-      api.getPendingDevices().then(setPendingDevices).catch(console.error)
-    }, 5000)
-    return () => clearInterval(interval)
+    // Poll pending devices every 15 seconds, pause when tab is hidden
+    let interval: NodeJS.Timeout | null = null
+
+    const startPolling = () => {
+      if (!interval) {
+        interval = setInterval(() => {
+          api.getPendingDevices().then(setPendingDevices).catch(console.error)
+        }, 15000)
+      }
+    }
+
+    const stopPolling = () => {
+      if (interval) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopPolling()
+      } else {
+        api.getPendingDevices().then(setPendingDevices).catch(console.error)
+        startPolling()
+      }
+    }
+
+    startPolling()
+    document.addEventListener("visibilitychange", handleVisibility)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener("visibilitychange", handleVisibility)
+    }
   }, [fetchData])
 
   const handleCreateKey = async (e: React.FormEvent) => {

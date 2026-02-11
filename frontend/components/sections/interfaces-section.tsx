@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback, Fragment } from "react"
+import { useEffect, useState, useCallback, Fragment, useMemo } from "react"
 import { ChevronsUpDown, Network, Wifi, Loader2, RefreshCw, Activity, ChevronDown, Search, X, Check, MessageSquare } from "lucide-react"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
@@ -112,7 +112,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
   const [commentSaving, setCommentSaving] = useState(false)
 
   // Filter interfaces based on search query and dropdown filters
-  const filteredInterfaces = interfaces.filter(iface => {
+  const filteredInterfaces = useMemo(() => interfaces.filter(iface => {
     if (filterType !== "all") {
       const name = (iface.name || "").toLowerCase()
       const t = (iface.type || "").toLowerCase()
@@ -138,7 +138,7 @@ export function InterfacesSection({ deviceId, refreshKey }: InterfacesSectionPro
       iface.bridge?.toLowerCase().includes(query) ||
       iface.pvid?.toLowerCase().includes(query)
     )
-  })
+  }), [interfaces, filterType, filterStatus, searchQuery])
 
   const fetchInterfaces = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

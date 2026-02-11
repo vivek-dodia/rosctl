@@ -2,6 +2,8 @@ services:
   db:
     image: postgres:16-alpine
     container_name: rosctl-db
+    mem_limit: 512m
+    cpus: 1.0
     environment:
       POSTGRES_USER: rosctl
       POSTGRES_PASSWORD: rosctl
@@ -19,6 +21,8 @@ services:
   mqtt:
     image: emqx/nanomq:latest
     container_name: rosctl-mqtt
+    mem_limit: 256m
+    cpus: 0.5
     ports:
       - "1883:1883"     # MQTT
       - "8083:8083"     # MQTT over WebSocket
@@ -34,6 +38,8 @@ services:
   backend:
     image: ghcr.io/vivek-dodia/rosctl-backend:latest
     container_name: rosctl-backend
+    mem_limit: 1g
+    cpus: 2.0
     ulimits:
       nofile:
         soft: 65536
@@ -59,6 +65,8 @@ services:
   frontend:
     image: ghcr.io/vivek-dodia/rosctl-frontend:latest
     container_name: rosctl-frontend
+    mem_limit: 256m
+    cpus: 0.5
     ports:
       - "3200:3000"
     environment:

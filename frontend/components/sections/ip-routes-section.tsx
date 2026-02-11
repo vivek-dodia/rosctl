@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Route, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -50,7 +50,7 @@ export function IpRoutesSection({ deviceId, refreshKey }: IpRoutesSectionProps) 
   const isDisabled = (route: RouteData) => route.disabled === "true"
 
   // Filter routes based on search query and dropdown filters
-  const filteredRoutes = routes.filter(route => {
+  const filteredRoutes = useMemo(() => routes.filter(route => {
     if (filterType !== "all") {
       if (filterType === "dynamic" && !isDynamic(route)) return false
       if (filterType === "static" && isDynamic(route)) return false
@@ -70,7 +70,7 @@ export function IpRoutesSection({ deviceId, refreshKey }: IpRoutesSectionProps) 
       route.immediate_gw?.toLowerCase().includes(query) ||
       route.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [routes, filterType, filterStatus, searchQuery])
 
   const fetchRoutes = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

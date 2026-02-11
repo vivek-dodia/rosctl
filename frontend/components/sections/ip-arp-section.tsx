@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -47,7 +47,7 @@ export function IpArpSection({ deviceId, refreshKey }: IpArpSectionProps) {
   const isDHCP = (entry: ArpData) => entry.DHCP === "true"
 
   // Filter entries based on search query and dropdown filters
-  const filteredEntries = entries.filter(entry => {
+  const filteredEntries = useMemo(() => entries.filter(entry => {
     if (filterType !== "all") {
       if (filterType === "dynamic" && !isDynamic(entry)) return false
       if (filterType === "static" && isDynamic(entry)) return false
@@ -65,7 +65,7 @@ export function IpArpSection({ deviceId, refreshKey }: IpArpSectionProps) {
       entry.interface?.toLowerCase().includes(query) ||
       entry.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [entries, filterType, filterStatus, searchQuery])
 
   const fetchArp = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)

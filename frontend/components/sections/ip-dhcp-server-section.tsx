@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Loader2, RefreshCw, Server, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -51,7 +51,7 @@ export function IpDhcpServerSection({ deviceId, refreshKey }: IpDhcpServerSectio
   const [searchQuery, setSearchQuery] = useState("")
 
   // Filter based on search query
-  const filteredServers = servers.filter(server => {
+  const filteredServers = useMemo(() => servers.filter(server => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -59,9 +59,9 @@ export function IpDhcpServerSection({ deviceId, refreshKey }: IpDhcpServerSectio
       server.interface?.toLowerCase().includes(query) ||
       server.address_pool?.toLowerCase().includes(query)
     )
-  })
+  }), [servers, searchQuery])
 
-  const filteredLeases = leases.filter(lease => {
+  const filteredLeases = useMemo(() => leases.filter(lease => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -71,7 +71,7 @@ export function IpDhcpServerSection({ deviceId, refreshKey }: IpDhcpServerSectio
       lease.server?.toLowerCase().includes(query) ||
       lease.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [leases, searchQuery])
 
   const tabs: { id: TabType; label: string; command: string }[] = [
     { id: "servers", label: "DHCP Servers", command: "/ip/dhcp-server/print detail" },

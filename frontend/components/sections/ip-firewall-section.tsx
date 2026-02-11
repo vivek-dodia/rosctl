@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { Shield, ShieldOff, Loader2, RefreshCw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
@@ -40,7 +40,7 @@ export function IpFirewallSection({ deviceId, refreshKey }: IpFirewallSectionPro
   const [searchQuery, setSearchQuery] = useState("")
 
   // Filter rules based on search query
-  const filteredRules = rules.filter(rule => {
+  const filteredRules = useMemo(() => rules.filter(rule => {
     if (!searchQuery) return true
     const query = searchQuery.toLowerCase()
     return (
@@ -55,7 +55,7 @@ export function IpFirewallSection({ deviceId, refreshKey }: IpFirewallSectionPro
       rule.out_interface?.toLowerCase().includes(query) ||
       rule.comment?.toLowerCase().includes(query)
     )
-  })
+  }), [rules, searchQuery])
 
   const tabs: { id: TabType; label: string; command: string }[] = [
     { id: "filter", label: "Filter Rules", command: "/ip/firewall/filter/print detail" },

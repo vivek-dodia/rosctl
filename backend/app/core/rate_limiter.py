@@ -35,7 +35,7 @@ RATE_LIMITS = {
 
 class ConnectionAttempt(NamedTuple):
     """Record of a connection attempt."""
-    timestamp: datetime
+    timestamp: float  # Unix timestamp
     accepted: bool
 
 
@@ -58,8 +58,8 @@ class WebSocketRateLimiter:
         self.max_concurrent_per_ip = max_concurrent_per_ip
         self.cleanup_interval = cleanup_interval_seconds
 
-        # Track connection attempts: IP -> list of timestamps
-        self._attempts: dict[str, list[datetime]] = defaultdict(list)
+        # Track connection attempts: IP -> list of float timestamps
+        self._attempts: dict[str, list[float]] = defaultdict(list)
         # Track active connections: IP -> count
         self._active: dict[str, int] = defaultdict(int)
         # Lock for thread-safe operations
@@ -92,14 +92,14 @@ class WebSocketRateLimiter:
             tuple: (allowed: bool, reason: str)
         """
         ip = self._get_client_ip(websocket)
-        now = datetime.now(timezone.utc)
-        window_start = now.timestamp() - 60  # 1 minute window
+        now = datetime.now(timezone.utc).timestamp()
+        window_start = now - 60  # 1 minute window
 
         async with self._lock:
             # Clean old attempts for this IP
             self._attempts[ip] = [
                 ts for ts in self._attempts[ip]
-                if ts.timestamp() > window_start
+                if ts > window_start
             ]
 
             # Check concurrent connections
@@ -137,15 +137,15 @@ class WebSocketRateLimiter:
         while True:
             try:
                 await asyncio.sleep(self.cleanup_interval)
-                now = datetime.now(timezone.utc)
-                window_start = now.timestamp() - 60
+                now = datetime.now(timezone.utc).timestamp()
+                window_start = now - 60
 
                 async with self._lock:
                     # Clean old attempts
                     for ip in list(self._attempts.keys()):
                         self._attempts[ip] = [
                             ts for ts in self._attempts[ip]
-                            if ts.timestamp() > window_start
+                            if ts > window_start
                         ]
                         # Remove empty entries
                         if not self._attempts[ip]:

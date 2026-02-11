@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -63,6 +64,7 @@ type TerminalSession struct {
 	rows     int
 	mu       sync.Mutex
 	closed   bool
+	cancel   context.CancelFunc
 	onOutput func(sessionID string, data []byte)
 	onClose  func(sessionID string)
 }
@@ -154,6 +156,9 @@ func (tm *TerminalManager) StartSession(sessionID string, cols, rows int) error 
 		return fmt.Errorf("stdout pipe failed: %w", err)
 	}
 
+	// Create context for goroutine lifecycle management
+	ctx, cancel := context.WithCancel(context.Background())
+
 	// Create terminal session
 	ts := &TerminalSession{
 		id:      sessionID,
@@ -162,6 +167,7 @@ func (tm *TerminalManager) StartSession(sessionID string, cols, rows int) error 
 		stdin:   stdin,
 		cols:    cols,
 		rows:    rows,
+		cancel:  cancel,
 		onOutput: func(sid string, data []byte) {
 			tm.sendTerminalOutput(sid, data)
 		},
@@ -180,8 +186,8 @@ func (tm *TerminalManager) StartSession(sessionID string, cols, rows int) error 
 		return fmt.Errorf("shell start failed: %w", err)
 	}
 
-	// Start reading stdout in goroutine
-	go ts.readOutput(stdout)
+	// Start reading stdout in goroutine with context
+	go ts.readOutput(ctx, stdout)
 
 	// Send success status
 	tm.sendTerminalStatus(sessionID, true, "")
@@ -191,9 +197,16 @@ func (tm *TerminalManager) StartSession(sessionID string, cols, rows int) error 
 }
 
 // readOutput reads from SSH stdout and forwards to WebSocket
-func (ts *TerminalSession) readOutput(stdout io.Reader) {
+func (ts *TerminalSession) readOutput(ctx context.Context, stdout io.Reader) {
 	buf := make([]byte, 4096)
 	for {
+		select {
+		case <-ctx.Done():
+			log.Printf("Terminal %s context cancelled, stopping read", ts.id)
+			return
+		default:
+		}
+
 		n, err := stdout.Read(buf)
 		if n > 0 {
 			ts.onOutput(ts.id, buf[:n])
@@ -246,6 +259,11 @@ func (ts *TerminalSession) Close() {
 		return
 	}
 	ts.closed = true
+
+	// Cancel the context to stop the readOutput goroutine
+	if ts.cancel != nil {
+		ts.cancel()
+	}
 
 	if ts.stdin != nil {
 		ts.stdin.Close()
