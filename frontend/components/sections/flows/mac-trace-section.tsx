@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio, FileText, AlertTriangle, CircleCheck, CircleX } from "lucide-react"
+import { Search, RefreshCw, Loader2, Server, Layers, Tags, Globe, XCircle, ArrowDown, Radio, FileText, AlertTriangle, CircleCheck, CircleX, ClipboardCopy, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
@@ -82,6 +82,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
   const [result, setResult] = useState<TraceResult | null>(null)
   const [tracedMac, setTracedMac] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const prevRefreshKey = useRef(refreshKey)
 
@@ -463,6 +464,19 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
           {/* Trace Summary */}
           {(() => {
             const summary = buildTraceSummary(result, tracedMac)
+            const copyToClipboard = () => {
+              const parts = [
+                `Status: ${summary.statusReason}`,
+                "",
+                ...summary.lines,
+              ]
+              if (summary.warnings.length > 0) {
+                parts.push("", "Warnings:", ...summary.warnings.map(w => `  - ${w}`))
+              }
+              navigator.clipboard.writeText(parts.join("\n"))
+              setCopied(true)
+              setTimeout(() => setCopied(false), 2000)
+            }
             return (
               <div className="bg-card rounded-lg overflow-hidden">
                 <div className="flex items-center gap-3 p-4 border-b border-border">
@@ -470,6 +484,17 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
                     <FileText className="h-4 w-4 text-foreground" />
                   </div>
                   <h3 className="font-medium text-foreground flex-1">Trace Summary</h3>
+                  <button
+                    onClick={copyToClipboard}
+                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+                    title="Copy summary to clipboard"
+                  >
+                    {copied ? (
+                      <Check className="h-4 w-4 text-emerald-500" />
+                    ) : (
+                      <ClipboardCopy className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
 
                 {/* Status conclusion */}
