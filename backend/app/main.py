@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
+import os
 import sys
 
 from fastapi import FastAPI, Request
@@ -239,9 +240,17 @@ app.include_router(permission_sets.router, prefix="/api/v1/permission-sets", tag
 
 @app.get("/")
 async def root():
-    return {"message": "rosctl API", "version": "0.1.0"}
+    return {"message": "rosctl API", "version": os.environ.get("BUILD_VERSION", "dev")}
 
 
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
+
+@app.get("/api/v1/version")
+async def version():
+    return {
+        "version": os.environ.get("BUILD_VERSION", "dev"),
+        "commit": os.environ.get("GIT_COMMIT", "unknown"),
+    }

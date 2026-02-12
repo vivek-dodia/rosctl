@@ -135,6 +135,9 @@ export default function SettingsPage() {
   const [credentialSaving, setCredentialSaving] = useState(false)
   const [credentialError, setCredentialError] = useState<string | null>(null)
 
+  // Build version info
+  const [buildVersion, setBuildVersion] = useState<{ version: string; commit: string } | null>(null)
+
   // Collapsible section states (empty set = all collapsed by default)
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set())
 
@@ -517,6 +520,7 @@ export default function SettingsPage() {
     fetchUsers()
     fetchCredentialSets()
     fetchPermissionSets()
+    api.getVersion().then(setBuildVersion).catch(() => {})
   }, [canManageUsers, canManageDevices])
 
   const resetForm = () => {
@@ -1649,6 +1653,17 @@ export default function SettingsPage() {
 
               {expandedSections.has('logs') && <SettingsLogsSection />}
             </div>
+
+            {/* Build Info */}
+            {buildVersion && (
+              <div className="border-t border-border pt-4 pb-8">
+                <div className="flex items-center gap-4 text-xs text-muted-foreground/60">
+                  <span>rosctl v{buildVersion.version}</span>
+                  <span className="text-muted-foreground/30">|</span>
+                  <span>Commit {buildVersion.commit}</span>
+                </div>
+              </div>
+            )}
           </div>
         </main>
       </div>

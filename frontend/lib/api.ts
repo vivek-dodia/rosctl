@@ -356,6 +356,10 @@ class ApiClient {
     return this.request<PublicSettings>("/settings/public");
   }
 
+  async getVersion(): Promise<{ version: string; commit: string }> {
+    return this.request<{ version: string; commit: string }>("/version");
+  }
+
   async getSettings(): Promise<Settings> {
     return this.request<Settings>("/settings");
   }

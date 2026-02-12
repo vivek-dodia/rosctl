@@ -2,6 +2,13 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# Build-time version info
+ARG GIT_COMMIT=unknown
+ARG BUILD_VERSION=dev
+
+ENV GIT_COMMIT=${GIT_COMMIT}
+ENV BUILD_VERSION=${BUILD_VERSION}
+
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
     gcc \
