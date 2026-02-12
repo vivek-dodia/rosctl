@@ -78,14 +78,24 @@ class MQTTClient:
 
             except aiomqtt.MqttError as e:
                 self._connected = False
+                self._cancel_pending_commands()
                 logger.warning(f"MQTT connection lost: {e}. Reconnecting in 5s...")
                 await asyncio.sleep(5)
             except asyncio.CancelledError:
+                self._cancel_pending_commands()
                 break
             except Exception as e:
                 self._connected = False
+                self._cancel_pending_commands()
                 logger.error(f"MQTT error: {e}. Reconnecting in 5s...")
                 await asyncio.sleep(5)
+
+    def _cancel_pending_commands(self):
+        """Cancel all pending command futures on disconnect/reconnect."""
+        for cmd_id, future in self._pending_commands.items():
+            if not future.done():
+                future.cancel()
+        self._pending_commands.clear()
 
     async def _handle_message(self, message: aiomqtt.Message):
         """Route incoming messages to appropriate handlers."""

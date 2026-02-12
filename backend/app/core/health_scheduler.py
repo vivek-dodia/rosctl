@@ -45,6 +45,7 @@ async def ping_check(host: str, timeout: float = 3.0) -> bool:
             return proc.returncode == 0
         except asyncio.TimeoutError:
             proc.kill()
+            await proc.wait()  # Reap zombie process and close pipes
             return False
 
     except Exception as e:
