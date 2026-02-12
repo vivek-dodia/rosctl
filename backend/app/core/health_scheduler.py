@@ -244,6 +244,12 @@ class HealthCheckScheduler:
             result = await session.execute(select(Device))
             devices = result.scalars().all()
 
+            # Prune failure counts for devices no longer in the DB
+            active_ids = {d.id for d in devices}
+            stale_ids = [did for did in self._failure_counts if did not in active_ids]
+            for did in stale_ids:
+                del self._failure_counts[did]
+
             # Run health checks in parallel with semaphore
             tasks = [
                 self._check_single_device(

@@ -74,6 +74,11 @@ class AgentManager:
             # Close existing connection if any
             if serial in self._agents:
                 old_agent = self._agents[serial]
+                # Cancel pending command futures from old connection
+                for cmd_id, future in old_agent.pending_commands.items():
+                    if not future.done():
+                        future.cancel()
+                old_agent.pending_commands.clear()
                 try:
                     await old_agent.websocket.close(code=1000, reason="Replaced by new connection")
                 except Exception:
@@ -101,12 +106,17 @@ class AgentManager:
             return agent
 
     async def unregister_agent(self, serial: str):
-        """Remove an agent connection."""
+        """Remove an agent connection and clean up pending commands."""
         async with self._lock:
             if serial in self._agents:
                 agent = self._agents.pop(serial)
                 if agent.device_token and agent.device_token in self._token_to_serial:
                     del self._token_to_serial[agent.device_token]
+                # Cancel any pending command futures to prevent leaks
+                for cmd_id, future in agent.pending_commands.items():
+                    if not future.done():
+                        future.cancel()
+                agent.pending_commands.clear()
                 logger.info(f"Agent unregistered: {serial}")
 
     async def get_agent(self, serial: str) -> Optional[AgentConnection]:
