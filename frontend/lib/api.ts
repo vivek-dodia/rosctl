@@ -1,6 +1,6 @@
 import { apiCache } from "./api-cache";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
 interface ApiError {
   detail: string;
@@ -255,12 +255,22 @@ class ApiClient {
     return this.request<DashboardResponse>("/devices/dashboard");
   }
 
+  // Build WebSocket base URL from API_BASE_URL
+  // Handles both absolute (http://...) and relative (/api/v1) URLs
+  private getWsBase(): string {
+    if (API_BASE_URL.startsWith("http")) {
+      return API_BASE_URL.replace(/^http/, "ws");
+    }
+    // Relative URL — derive from current page origin
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${window.location.host}${API_BASE_URL}`;
+  }
+
   // Terminal WebSocket URL for SSH connection (direct mode)
   // Note: Token is passed via Sec-WebSocket-Protocol header for security
   // (avoiding token in URL which appears in server logs and browser history)
   getTerminalWebSocketUrl(deviceId: number): string {
-    const wsBase = API_BASE_URL.replace(/^http/, "ws");
-    return `${wsBase}/devices/${deviceId}/terminal`;
+    return `${this.getWsBase()}/devices/${deviceId}/terminal`;
   }
 
   // Get the token for WebSocket subprotocol authentication
@@ -270,8 +280,7 @@ class ApiClient {
 
   // Terminal WebSocket URL for agent devices (container agent mode)
   getAgentTerminalWebSocketUrl(deviceId: number): string {
-    const wsBase = API_BASE_URL.replace(/^http/, "ws");
-    return `${wsBase}/agent/terminal/${deviceId}`;
+    return `${this.getWsBase()}/agent/terminal/${deviceId}`;
   }
 
   // Get interface traffic data for a specific interface

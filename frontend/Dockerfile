@@ -31,10 +31,11 @@ WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
-# Copy built application
+# Copy built application and config
 COPY --from=base /app/.next ./.next
 COPY --from=base /app/node_modules ./node_modules
 COPY --from=base /app/package.json ./package.json
+COPY --from=base /app/next.config.mjs ./next.config.mjs
 COPY --from=base /app/public ./public
 
 # Expose port
