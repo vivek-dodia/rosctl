@@ -15,6 +15,11 @@ from pysnmp.hlapi.asyncio import (
 
 logger = logging.getLogger(__name__)
 
+# Reuse a single SNMP engine to avoid per-call memory/socket leak.
+# Each SnmpEngine() creates ~1,630 objects and a UDP socket that is
+# never freed without an explicit closeDispatcher() call.
+_snmp_engine = SnmpEngine()
+
 # Standard MIB-2 OIDs
 OIDS = {
     "sysDescr": "1.3.6.1.2.1.1.1.0",
@@ -59,10 +64,8 @@ async def snmp_check(
         # SNMPv1 = mpModel 0, SNMPv2c = mpModel 1
         mp_model = 0 if version == "v1" else 1
 
-        engine = SnmpEngine()
-
         error_indication, error_status, error_index, var_binds = await getCmd(
-            engine,
+            _snmp_engine,
             CommunityData(community, mpModel=mp_model),
             UdpTransportTarget((host, port), timeout=timeout, retries=retries),
             ContextData(),
