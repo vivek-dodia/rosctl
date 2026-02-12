@@ -1,8 +1,8 @@
 """Rate limiting configuration for API endpoints."""
 import asyncio
 import logging
+import time
 from collections import defaultdict
-from datetime import datetime, timezone
 from typing import NamedTuple
 
 from fastapi import WebSocket
@@ -48,6 +48,9 @@ class WebSocketRateLimiter:
     - Concurrent connections per IP
     """
 
+    # Hard cap on tracked IPs to prevent unbounded growth from scanners/bots
+    MAX_TRACKED_IPS = 10_000
+
     def __init__(
         self,
         max_connections_per_minute: int = 30,
@@ -92,10 +95,19 @@ class WebSocketRateLimiter:
             tuple: (allowed: bool, reason: str)
         """
         ip = self._get_client_ip(websocket)
-        now = datetime.now(timezone.utc).timestamp()
+        now = time.time()
         window_start = now - 60  # 1 minute window
 
         async with self._lock:
+            # Evict stale IPs if we exceed the tracking cap
+            if len(self._attempts) > self.MAX_TRACKED_IPS:
+                stale = [
+                    k for k, v in self._attempts.items()
+                    if not v or v[-1] <= window_start
+                ]
+                for k in stale:
+                    del self._attempts[k]
+
             # Clean old attempts for this IP
             self._attempts[ip] = [
                 ts for ts in self._attempts[ip]
@@ -137,7 +149,7 @@ class WebSocketRateLimiter:
         while True:
             try:
                 await asyncio.sleep(self.cleanup_interval)
-                now = datetime.now(timezone.utc).timestamp()
+                now = time.time()
                 window_start = now - 60
 
                 async with self._lock:
