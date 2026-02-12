@@ -7,11 +7,13 @@ import { Header } from "@/components/header"
 import { DevicesTable, ColumnId, DEFAULT_VISIBLE_COLUMNS } from "@/components/devices-table"
 import { DevicesToolbar } from "@/components/devices-toolbar"
 import { api, Device, Site } from "@/lib/api"
+import { useAuth } from "@/contexts/auth-context"
 import { Loader2, RefreshCw } from "lucide-react"
 
 const COLUMNS_STORAGE_KEY = "rosctl_devices_columns"
 
 function DevicesContent() {
+  const { isAuthenticated } = useAuth()
   const searchParams = useSearchParams()
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
@@ -138,9 +140,10 @@ function DevicesContent() {
   }, [lastStatusCheck])
 
   useEffect(() => {
+    if (!isAuthenticated) return
     fetchDevices()
     fetchSites()
-  }, [fetchDevices, fetchSites])
+  }, [isAuthenticated, fetchDevices, fetchSites])
 
   // Start status polling after initial load, pause when tab is hidden
   useEffect(() => {
