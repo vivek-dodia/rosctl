@@ -10,6 +10,18 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  async rewrites() {
+    // Proxy API requests to backend when running standalone (Docker Compose).
+    // In production behind a reverse proxy (nginx/caddy), the proxy handles
+    // routing so these rewrites are never hit.
+    const backendUrl = process.env.BACKEND_URL || "http://backend:8000";
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${backendUrl}/api/:path*`,
+      },
+    ];
+  },
 }
 
 export default nextConfig
