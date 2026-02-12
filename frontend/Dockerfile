@@ -29,18 +29,14 @@ FROM node:20-alpine AS runner
 
 WORKDIR /app
 
-RUN corepack enable && corepack prepare pnpm@latest --activate
+ENV NODE_ENV=production
 
-# Copy built application and config
-COPY --from=base /app/.next ./.next
-COPY --from=base /app/node_modules ./node_modules
-COPY --from=base /app/package.json ./package.json
-COPY --from=base /app/next.config.mjs ./next.config.mjs
+# Copy standalone server and static assets
+COPY --from=base /app/.next/standalone ./
+COPY --from=base /app/.next/static ./.next/static
 COPY --from=base /app/public ./public
 
 # Expose port
 EXPOSE 3000
 
-ENV NODE_ENV=production
-
-CMD ["pnpm", "start"]
+CMD ["node", "server.js"]
