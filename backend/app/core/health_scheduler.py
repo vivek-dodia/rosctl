@@ -56,7 +56,7 @@ async def ping_check(host: str, timeout: float = 3.0) -> bool:
 # Default settings (also defined in settings.py, but needed here for fallback)
 DEFAULT_HEALTH_CHECK_INTERVAL = 5  # minutes (for SNMP checks)
 DEFAULT_AGENT_TIMEOUT = 2  # minutes
-PING_CHECK_INTERVAL = 10  # seconds (fast ping checks for real-time status)
+PING_CHECK_INTERVAL = 30  # seconds (fast ping checks for real-time status)
 
 # Concurrency limit for parallel health checks
 HEALTH_CHECK_CONCURRENCY = 20
