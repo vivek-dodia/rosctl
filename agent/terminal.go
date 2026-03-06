@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -485,7 +486,23 @@ func (tm *TerminalManager) StartRomonSession(sessionID, mac, user, password stri
 		return fmt.Errorf("gateway prompt timeout: %w", err)
 	}
 
-	// 2. Send RoMON SSH command
+	// 2. Validate MAC and username to prevent command injection
+	macRe := regexp.MustCompile(`^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$`)
+	userRe := regexp.MustCompile(`^[A-Za-z0-9._@-]+$`)
+	if !macRe.MatchString(mac) {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "Invalid MAC address format")
+		return fmt.Errorf("invalid MAC address: %s", mac)
+	}
+	if !userRe.MatchString(user) {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "Invalid username format")
+		return fmt.Errorf("invalid username: %s", user)
+	}
+
+	// 3. Send RoMON SSH command
 	cmd := fmt.Sprintf("/tool/romon/ssh address=%s user=%s\n", mac, user)
 	if _, err := stdin.Write([]byte(cmd)); err != nil {
 		session.Close()
@@ -588,14 +605,15 @@ func waitForLogin(r io.Reader, timeout time.Duration) error {
 			}
 			accumulated += strings.ToLower(string(buf[:result.n]))
 
-			// Check for success patterns (RouterOS banner or prompt)
+			// Check for success patterns (RouterOS banner or any user prompt)
 			if strings.Contains(accumulated, "mikrotik routeros") ||
-				strings.Contains(accumulated, "[admin@") ||
-				strings.Contains(accumulated, "] >") {
+				strings.Contains(accumulated, "[@") ||
+				strings.Contains(accumulated, "] >") ||
+				strings.Contains(accumulated, "> ") {
 				return nil
 			}
 
-			// Check for failure (second password prompt means auth failed)
+			// Check for failure (password prompt after sending creds means auth failed)
 			if strings.Count(accumulated, "password:") > 0 {
 				return fmt.Errorf("authentication failed")
 			}
