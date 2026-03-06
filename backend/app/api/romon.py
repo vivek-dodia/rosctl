@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status, Query
 from sqlalchemy import select, delete
@@ -8,6 +9,9 @@ import asyncssh
 import routeros_api
 
 import logging
+
+MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
+USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 
 from app.api.deps import DB, CurrentUser
 from app.api.devices import (
@@ -267,12 +271,7 @@ async def discover_romon_peers(
             try:
                 resource = api.get_resource("/tool/romon/discover")
                 data = resource.get()
-                # Normalize keys in thread to avoid blocking event loop
-                result_data = []
-                for item in data:
-                    normalized = {k.replace("-", "_"): v for k, v in item.items()}
-                    result_data.append(normalized)
-                return result_data
+                return data  # keys still kebab-case; _parse_romon_peers normalizes
             finally:
                 connection.disconnect()
 
@@ -533,6 +532,21 @@ async def romon_terminal_websocket(
         romon_user = auth_msg.get("user", "admin")
         romon_password = auth_msg.get("password", "")
 
+        # -- Validate MAC and username to prevent command injection ----------
+        if not MAC_RE.match(mac):
+            await websocket.send_json(
+                {"type": "error", "message": "Invalid MAC address format"}
+            )
+            await websocket.close(code=4007, reason="Invalid MAC")
+            return
+
+        if not USERNAME_RE.match(romon_user):
+            await websocket.send_json(
+                {"type": "error", "message": "Invalid username format"}
+            )
+            await websocket.close(code=4007, reason="Invalid username")
+            return
+
         # -- Resolve gateway device ------------------------------------------
         device = await _get_device(device_id)
         if device is None:
@@ -647,7 +661,7 @@ async def romon_terminal_websocket(
         # 5. Wait for successful login (banner or new prompt)
         output, match = await _read_until(
             process,
-            ["mikrotik routeros", "[admin@", "] >", "> "],
+            ["mikrotik routeros", "] >", "> ", "[@"],
             timeout=10,
         )
         output_text = output.decode("utf-8", errors="replace").lower()
@@ -675,6 +689,15 @@ async def romon_terminal_websocket(
             return
 
         logger.info(f"RoMON: successfully chained to peer {mac}")
+
+        # Forward the login banner/output to the user's terminal
+        if output:
+            await websocket.send_json(
+                {
+                    "type": "output",
+                    "data": base64.b64encode(output).decode("ascii"),
+                }
+            )
 
         # Notify client that the RoMON session is established
         await websocket.send_json({"type": "status", "connected": True})

@@ -206,7 +206,13 @@ export function RomonSection({ deviceId, refreshKey }: RomonSectionProps) {
       xtermRef.current = null
     }
     fitAddonRef.current = null
+    if (resizeCleanupRef.current) {
+      resizeCleanupRef.current()
+      resizeCleanupRef.current = null
+    }
   }, [])
+
+  const resizeCleanupRef = useRef<(() => void) | null>(null)
 
   const handleOpenTerminal = useCallback((peer: RomonPeer) => {
     setTermUsername("admin")
@@ -374,13 +380,8 @@ export function RomonSection({ deviceId, refreshKey }: RomonSectionProps) {
       window.addEventListener("resize", handleResize)
       setTimeout(handleResize, 200)
 
-      // Set connected phase (optimistic — status message will confirm)
-      setTerminalState(prev => ({
-        ...prev,
-        phase: prev.phase === "error" ? "error" : "connected",
-      }))
-
-      return () => {
+      // Store cleanup so cleanupTerminal can call it
+      resizeCleanupRef.current = () => {
         window.removeEventListener("resize", handleResize)
       }
     } catch (err) {
@@ -663,23 +664,15 @@ export function RomonSection({ deviceId, refreshKey }: RomonSectionProps) {
             </form>
           )}
 
-          {/* Connecting state */}
-          {terminalState.phase === "connecting" && (
+          {/* Terminal area (persistent div to avoid xterm.js remount) */}
+          {(terminalState.phase === "connecting" || terminalState.phase === "connected") && (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-foreground mr-2" />
-                <span className="text-sm text-muted-foreground">Connecting via RoMON...</span>
-              </div>
-              <div
-                ref={terminalRef}
-                className="flex-1 min-h-0 overflow-hidden rounded-md border border-border"
-              />
-            </div>
-          )}
-
-          {/* Connected terminal */}
-          {terminalState.phase === "connected" && (
-            <div className="flex-1 flex flex-col min-h-0">
+              {terminalState.phase === "connecting" && (
+                <div className="flex items-center justify-center py-4">
+                  <Loader2 className="h-5 w-5 animate-spin text-foreground mr-2" />
+                  <span className="text-sm text-muted-foreground">Connecting via RoMON...</span>
+                </div>
+              )}
               <div
                 ref={terminalRef}
                 className="flex-1 min-h-0 overflow-hidden rounded-md border border-border"
