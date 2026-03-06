@@ -125,6 +125,7 @@ const ProfileSection = lazy(() => import("@/components/sections/profile-section"
 const SystemOverviewSection = lazy(() => import("@/components/sections/system-overview-section").then(m => ({ default: m.SystemOverviewSection })))
 const BackupsSection = lazy(() => import("@/components/sections/backups-section").then(m => ({ default: m.BackupsSection })))
 const MacTraceSection = lazy(() => import("@/components/sections/flows/mac-trace-section").then(m => ({ default: m.MacTraceSection })))
+const RomonSection = lazy(() => import("@/components/sections/romon-section").then(m => ({ default: m.RomonSection })))
 
 function SectionLoader() {
   return (
@@ -321,6 +322,8 @@ export default function DevicePage() {
         return <SystemRebootSection deviceId={device.id} refreshKey={refreshKey} />
       case "neighbors":
         return <NeighborsSection deviceId={device.id} refreshKey={refreshKey} deviceInfo={{ identity: device.identity, board: device.board, version: device.version }} />
+      case "romon":
+        return <RomonSection deviceId={device.id} refreshKey={refreshKey} />
       case "wireless":
         return <WirelessSection deviceId={device.id} refreshKey={refreshKey} />
       case "bridge":
