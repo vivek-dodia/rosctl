@@ -8,6 +8,7 @@ from app.models.site import Site
 from app.models.system_log import SystemLog
 from app.models.staged_change import StagedChange, StagedChangeStatus, StagedChangeAction
 from app.models.permission_set import PermissionSet
+from app.models.romon_peer import RomonPeer
 
 __all__ = [
     "Device",
@@ -29,4 +30,5 @@ __all__ = [
     "StagedChangeStatus",
     "StagedChangeAction",
     "PermissionSet",
+    "RomonPeer",
 ]
