@@ -133,6 +133,14 @@ func (a *Agent) HandleMessage(msg *Message) error {
 		return a.handleTerminalResize(msg)
 	case MsgTypeTermClose:
 		return a.handleTerminalClose(msg)
+	case MsgTypeRomonTermStart:
+		return a.handleRomonTerminalStart(msg)
+	case MsgTypeRomonTermInput:
+		return a.handleTerminalInput(msg) // reuse existing
+	case MsgTypeRomonTermResize:
+		return a.handleTerminalResize(msg) // reuse existing
+	case MsgTypeRomonTermClose:
+		return a.handleTerminalClose(msg) // reuse existing
 	default:
 		log.Printf("Unknown message type: %s", msg.Type)
 	}
@@ -254,4 +262,29 @@ func (a *Agent) handleTerminalClose(msg *Message) error {
 	log.Printf("Closing terminal session: %s", payload.SessionID)
 	a.terminal.CloseSession(payload.SessionID)
 	return nil
+}
+
+// RoMON terminal handling
+
+// RomonTerminalStartPayload is received to start a RoMON terminal session
+type RomonTerminalStartPayload struct {
+	SessionID string `json:"session_id"`
+	MAC       string `json:"mac"`
+	User      string `json:"user"`
+	Password  string `json:"password"`
+	Cols      int    `json:"cols"`
+	Rows      int    `json:"rows"`
+}
+
+func (a *Agent) handleRomonTerminalStart(msg *Message) error {
+	var payload RomonTerminalStartPayload
+	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+		return fmt.Errorf("invalid romon_terminal_start payload: %w", err)
+	}
+
+	log.Printf("Starting RoMON terminal session: %s -> peer %s", payload.SessionID, payload.MAC)
+	return a.terminal.StartRomonSession(
+		payload.SessionID, payload.MAC, payload.User, payload.Password,
+		payload.Cols, payload.Rows,
+	)
 }
