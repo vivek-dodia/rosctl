@@ -1,7 +1,10 @@
 import asyncio
+import base64
+import json
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status, Query
 from sqlalchemy import select, delete
+import asyncssh
 import routeros_api
 
 import logging
@@ -12,10 +15,14 @@ from app.api.devices import (
     execute_agent_fetch,
     sanitize_error_message,
 )
-from app.models import Device
+from app.database import async_session_maker
+from app.core.security import decrypt_credential, decode_access_token
+from app.core.rate_limiter import ws_rate_limiter
+from app.core.system_logger import system_logger
+from app.config import get_settings
+from app.models import Device, User
 from app.models.romon_peer import RomonPeer
 from app.schemas.romon import RomonPeerResponse, RomonPeerListResponse
-from app.core.system_logger import system_logger
 
 logger = logging.getLogger(__name__)
 
@@ -369,3 +376,434 @@ async def discover_romon_peers(
         total=len(peer_responses),
         discovered_at=now,
     )
+
+
+# ---------------------------------------------------------------------------
+# RoMON Terminal WebSocket
+# ---------------------------------------------------------------------------
+
+# Maximum WebSocket message size (64KB) - prevents memory exhaustion attacks
+MAX_WS_MESSAGE_SIZE = 64 * 1024  # 64KB
+
+
+async def _get_user_from_token(token: str) -> User | None:
+    """Get user from JWT token for WebSocket authentication."""
+    payload = decode_access_token(token)
+    if payload is None:
+        return None
+
+    user_id = payload.get("sub")
+    if user_id is None:
+        return None
+
+    async with async_session_maker() as db:
+        result = await db.execute(select(User).where(User.id == int(user_id)))
+        return result.scalar_one_or_none()
+
+
+async def _get_device(device_id: int) -> Device | None:
+    """Get device from database."""
+    async with async_session_maker() as db:
+        result = await db.execute(select(Device).where(Device.id == device_id))
+        return result.scalar_one_or_none()
+
+
+async def _read_until(process, pattern_list: list[str], timeout: float = 10):
+    """
+    Read SSH output until one of the patterns is found or timeout.
+
+    Returns (buffer_bytes, matched_pattern_or_None).
+    """
+    buffer = b""
+    deadline = asyncio.get_event_loop().time() + timeout
+    while True:
+        remaining = deadline - asyncio.get_event_loop().time()
+        if remaining <= 0:
+            return buffer, None
+        try:
+            chunk = await asyncio.wait_for(
+                process.stdout.read(4096), timeout=remaining
+            )
+            if not chunk:
+                return buffer, None
+            buffer += chunk
+            text = buffer.decode("utf-8", errors="replace")
+            for pattern in pattern_list:
+                if pattern.lower() in text.lower():
+                    return buffer, pattern
+        except asyncio.TimeoutError:
+            return buffer, None
+
+
+@router.websocket("/devices/{device_id}/romon/terminal/{mac}")
+async def romon_terminal_websocket(
+    websocket: WebSocket,
+    device_id: int,
+    mac: str,
+    token: str = Query(
+        default="",
+        description="JWT token for authentication (deprecated - use subprotocol)",
+    ),
+):
+    """
+    WebSocket endpoint for RoMON terminal proxy.
+
+    Chains an SSH session through the gateway device to a RoMON peer
+    using ``/tool/romon/ssh``.
+
+    Authentication (in order of preference):
+    1. Sec-WebSocket-Protocol header with format "access_token, <jwt>"
+    2. Query parameter ?token=<jwt> (deprecated)
+
+    After WebSocket accept the client MUST send an initial message::
+
+        {"type": "romon_auth", "user": "admin", "password": "..."}
+
+    providing the credentials for the RoMON *peer*.
+
+    Subsequent messages follow the same contract as the regular terminal:
+    - {"type": "input", "data": "<base64>"}
+    - {"type": "resize", "cols": 120, "rows": 40}
+    - {"type": "ping"}
+    """
+    # -- Rate limit ----------------------------------------------------------
+    allowed, reason = await ws_rate_limiter.check_rate_limit(websocket)
+    if not allowed:
+        await websocket.close(code=4029, reason=f"Rate limit exceeded: {reason}")
+        return
+
+    settings = get_settings()
+
+    # -- Auth ----------------------------------------------------------------
+    auth_token = token
+    subprotocol = None
+
+    protocols = websocket.headers.get("sec-websocket-protocol", "").split(", ")
+    if len(protocols) >= 2 and protocols[0] == "access_token":
+        auth_token = protocols[1]
+        subprotocol = "access_token"
+
+    if not settings.auth_disabled:
+        user = await _get_user_from_token(auth_token)
+        if user is None:
+            await websocket.close(code=4001, reason="Invalid or expired token")
+            return
+
+        if not user.can_write("terminal"):
+            await websocket.close(code=4003, reason="Terminal access denied")
+            return
+
+        if not user.is_active:
+            await websocket.close(code=4002, reason="User account is inactive")
+            return
+
+    # -- Accept --------------------------------------------------------------
+    await websocket.accept(subprotocol=subprotocol)
+    logger.info(f"RoMON terminal WebSocket accepted for device {device_id}, peer {mac}")
+
+    conn = None
+    process = None
+    read_task = None
+
+    try:
+        # -- Wait for romon_auth message from client -------------------------
+        try:
+            raw = await asyncio.wait_for(websocket.receive_text(), timeout=30)
+            auth_msg = json.loads(raw)
+        except asyncio.TimeoutError:
+            await websocket.send_json(
+                {"type": "error", "message": "Timeout waiting for RoMON auth message"}
+            )
+            await websocket.close(code=4008, reason="Auth timeout")
+            return
+        except json.JSONDecodeError:
+            await websocket.send_json(
+                {"type": "error", "message": "Invalid JSON in auth message"}
+            )
+            await websocket.close(code=4007, reason="Invalid auth message")
+            return
+
+        if auth_msg.get("type") != "romon_auth":
+            await websocket.send_json(
+                {"type": "error", "message": "Expected romon_auth message"}
+            )
+            await websocket.close(code=4007, reason="Expected romon_auth")
+            return
+
+        romon_user = auth_msg.get("user", "admin")
+        romon_password = auth_msg.get("password", "")
+
+        # -- Resolve gateway device ------------------------------------------
+        device = await _get_device(device_id)
+        if device is None:
+            await websocket.send_json(
+                {"type": "error", "message": "Device not found"}
+            )
+            await websocket.close(code=4004, reason="Device not found")
+            return
+
+        # Decrypt gateway credentials
+        ssh_password = device.ssh_password or device.api_password
+        gw_password = decrypt_credential(ssh_password) if ssh_password else None
+        gw_username = device.ssh_user or device.api_user
+
+        if not gw_password:
+            logger.error(
+                f"No credentials configured for gateway device {device_id}"
+            )
+            await system_logger.error(
+                category="connection",
+                message="RoMON SSH connection failed: No credentials configured on gateway",
+                details={"host": device.host, "port": device.ssh_port},
+                device_id=device.id,
+            )
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "No credentials configured for the gateway device",
+                }
+            )
+            await websocket.close(code=4002, reason="No credentials")
+            return
+
+        # -- SSH to gateway --------------------------------------------------
+        try:
+            logger.info(
+                f"RoMON: connecting SSH to gateway {device.host}:{device.ssh_port}"
+            )
+            conn = await asyncssh.connect(
+                host=device.host,
+                port=device.ssh_port,
+                username=gw_username,
+                password=gw_password,
+                known_hosts=None,
+            )
+            process = await conn.create_process(
+                term_type="xterm-256color",
+                term_size=(120, 40),
+                encoding=None,  # binary mode
+            )
+            logger.info("RoMON: SSH connected to gateway, PTY created")
+        except asyncssh.Error as e:
+            logger.error(f"RoMON: SSH connection to gateway failed: {e}")
+            await system_logger.error(
+                category="connection",
+                message=f"RoMON SSH connection to gateway failed: {e}",
+                details={
+                    "host": device.host,
+                    "port": device.ssh_port,
+                    "username": gw_username,
+                },
+                device_id=device.id,
+            )
+            await websocket.send_json(
+                {"type": "error", "message": f"SSH connection to gateway failed: {e}"}
+            )
+            await websocket.close(code=4003, reason="SSH connection failed")
+            return
+        except Exception as e:
+            logger.error(f"RoMON: gateway connection error: {e}")
+            await websocket.send_json(
+                {"type": "error", "message": f"Connection error: {e}"}
+            )
+            await websocket.close(code=4003, reason="Connection error")
+            return
+
+        # -- RoMON chaining sequence -----------------------------------------
+        # 1. Wait for initial RouterOS prompt on the gateway
+        output, match = await _read_until(process, ["> ", "] "], timeout=10)
+        if match is None:
+            logger.error("RoMON: timed out waiting for gateway prompt")
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "Timed out waiting for gateway RouterOS prompt",
+                }
+            )
+            await websocket.close(code=4008, reason="Gateway prompt timeout")
+            return
+
+        # 2. Send the romon ssh command
+        cmd = f"/tool/romon/ssh address={mac} user={romon_user}\n"
+        process.stdin.write(cmd.encode())
+        logger.info(f"RoMON: sent chain command for peer {mac}")
+
+        # 3. Wait for password prompt
+        output, match = await _read_until(process, ["password:"], timeout=10)
+        if match is None:
+            logger.error("RoMON: timed out waiting for password prompt")
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "Timed out waiting for RoMON peer password prompt",
+                }
+            )
+            await websocket.close(code=4008, reason="Password prompt timeout")
+            return
+
+        # 4. Send peer password
+        process.stdin.write(f"{romon_password}\n".encode())
+
+        # 5. Wait for successful login (banner or new prompt)
+        output, match = await _read_until(
+            process,
+            ["mikrotik routeros", "[admin@", "] >", "> "],
+            timeout=10,
+        )
+        output_text = output.decode("utf-8", errors="replace").lower()
+
+        if match is None:
+            logger.error("RoMON: timed out waiting for peer login confirmation")
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "Timed out waiting for RoMON peer login",
+                }
+            )
+            await websocket.close(code=4008, reason="Login timeout")
+            return
+
+        if "password:" in output_text:
+            logger.warning("RoMON: peer authentication failed (got second password prompt)")
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "RoMON peer authentication failed — invalid credentials",
+                }
+            )
+            await websocket.close(code=4001, reason="Peer auth failed")
+            return
+
+        logger.info(f"RoMON: successfully chained to peer {mac}")
+
+        # Notify client that the RoMON session is established
+        await websocket.send_json({"type": "status", "connected": True})
+
+        # -- Bridge: forward SSH output to WebSocket -------------------------
+        async def _read_loop():
+            try:
+                while True:
+                    data = await process.stdout.read(4096)
+                    if not data:
+                        logger.info(
+                            f"RoMON: SSH stdout closed for peer {mac}"
+                        )
+                        break
+                    if isinstance(data, str):
+                        data = data.encode("utf-8", errors="surrogateescape")
+                    await websocket.send_json(
+                        {
+                            "type": "output",
+                            "data": base64.b64encode(data).decode("ascii"),
+                        }
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.error(f"RoMON: read loop error for peer {mac}: {e}")
+                try:
+                    await websocket.send_json(
+                        {"type": "error", "message": f"SSH read error: {e}"}
+                    )
+                except Exception:
+                    pass
+
+        read_task = asyncio.create_task(_read_loop())
+
+        # -- Bridge: forward WebSocket input to SSH --------------------------
+        while True:
+            try:
+                data = await websocket.receive_text()
+
+                if len(data) > MAX_WS_MESSAGE_SIZE:
+                    logger.warning(
+                        f"RoMON: WebSocket message too large: {len(data)} bytes"
+                    )
+                    await websocket.send_json(
+                        {"type": "error", "message": "Message too large"}
+                    )
+                    continue
+
+                message = json.loads(data)
+                msg_type = message.get("type")
+
+                if msg_type == "input":
+                    input_data = message.get("data", "")
+                    try:
+                        decoded = base64.b64decode(input_data)
+                    except Exception:
+                        decoded = input_data.encode("utf-8")
+                    process.stdin.write(decoded)
+
+                elif msg_type == "resize":
+                    cols = message.get("cols", 120)
+                    rows = message.get("rows", 40)
+                    process.change_terminal_size(cols, rows)
+
+                elif msg_type == "ping":
+                    await websocket.send_json({"type": "pong"})
+
+            except json.JSONDecodeError:
+                await websocket.send_json(
+                    {"type": "error", "message": "Invalid JSON message"}
+                )
+
+    except WebSocketDisconnect:
+        logger.debug(
+            f"RoMON: WebSocket disconnected for device {device_id}, peer {mac}"
+        )
+    except asyncio.CancelledError:
+        logger.debug(
+            f"RoMON: WebSocket cancelled for device {device_id}, peer {mac}"
+        )
+    except ConnectionError as e:
+        logger.debug(
+            f"RoMON: connection error for device {device_id}, peer {mac}: "
+            f"{type(e).__name__}: {e}"
+        )
+        try:
+            await websocket.send_json(
+                {"type": "error", "message": "Connection lost"}
+            )
+        except Exception:
+            pass
+    except Exception as e:
+        logger.warning(
+            f"RoMON: unexpected error for device {device_id}, peer {mac}: "
+            f"{type(e).__name__}: {e}"
+        )
+        try:
+            await websocket.send_json(
+                {"type": "error", "message": f"Unexpected error: {type(e).__name__}"}
+            )
+        except Exception:
+            pass
+    finally:
+        # Cancel the read task
+        if read_task is not None and not read_task.done():
+            read_task.cancel()
+            try:
+                await read_task
+            except asyncio.CancelledError:
+                pass
+
+        # Close SSH process and connection
+        if process is not None:
+            try:
+                process.close()
+            except Exception:
+                pass
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+        # Notify client that session is closed
+        try:
+            await websocket.send_json({"type": "status", "connected": False})
+        except Exception:
+            pass
+
+        # Notify rate limiter
+        await ws_rate_limiter.connection_closed(websocket)
