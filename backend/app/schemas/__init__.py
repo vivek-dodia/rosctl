@@ -45,6 +45,12 @@ from app.schemas.permission_set import (
     PermissionSetBrief,
     AvailableActionsResponse,
 )
+from app.schemas.romon import (
+    RomonPeerResponse,
+    RomonPeerListResponse,
+    RomonDiscoverRequest,
+    RomonTerminalRequest,
+)
 
 __all__ = [
     "DeviceCreate",
@@ -83,4 +89,8 @@ __all__ = [
     "PermissionSetListResponse",
     "PermissionSetBrief",
     "AvailableActionsResponse",
+    "RomonPeerResponse",
+    "RomonPeerListResponse",
+    "RomonDiscoverRequest",
+    "RomonTerminalRequest",
 ]
