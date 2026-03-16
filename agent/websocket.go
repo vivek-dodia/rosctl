@@ -60,6 +60,12 @@ const (
 	MsgTypeTermIn     MessageType = "terminal_input"
 	MsgTypeTermSize   MessageType = "terminal_resize"
 	MsgTypeTermClose  MessageType = "terminal_close"
+
+	// RoMON terminal message types (controller -> agent)
+	MsgTypeRomonTermStart  MessageType = "romon_terminal_start"
+	MsgTypeRomonTermInput  MessageType = "romon_terminal_input"
+	MsgTypeRomonTermResize MessageType = "romon_terminal_resize"
+	MsgTypeRomonTermClose  MessageType = "romon_terminal_close"
 )
 
 // Message is the base WebSocket message structure

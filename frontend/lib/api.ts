@@ -283,6 +283,28 @@ class ApiClient {
     return `${this.getWsBase()}/agent/terminal/${deviceId}`;
   }
 
+  // RoMON
+  async getRomonPeers(deviceId: number): Promise<RomonPeerListResponse> {
+    return this.request<RomonPeerListResponse>(`/devices/${deviceId}/romon/peers`);
+  }
+
+  async discoverRomonPeers(deviceId: number): Promise<RomonPeerListResponse> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000); // 2 min timeout
+    try {
+      return await this.request<RomonPeerListResponse>(`/devices/${deviceId}/romon/discover`, {
+        method: "POST",
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  getRomonTerminalWebSocketUrl(deviceId: number, mac: string): string {
+    return `${this.getWsBase()}/devices/${deviceId}/romon/terminal/${encodeURIComponent(mac)}`;
+  }
+
   // Get interface traffic data for a specific interface
   async getInterfaceTraffic(deviceId: number, interfaceName: string): Promise<InterfaceTrafficResponse> {
     return this.request<InterfaceTrafficResponse>(
@@ -1338,6 +1360,31 @@ export interface ExecutionResult {
     error?: string;
     result?: Record<string, any>;
   }>;
+}
+
+// RoMON types
+export interface RomonPeer {
+  id: number;
+  device_id: number;
+  address: string;
+  cost: number | null;
+  hops: number | null;
+  path: string | null;
+  l2mtu: number | null;
+  identity: string | null;
+  version: string | null;
+  board: string | null;
+  uptime: string | null;
+  is_active: boolean;
+  linked_device_id: number | null;
+  linked_device_name: string | null;
+  discovered_at: string;
+}
+
+export interface RomonPeerListResponse {
+  peers: RomonPeer[];
+  total: number;
+  discovered_at: string | null;
 }
 
 // MAC Vendor types
