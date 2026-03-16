@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status, Query
 from sqlalchemy import select, delete
 import asyncssh
-import routeros_api
 
 import logging
 
@@ -15,7 +14,6 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 
 from app.api.deps import DB, CurrentUser
 from app.api.devices import (
-    get_api_connection,
     execute_agent_fetch,
     sanitize_error_message,
 )
@@ -25,12 +23,232 @@ from app.core.rate_limiter import ws_rate_limiter
 from app.core.system_logger import system_logger
 from app.config import get_settings
 from app.models import Device, User
+from app.models.credential import CredentialSet
 from app.models.romon_peer import RomonPeer
 from app.schemas.romon import RomonPeerResponse, RomonPeerListResponse
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b\].*?\x07|\x1b[()][AB012]")
+
+
+def _strip_ansi(text: str) -> str:
+    """Remove ANSI escape sequences from terminal output."""
+    return ANSI_ESCAPE_RE.sub("", text)
+
+
+def _parse_discover_output(raw_output: str) -> list[dict]:
+    """
+    Parse tabular output from ``/tool/romon/discover`` CLI into a list of dicts.
+
+    The interactive discover output contains multiple page refreshes and
+    repeated entries. This parser handles all of that and deduplicates by
+    MAC address (later entries win, as they may have updated active status).
+    """
+    text = _strip_ansi(raw_output)
+    lines = text.splitlines()
+
+    # Collect all header occurrences — each page refresh starts with a new header.
+    # We'll parse from each header forward, skipping separator lines.
+    col_positions: list[tuple[str, int]] = []
+    peers_by_mac: dict[str, dict] = {}  # dedup by address
+    current_peer: dict | None = None
+
+    parsing = False  # True when we're inside a data section after a header
+
+    def _extract_cols(ln: str, cols: list[tuple[str, int]]) -> dict[str, str]:
+        row: dict[str, str] = {}
+        for j, (cn, start) in enumerate(cols):
+            end = cols[j + 1][1] if j + 1 < len(cols) else len(ln)
+            val = ln[start:end].strip() if start < len(ln) else ""
+            if val.endswith(">"):
+                val = val[:-1].strip()
+            row[cn] = val
+        return row
+
+    for line in lines:
+        stripped = line.strip()
+
+        # Detect header row to (re)calibrate column positions
+        if re.search(r"ADDRESS\s+COS|ADDRESS\s+COST", line):
+            # Save any in-progress peer
+            if current_peer and current_peer.get("address"):
+                peers_by_mac[current_peer["address"]] = current_peer
+                current_peer = None
+
+            col_positions = []
+            for m in re.finditer(r"[A-Z][A-Z0-9_/-]+", line):
+                col_name = m.group(0).lower().replace("-", "_")
+                # Normalize truncated column names (e.g. COS -> cost, H -> hops)
+                if col_name == "cos":
+                    col_name = "cost"
+                elif col_name == "h":
+                    col_name = "hops"
+                elif col_name in ("l2mt", "l2mtu"):
+                    col_name = "l2mtu"
+                elif col_name in ("vers", "version"):
+                    col_name = "version"
+                col_positions.append((col_name, m.start()))
+            parsing = True
+            continue
+
+        # Skip non-data lines
+        if not parsing or not col_positions:
+            continue
+        if not stripped:
+            continue
+        # Skip separator / status lines but DON'T stop — more pages may follow
+        if stripped.startswith("-- [") or stripped.startswith("Flags:") or stripped.startswith("Columns:"):
+            continue
+        # Skip RouterOS prompt lines
+        if stripped.startswith("[") and "@" in stripped:
+            continue
+        # Skip lines that are just ">" (truncation indicator)
+        if stripped == ">":
+            continue
+
+        # Check for ADDRESS column start position
+        addr_start = col_positions[0][1]
+        prefix = line[:addr_start] if addr_start < len(line) else ""
+
+        row = _extract_cols(line, col_positions)
+        addr = row.get("address", "")
+
+        if addr and re.match(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", addr):
+            # Save previous peer
+            if current_peer and current_peer.get("address"):
+                peers_by_mac[current_peer["address"]] = current_peer
+            current_peer = row
+            current_peer["is_active"] = "A" in prefix
+        elif current_peer is not None:
+            # Continuation line — append to PATH
+            path_val = row.get("path", "").strip()
+            if path_val:
+                current_peer["path"] = (
+                    current_peer.get("path", "") + "," + path_val
+                )
+
+    # Save last peer
+    if current_peer and current_peer.get("address"):
+        peers_by_mac[current_peer["address"]] = current_peer
+
+    return list(peers_by_mac.values())
+
+
+async def _ssh_read_until(process, patterns: list[str], timeout: float = 10):
+    """
+    Read SSH output until one of the patterns is found (after stripping ANSI)
+    or timeout. Returns (buffer_bytes, matched_pattern_or_None).
+    """
+    buffer = b""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            return buffer, None
+        try:
+            chunk = await asyncio.wait_for(
+                process.stdout.read(4096), timeout=remaining
+            )
+            if not chunk:
+                return buffer, None
+            buffer += chunk
+            clean = _strip_ansi(buffer.decode("utf-8", errors="replace"))
+            for pattern in patterns:
+                if pattern in clean:
+                    return buffer, pattern
+        except asyncio.TimeoutError:
+            return buffer, None
+
+
+async def _discover_via_ssh(device) -> list[dict]:
+    """
+    Run RoMON discovery via SSH since the RouterOS API does not support
+    the interactive ``/tool/romon/discover`` command.
+
+    Opens an SSH session, starts discovery, waits for results, then quits.
+    """
+    ssh_password = device.ssh_password or device.api_password
+    password = decrypt_credential(ssh_password) if ssh_password else None
+    username = device.ssh_user or device.api_user
+
+    if not password:
+        raise ValueError("No credentials configured for device")
+
+    conn = await asyncssh.connect(
+        host=device.host,
+        port=device.ssh_port,
+        username=username,
+        password=password,
+        known_hosts=None,
+    )
+    try:
+        process = await conn.create_process(
+            term_type="dumb",  # avoid ANSI control sequences
+            term_size=(250, 500),  # wide + tall to avoid pagination
+            encoding=None,
+        )
+
+        # Wait for initial RouterOS prompt
+        buf, match = await _ssh_read_until(process, ["> ", "] "], timeout=15)
+        if match is None:
+            logger.error(
+                f"SSH prompt timeout. Buffer: {_strip_ansi(buf.decode('utf-8', errors='replace'))[-300:]}"
+            )
+            raise TimeoutError("Timed out waiting for RouterOS prompt")
+
+        # Start interactive discovery (streams results until quit)
+        process.stdin.write(b"/tool/romon/discover\n")
+
+        # Wait for discovery to accumulate peers
+        await asyncio.sleep(8)
+
+        # Scroll through all pages by sending space repeatedly.
+        # Each page shows ~8 peers; send enough to cover large networks.
+        all_output = b""
+        for _ in range(25):  # up to ~200 peers
+            # Drain whatever is currently in the buffer
+            page_buf = b""
+            try:
+                while True:
+                    chunk = await asyncio.wait_for(
+                        process.stdout.read(8192), timeout=0.3
+                    )
+                    if chunk:
+                        page_buf += chunk
+                    else:
+                        break
+            except asyncio.TimeoutError:
+                pass
+
+            all_output += page_buf
+            clean_page = _strip_ansi(page_buf.decode("utf-8", errors="replace"))
+
+            # If no "down" in the status bar, we've reached the last page
+            if page_buf and "down" not in clean_page:
+                break
+
+            # Send space to scroll to next page
+            process.stdin.write(b" ")
+            await asyncio.sleep(0.3)
+
+        # Quit the interactive discovery session
+        process.stdin.write(b"q")
+
+        # Wait for prompt to return
+        buf2, _ = await _ssh_read_until(process, ["> ", "] "], timeout=10)
+
+        output = (all_output + buf2).decode("utf-8", errors="replace")
+        clean = _strip_ansi(output)
+        logger.debug(f"RoMON discover output ({len(clean)} chars)")
+
+        process.stdin.write(b"/quit\n")
+        return _parse_discover_output(output)
+    finally:
+        conn.close()
 
 
 def _parse_romon_peers(raw_data: list[dict], device_id: int) -> list[dict]:
@@ -41,27 +259,29 @@ def _parse_romon_peers(raw_data: list[dict], device_id: int) -> list[dict]:
     The active flag may appear in a `.flags` field (e.g., 'X' for inactive)
     or as a separate key.
     """
+    def safe_int(val):
+        if val is None:
+            return None
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            return None
+
     peers = []
     for item in raw_data:
         # Normalize keys: kebab-case -> snake_case
         norm = {k.replace("-", "_"): v for k, v in item.items()}
 
         # Determine active status
-        # RouterOS flags: empty or no 'X' means active
-        flags = norm.get(".flags", norm.get("flags", ""))
-        is_active = "X" not in str(flags) if flags else True
-        # Also check for an explicit 'active' key
-        if "active" in norm:
+        if "is_active" in norm:
+            # SSH parser provides a boolean directly
+            is_active = bool(norm["is_active"])
+        elif "active" in norm:
             is_active = str(norm["active"]).lower() in ("true", "yes", "1")
-
-        # Parse integer fields safely
-        def safe_int(val):
-            if val is None:
-                return None
-            try:
-                return int(val)
-            except (ValueError, TypeError):
-                return None
+        else:
+            # RouterOS API flags: empty or no 'X' means active
+            flags = norm.get(".flags", norm.get("flags", ""))
+            is_active = "X" not in str(flags) if flags else True
 
         peer = {
             "device_id": device_id,
@@ -263,70 +483,42 @@ async def discover_romon_peers(
 
         raw_data = agent_result.data or []
 
-    # ---- Direct mode ----
+    # ---- Direct mode (SSH-based, since RouterOS API doesn't support /tool/romon/discover) ----
     else:
-        def _discover_sync():
-            connection = get_api_connection(device)
-            api = connection.get_api()
-            try:
-                resource = api.get_resource("/tool/romon/discover")
-                data = resource.get()
-                return data  # keys still kebab-case; _parse_romon_peers normalizes
-            finally:
-                connection.disconnect()
-
         try:
-            raw_data = await asyncio.to_thread(_discover_sync)
+            raw_data = await _discover_via_ssh(device)
 
             # Update device status on successful connection
             device.status = "online"
             device.last_seen = datetime.now(timezone.utc)
             await db.commit()
 
-        except routeros_api.exceptions.RouterOsApiConnectionError as e:
+        except asyncssh.Error as e:
             error_msg = sanitize_error_message(str(e))
             await system_logger.error(
                 category="romon",
-                message="RoMON discovery failed - API connection error",
+                message="RoMON discovery failed - SSH connection error",
                 details={"error": error_msg},
                 device_id=device.id,
                 user_id=current_user.id if current_user else None,
             )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"API connection error: {error_msg}",
+                detail=f"SSH connection error: {error_msg}",
             )
-        except routeros_api.exceptions.RouterOsApiCommunicationError as e:
+        except (ConnectionError, TimeoutError, OSError, ValueError) as e:
             error_msg = sanitize_error_message(str(e))
-            # Check for RoMON not enabled
-            if "no such command" in error_msg.lower():
-                error_msg = (
-                    "RoMON is not enabled or not available on this device. "
-                    "Enable it under /tool/romon in RouterOS."
-                )
-            await system_logger.error(
-                category="romon",
-                message="RoMON discovery failed - API communication error",
-                details={"error": error_msg},
-                device_id=device.id,
-                user_id=current_user.id if current_user else None,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"API communication error: {error_msg}",
-            )
-        except (ConnectionError, TimeoutError, OSError) as e:
             logger.debug(f"Device {device_id} RoMON discover failed: {type(e).__name__}: {e}")
             await system_logger.error(
                 category="romon",
-                message=f"RoMON discovery failed - connection error: {type(e).__name__}",
-                details={"error_type": type(e).__name__},
+                message=f"RoMON discovery failed: {type(e).__name__}",
+                details={"error": error_msg},
                 device_id=device.id,
                 user_id=current_user.id if current_user else None,
             )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Connection error: {type(e).__name__}",
+                detail=error_msg,
             )
         except Exception as e:
             logger.warning(f"Unexpected error during RoMON discover on device {device_id}: {type(e).__name__}: {e}")
@@ -336,7 +528,6 @@ async def discover_romon_peers(
                 details={"error": str(e)},
                 device_id=device.id,
                 user_id=current_user.id if current_user else None,
-
             )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
@@ -405,33 +596,6 @@ async def _get_device(device_id: int) -> Device | None:
     async with async_session_maker() as db:
         result = await db.execute(select(Device).where(Device.id == device_id))
         return result.scalar_one_or_none()
-
-
-async def _read_until(process, pattern_list: list[str], timeout: float = 10):
-    """
-    Read SSH output until one of the patterns is found or timeout.
-
-    Returns (buffer_bytes, matched_pattern_or_None).
-    """
-    buffer = b""
-    deadline = asyncio.get_event_loop().time() + timeout
-    while True:
-        remaining = deadline - asyncio.get_event_loop().time()
-        if remaining <= 0:
-            return buffer, None
-        try:
-            chunk = await asyncio.wait_for(
-                process.stdout.read(4096), timeout=remaining
-            )
-            if not chunk:
-                return buffer, None
-            buffer += chunk
-            text = buffer.decode("utf-8", errors="replace")
-            for pattern in pattern_list:
-                if pattern.lower() in text.lower():
-                    return buffer, pattern
-        except asyncio.TimeoutError:
-            return buffer, None
 
 
 @router.websocket("/devices/{device_id}/romon/terminal/{mac}")
@@ -529,8 +693,30 @@ async def romon_terminal_websocket(
             await websocket.close(code=4007, reason="Expected romon_auth")
             return
 
-        romon_user = auth_msg.get("user", "admin")
-        romon_password = auth_msg.get("password", "")
+        # -- Resolve credentials: saved credential_id or manual user/password --
+        credential_id = auth_msg.get("credential_id")
+        if credential_id is not None:
+            try:
+                credential_id = int(credential_id)
+            except (ValueError, TypeError):
+                await websocket.send_json(
+                    {"type": "error", "message": "Invalid credential_id"}
+                )
+                await websocket.close(code=4007, reason="Invalid credential_id")
+                return
+            async with async_session_maker() as session:
+                cred = await session.get(CredentialSet, credential_id)
+            if cred is None:
+                await websocket.send_json(
+                    {"type": "error", "message": "Credential set not found"}
+                )
+                await websocket.close(code=4004, reason="Credential not found")
+                return
+            romon_user = cred.username
+            romon_password = decrypt_credential(cred.encrypted_password)
+        else:
+            romon_user = auth_msg.get("user", "admin")
+            romon_password = auth_msg.get("password", "")
 
         # -- Validate MAC and username to prevent command injection ----------
         if not MAC_RE.match(mac):
@@ -624,8 +810,10 @@ async def romon_terminal_websocket(
             return
 
         # -- RoMON chaining sequence -----------------------------------------
+        await websocket.send_json({"type": "progress", "step": "gateway_prompt", "message": "Connected to gateway, waiting for prompt..."})
+
         # 1. Wait for initial RouterOS prompt on the gateway
-        output, match = await _read_until(process, ["> ", "] "], timeout=10)
+        output, match = await _ssh_read_until(process, ["> ", "] "], timeout=15)
         if match is None:
             logger.error("RoMON: timed out waiting for gateway prompt")
             await websocket.send_json(
@@ -638,14 +826,18 @@ async def romon_terminal_websocket(
             return
 
         # 2. Send the romon ssh command
+        await websocket.send_json({"type": "progress", "step": "romon_chain", "message": "Chaining to RoMON peer..."})
         cmd = f"/tool/romon/ssh address={mac} user={romon_user}\n"
         process.stdin.write(cmd.encode())
         logger.info(f"RoMON: sent chain command for peer {mac}")
 
         # 3. Wait for password prompt
-        output, match = await _read_until(process, ["password:"], timeout=10)
+        output, match = await _ssh_read_until(process, ["password:"], timeout=15)
         if match is None:
-            logger.error("RoMON: timed out waiting for password prompt")
+            logger.error(
+                f"RoMON: timed out waiting for password prompt. "
+                f"Buffer: {_strip_ansi(output.decode('utf-8', errors='replace'))[-500:]}"
+            )
             await websocket.send_json(
                 {
                     "type": "error",
@@ -655,19 +847,31 @@ async def romon_terminal_websocket(
             await websocket.close(code=4008, reason="Password prompt timeout")
             return
 
-        # 4. Send peer password
-        process.stdin.write(f"{romon_password}\n".encode())
+        logger.debug(
+            f"RoMON: password prompt detected. Buffer tail: "
+            f"{_strip_ansi(output.decode('utf-8', errors='replace'))[-200:]}"
+        )
+
+        # 4. Send peer password (small delay to let prompt settle)
+        await websocket.send_json({"type": "progress", "step": "authenticating", "message": "Authenticating with peer..."})
+        await asyncio.sleep(0.5)
+        process.stdin.write(romon_password.encode() + b"\r")
 
         # 5. Wait for successful login (banner or new prompt)
-        output, match = await _read_until(
+        #    RoMON chaining over multiple hops can be slow — use generous timeout
+        output, match = await _ssh_read_until(
             process,
-            ["mikrotik routeros", "] >", "> ", "[@"],
-            timeout=10,
+            ["mikrotik routeros", "] >", "> ", "[@", "password:"],
+            timeout=30,
         )
         output_text = output.decode("utf-8", errors="replace").lower()
 
         if match is None:
-            logger.error("RoMON: timed out waiting for peer login confirmation")
+            logger.error(
+                f"RoMON: timed out waiting for peer login confirmation. "
+                f"Buffer ({len(output)} bytes): "
+                f"{_strip_ansi(output.decode('utf-8', errors='replace'))[-500:]}"
+            )
             await websocket.send_json(
                 {
                     "type": "error",

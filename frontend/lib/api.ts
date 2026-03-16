@@ -289,9 +289,16 @@ class ApiClient {
   }
 
   async discoverRomonPeers(deviceId: number): Promise<RomonPeerListResponse> {
-    return this.request<RomonPeerListResponse>(`/devices/${deviceId}/romon/discover`, {
-      method: "POST",
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000); // 2 min timeout
+    try {
+      return await this.request<RomonPeerListResponse>(`/devices/${deviceId}/romon/discover`, {
+        method: "POST",
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   getRomonTerminalWebSocketUrl(deviceId: number, mac: string): string {
