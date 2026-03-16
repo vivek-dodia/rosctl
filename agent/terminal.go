@@ -8,6 +8,8 @@ import (
 	"io"
 	"log"
 	"net"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -394,6 +396,269 @@ func (tm *TerminalManager) IsSSHAvailable() bool {
 	}
 	conn.Close()
 	return true
+}
+
+// StartRomonSession creates a new SSH terminal session that chains through RoMON
+// to reach a peer device. It connects to the local RouterOS via SSH, then uses
+// /tool/romon/ssh to reach the target peer by MAC address.
+func (tm *TerminalManager) StartRomonSession(sessionID, mac, user, password string, cols, rows int) error {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+
+	// Enforce session limit
+	if len(tm.sessions) >= maxTerminalSessions {
+		return fmt.Errorf("maximum terminal sessions (%d) reached", maxTerminalSessions)
+	}
+
+	// Check if session already exists
+	if _, exists := tm.sessions[sessionID]; exists {
+		return fmt.Errorf("session %s already exists", sessionID)
+	}
+
+	log.Printf("Starting RoMON terminal session %s -> peer %s (%dx%d)", sessionID, mac, cols, rows)
+
+	// SSH to local RouterOS (same as regular terminal)
+	sshConfig := &ssh.ClientConfig{
+		User: tm.config.RouterOSUser,
+		Auth: []ssh.AuthMethod{
+			ssh.Password(tm.config.RouterOSPass),
+		},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         10 * time.Second,
+	}
+
+	sshHost := fmt.Sprintf("%s:22", tm.config.RouterOSHost)
+	client, err := ssh.Dial("tcp", sshHost, sshConfig)
+	if err != nil {
+		tm.sendTerminalStatus(sessionID, false, fmt.Sprintf("SSH connection failed: %v", err))
+		return fmt.Errorf("SSH dial failed: %w", err)
+	}
+
+	session, err := client.NewSession()
+	if err != nil {
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, fmt.Sprintf("Session creation failed: %v", err))
+		return fmt.Errorf("session creation failed: %w", err)
+	}
+
+	modes := ssh.TerminalModes{
+		ssh.ECHO:          1,
+		ssh.TTY_OP_ISPEED: 14400,
+		ssh.TTY_OP_OSPEED: 14400,
+	}
+
+	if err := session.RequestPty("xterm-256color", rows, cols, modes); err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, fmt.Sprintf("PTY request failed: %v", err))
+		return fmt.Errorf("PTY request failed: %w", err)
+	}
+
+	stdin, err := session.StdinPipe()
+	if err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, fmt.Sprintf("Stdin pipe failed: %v", err))
+		return fmt.Errorf("stdin pipe failed: %w", err)
+	}
+
+	stdout, err := session.StdoutPipe()
+	if err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, fmt.Sprintf("Stdout pipe failed: %v", err))
+		return fmt.Errorf("stdout pipe failed: %w", err)
+	}
+
+	if err := session.Shell(); err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, fmt.Sprintf("Shell start failed: %v", err))
+		return fmt.Errorf("shell start failed: %w", err)
+	}
+
+	// RoMON chaining sequence
+	// 1. Wait for initial RouterOS prompt
+	if err := waitForPrompt(stdout, 10*time.Second); err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "Timed out waiting for gateway prompt")
+		return fmt.Errorf("gateway prompt timeout: %w", err)
+	}
+
+	// 2. Validate MAC and username to prevent command injection
+	macRe := regexp.MustCompile(`^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$`)
+	userRe := regexp.MustCompile(`^[A-Za-z0-9._@-]+$`)
+	if !macRe.MatchString(mac) {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "Invalid MAC address format")
+		return fmt.Errorf("invalid MAC address: %s", mac)
+	}
+	if !userRe.MatchString(user) {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "Invalid username format")
+		return fmt.Errorf("invalid username: %s", user)
+	}
+
+	// 3. Send RoMON SSH command
+	cmd := fmt.Sprintf("/tool/romon/ssh address=%s user=%s\n", mac, user)
+	if _, err := stdin.Write([]byte(cmd)); err != nil {
+		session.Close()
+		client.Close()
+		return fmt.Errorf("failed to send romon command: %w", err)
+	}
+
+	// 3. Wait for password prompt
+	if err := waitForPattern(stdout, "password:", 10*time.Second); err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "Timed out waiting for password prompt")
+		return fmt.Errorf("password prompt timeout: %w", err)
+	}
+
+	// 4. Send password
+	if _, err := stdin.Write([]byte(password + "\n")); err != nil {
+		session.Close()
+		client.Close()
+		return fmt.Errorf("failed to send password: %w", err)
+	}
+
+	// 5. Wait for successful login
+	if err := waitForLogin(stdout, 10*time.Second); err != nil {
+		session.Close()
+		client.Close()
+		tm.sendTerminalStatus(sessionID, false, "RoMON peer authentication failed")
+		return fmt.Errorf("login failed: %w", err)
+	}
+
+	// Create session and start normal read loop
+	ctx, cancel := context.WithCancel(context.Background())
+
+	ts := &TerminalSession{
+		id:      sessionID,
+		client:  client,
+		session: session,
+		stdin:   stdin,
+		cols:    cols,
+		rows:    rows,
+		cancel:  cancel,
+		onOutput: func(sid string, data []byte) {
+			tm.sendTerminalOutput(sid, data)
+		},
+		onClose: func(sid string) {
+			tm.CloseSession(sid)
+		},
+	}
+
+	tm.sessions[sessionID] = ts
+
+	// Start reading stdout in goroutine with context
+	go ts.readOutput(ctx, stdout)
+
+	// Send success status
+	tm.sendTerminalStatus(sessionID, true, "")
+
+	log.Printf("RoMON terminal session %s established -> peer %s", sessionID, mac)
+	return nil
+}
+
+// readResult holds the result of an async read operation
+type readResult struct {
+	n   int
+	err error
+}
+
+// waitForPrompt reads stdout until a RouterOS prompt is detected.
+func waitForPrompt(r io.Reader, timeout time.Duration) error {
+	return waitForPatterns(r, []string{"> ", "] "}, timeout)
+}
+
+// waitForPattern reads stdout until the pattern appears (case-insensitive).
+func waitForPattern(r io.Reader, pattern string, timeout time.Duration) error {
+	return waitForPatterns(r, []string{pattern}, timeout)
+}
+
+// waitForLogin reads stdout until login success or failure is detected.
+func waitForLogin(r io.Reader, timeout time.Duration) error {
+	buf := make([]byte, 4096)
+	deadline := time.Now().Add(timeout)
+	var accumulated string
+
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return fmt.Errorf("timeout waiting for login")
+		}
+
+		ch := make(chan readResult, 1)
+		go func() {
+			n, err := r.Read(buf)
+			ch <- readResult{n: n, err: err}
+		}()
+
+		select {
+		case result := <-ch:
+			if result.err != nil {
+				return fmt.Errorf("read error: %w", result.err)
+			}
+			accumulated += strings.ToLower(string(buf[:result.n]))
+
+			// Check for success patterns (RouterOS banner or any user prompt)
+			if strings.Contains(accumulated, "mikrotik routeros") ||
+				strings.Contains(accumulated, "[@") ||
+				strings.Contains(accumulated, "] >") ||
+				strings.Contains(accumulated, "> ") {
+				return nil
+			}
+
+			// Check for failure (password prompt after sending creds means auth failed)
+			if strings.Count(accumulated, "password:") > 0 {
+				return fmt.Errorf("authentication failed")
+			}
+
+		case <-time.After(remaining):
+			return fmt.Errorf("timeout waiting for login")
+		}
+	}
+}
+
+// waitForPatterns reads stdout until one of the patterns is found (case-insensitive).
+func waitForPatterns(r io.Reader, patterns []string, timeout time.Duration) error {
+	buf := make([]byte, 4096)
+	deadline := time.Now().Add(timeout)
+	var accumulated string
+
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return fmt.Errorf("timeout")
+		}
+
+		ch := make(chan readResult, 1)
+		go func() {
+			n, err := r.Read(buf)
+			ch <- readResult{n: n, err: err}
+		}()
+
+		select {
+		case result := <-ch:
+			if result.err != nil {
+				return fmt.Errorf("read error: %w", result.err)
+			}
+			accumulated += strings.ToLower(string(buf[:result.n]))
+
+			for _, p := range patterns {
+				if strings.Contains(accumulated, strings.ToLower(p)) {
+					return nil
+				}
+			}
+
+		case <-time.After(remaining):
+			return fmt.Errorf("timeout")
+		}
+	}
 }
 
 // RunCommand executes a single command via SSH and returns the output
