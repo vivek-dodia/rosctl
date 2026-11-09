@@ -280,6 +280,7 @@ async def agent_websocket(
     logger.info(f"Agent WebSocket connected (token={bool(device_token)}, key={bool(enrollment_key)})")
 
     agent_serial = None
+    agent = None  # this handler's AgentConnection once registered; used to make cleanup race-safe
 
     try:
         # Wait for registration message
@@ -548,25 +549,27 @@ async def agent_websocket(
                 exc_info=True,
             )
     finally:
-        # Cleanup
+        # Cleanup. Pass this handler's own connection: if the agent already reconnected, the
+        # registry holds the new socket and must not be touched — and the device stays online.
         if agent_serial:
-            await agent_manager.unregister_agent(agent_serial)
+            removed = await agent_manager.unregister_agent(agent_serial, agent)
 
-            # Update device status to offline
-            async with async_session_maker() as db:
-                result = await db.execute(
-                    select(Device).where(
-                        and_(
-                            Device.serial == agent_serial,
-                            Device.connection_mode == ConnectionMode.AGENT.value
+            if removed:
+                # Update device status to offline
+                async with async_session_maker() as db:
+                    result = await db.execute(
+                        select(Device).where(
+                            and_(
+                                Device.serial == agent_serial,
+                                Device.connection_mode == ConnectionMode.AGENT.value
+                            )
                         )
                     )
-                )
-                device = result.scalars().first()
-                if device:
-                    device.status = "offline"
-                    device.last_seen = datetime.now(timezone.utc)
-                    await db.commit()
+                    device = result.scalars().first()
+                    if device:
+                        device.status = "offline"
+                        device.last_seen = datetime.now(timezone.utc)
+                        await db.commit()
 
         # Notify rate limiter that connection is closed
         await ws_rate_limiter.connection_closed(websocket)

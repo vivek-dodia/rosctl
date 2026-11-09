@@ -105,19 +105,33 @@ class AgentManager:
             logger.info(f"Agent registered: {serial} (adopted={agent.adopted})")
             return agent
 
-    async def unregister_agent(self, serial: str):
-        """Remove an agent connection and clean up pending commands."""
+    async def unregister_agent(self, serial: str, connection: Optional[AgentConnection] = None) -> bool:
+        """
+        Remove an agent connection and clean up pending commands.
+
+        Pass the handler's own ``connection`` so a reconnect race cannot drop the wrong socket:
+        when an agent reconnects, ``register_agent`` replaces the old entry and closes the old
+        socket, whose handler then reaches its cleanup — without the identity check it would
+        pop the *new* connection and the device would look offline while it is live.
+        Returns True when an entry was actually removed.
+        """
         async with self._lock:
-            if serial in self._agents:
-                agent = self._agents.pop(serial)
-                if agent.device_token and agent.device_token in self._token_to_serial:
-                    del self._token_to_serial[agent.device_token]
-                # Cancel any pending command futures to prevent leaks
-                for cmd_id, future in agent.pending_commands.items():
-                    if not future.done():
-                        future.cancel()
-                agent.pending_commands.clear()
-                logger.info(f"Agent unregistered: {serial}")
+            current = self._agents.get(serial)
+            if current is None:
+                return False
+            if connection is not None and current is not connection:
+                logger.debug(f"Agent {serial}: stale connection cleanup skipped (already replaced)")
+                return False
+            agent = self._agents.pop(serial)
+            if agent.device_token and self._token_to_serial.get(agent.device_token) == serial:
+                del self._token_to_serial[agent.device_token]
+            # Cancel any pending command futures to prevent leaks
+            for cmd_id, future in agent.pending_commands.items():
+                if not future.done():
+                    future.cancel()
+            agent.pending_commands.clear()
+            logger.info(f"Agent unregistered: {serial}")
+            return True
 
     async def get_agent(self, serial: str) -> Optional[AgentConnection]:
         """Get agent by serial."""

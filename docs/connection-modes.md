@@ -85,7 +85,7 @@ Flow:
 4. Click **Adopt**. The backend generates a `device_token`, stores it on the device, and sends an `adopted` frame. The agent saves the token to `/data/device_token` and uses `?device_token=…` on every later connection, so re-adoption is not needed after restarts.
 5. Heartbeats arrive every 30 seconds (`HEARTBEAT_INTERVAL`). Fetches, commands, backups and terminal sessions are relayed over the same socket.
 
-Reconnection: the agent reconnects one second after a drop. Stale connections are detected with a 120-second read deadline refreshed by server pongs.
+Reconnection: the agent reconnects one second after a drop. Stale connections are detected with a 120-second read deadline refreshed by server pongs. On the controller, a reconnect replaces the registry entry and closes the old socket; the old handler's cleanup only removes the entry if it still owns it, so the device does not flip offline while the new socket is live.
 
 ## How agent requests are routed
 

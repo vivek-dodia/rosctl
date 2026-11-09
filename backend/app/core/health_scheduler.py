@@ -56,7 +56,14 @@ async def ping_check(host: str, timeout: float = 3.0) -> bool:
 # Default settings (also defined in settings.py, but needed here for fallback)
 DEFAULT_HEALTH_CHECK_INTERVAL = 5  # minutes (for SNMP checks)
 DEFAULT_AGENT_TIMEOUT = 2  # minutes
-PING_CHECK_INTERVAL = 30  # seconds (fast ping checks for real-time status)
+PING_CHECK_INTERVAL = 30  # seconds: the loop tick; each device is pinged at its role's cadence below
+
+# Ping cadence per device role (seconds) and consecutive failures before "offline". Core gear is
+# watched closely; hundreds of APs/CPEs are not worth a ping every 30 s and would only flap.
+# Overridable through the health_ping_interval_<role> settings. Unknown role → router tier.
+ROLE_PING_INTERVALS: dict[str, int] = {"router": 30, "switch": 60, "ap": 120, "cpe": 300, "other": 120}
+ROLE_FAILURE_THRESHOLDS: dict[str, int] = {"router": 3, "switch": 3, "ap": 2, "cpe": 2, "other": 3}
+ROLE_SETTING_KEYS: dict[str, str] = {role: f"health_ping_interval_{role}" for role in ROLE_PING_INTERVALS}
 
 # Concurrency limit for parallel health checks
 HEALTH_CHECK_CONCURRENCY = 20
@@ -78,8 +85,7 @@ async def get_setting_value(session, key: str, default: str = "") -> str:
 class HealthCheckScheduler:
     """Background scheduler for periodic device health checks."""
 
-    # Number of consecutive failures before marking device offline
-    FAILURE_THRESHOLD = 3
+    # Consecutive failures before "offline" are per role: see ROLE_FAILURE_THRESHOLDS / failure_threshold_for
     # Run log cleanup once per hour (360 iterations at 10 second interval)
     LOG_CLEANUP_INTERVAL = 360
 
@@ -89,6 +95,7 @@ class HealthCheckScheduler:
         self._snmp_check_counter = 0  # Track iterations for SNMP checks
         self._log_cleanup_counter = 0  # Track iterations for log cleanup
         self._failure_counts: dict[int, int] = {}  # device_id -> consecutive failure count
+        self._next_ping: dict[int, float] = {}  # device_id -> monotonic time the next ping is due
         self._semaphore = asyncio.Semaphore(HEALTH_CHECK_CONCURRENCY)
         # Settings cache
         self._settings_cache: dict[str, str] = {}
@@ -123,6 +130,7 @@ class HealthCheckScheduler:
 
         keys = [
             "health_check_interval", "agent_timeout_threshold",
+            *ROLE_SETTING_KEYS.values(),
             "snmp_enabled", "snmp_version", "snmp_community", "snmp_port",
             "system_log_retention_days",
         ]
@@ -245,11 +253,26 @@ class HealthCheckScheduler:
             result = await session.execute(select(Device))
             devices = result.scalars().all()
 
-            # Prune failure counts for devices no longer in the DB
+            # Prune per-device state for devices no longer in the DB
             active_ids = {d.id for d in devices}
-            stale_ids = [did for did in self._failure_counts if did not in active_ids]
-            for did in stale_ids:
+            for did in [did for did in self._failure_counts if did not in active_ids]:
                 del self._failure_counts[did]
+            for did in [did for did in self._next_ping if did not in active_ids]:
+                del self._next_ping[did]
+
+            # Role cadence: a direct device is pinged only when its interval has elapsed. Agent
+            # devices are a timestamp comparison, so they are always evaluated; SNMP cycles
+            # cover every device regardless.
+            now = time.monotonic()
+            intervals = self._role_intervals(settings)
+            due: list[Device] = []
+            for device in devices:
+                if device.connection_mode == "agent" or include_snmp:
+                    due.append(device)
+                    continue
+                if self._next_ping.get(device.id, 0.0) <= now:
+                    due.append(device)
+                    self._next_ping[device.id] = now + intervals.get(device.role or "router", intervals["router"])
 
             # Run health checks in parallel with semaphore
             tasks = [
@@ -258,7 +281,7 @@ class HealthCheckScheduler:
                     global_version, global_community, global_port,
                     agent_timeout_minutes,
                 )
-                for device in devices
+                for device in due
             ]
             results = await asyncio.gather(*tasks)
 
@@ -287,6 +310,20 @@ class HealthCheckScheduler:
                         "snmp_enabled": True,
                     },
                 )
+
+    @staticmethod
+    def _role_intervals(settings: dict[str, str]) -> dict[str, int]:
+        """Ping cadence per role: the setting when it is a sane positive integer, else the default."""
+        intervals = dict(ROLE_PING_INTERVALS)
+        for role, key in ROLE_SETTING_KEYS.items():
+            raw = (settings.get(key) or "").strip()
+            if raw.isdigit() and int(raw) >= PING_CHECK_INTERVAL:
+                intervals[role] = int(raw)
+        return intervals
+
+    @staticmethod
+    def failure_threshold_for(role: str | None) -> int:
+        return ROLE_FAILURE_THRESHOLDS.get(role or "router", ROLE_FAILURE_THRESHOLDS["router"])
 
     async def _check_agent_device(self, device: Device, timeout_minutes: int) -> bool:
         """
@@ -341,8 +378,9 @@ class HealthCheckScheduler:
             self._failure_counts[device.id] = self._failure_counts.get(device.id, 0) + 1
             failure_count = self._failure_counts[device.id]
 
-            # Only mark offline after consecutive failures exceed threshold
-            if failure_count >= self.FAILURE_THRESHOLD:
+            # Only mark offline after consecutive failures reach the role's threshold
+            threshold = self.failure_threshold_for(device.role)
+            if failure_count >= threshold:
                 if device.status != "offline":
                     logger.info(f"Device {device.id} ({device.identity or device.host}) marked offline after {failure_count} consecutive failures")
                     await system_logger.warning(
@@ -359,7 +397,7 @@ class HealthCheckScheduler:
                 return False
             else:
                 # Keep current status, don't change to offline yet
-                logger.debug(f"Device {device.id} ({device.identity or device.host}) ping failed ({failure_count}/{self.FAILURE_THRESHOLD})")
+                logger.debug(f"Device {device.id} ({device.identity or device.host}) ping failed ({failure_count}/{threshold})")
                 return device.status == "online"
 
     async def _check_direct_device_snmp(
@@ -409,8 +447,9 @@ class HealthCheckScheduler:
             self._failure_counts[device.id] = self._failure_counts.get(device.id, 0) + 1
             failure_count = self._failure_counts[device.id]
 
-            # Only mark offline after consecutive failures exceed threshold
-            if failure_count >= self.FAILURE_THRESHOLD:
+            # Only mark offline after consecutive failures reach the role's threshold
+            threshold = self.failure_threshold_for(device.role)
+            if failure_count >= threshold:
                 if device.status != "offline":
                     logger.info(f"Device {device.id} ({device.identity or device.host}) marked offline after {failure_count} SNMP failures: {result.error}")
                     await system_logger.warning(
@@ -427,7 +466,7 @@ class HealthCheckScheduler:
                 device.status = "offline"
                 return False
             else:
-                logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP failed ({failure_count}/{self.FAILURE_THRESHOLD}): {result.error}")
+                logger.debug(f"Device {device.id} ({device.identity or device.host}) SNMP failed ({failure_count}/{threshold}): {result.error}")
                 return device.status == "online"
 
     async def _cleanup_old_logs(self):

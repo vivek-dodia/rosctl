@@ -1297,6 +1297,12 @@ export interface Settings {
   snmp_port: string;
   health_check_interval: string;
   agent_timeout_threshold: string;
+  // Ping cadence per device role, seconds (minimum 30)
+  health_ping_interval_router: string;
+  health_ping_interval_switch: string;
+  health_ping_interval_ap: string;
+  health_ping_interval_cpe: string;
+  health_ping_interval_other: string;
   // NetBox settings
   netbox_enabled: boolean;
   netbox_url: string;
@@ -1342,6 +1348,11 @@ export interface SettingsUpdate {
   snmp_port?: string;
   health_check_interval?: string;
   agent_timeout_threshold?: string;
+  health_ping_interval_router?: string;
+  health_ping_interval_switch?: string;
+  health_ping_interval_ap?: string;
+  health_ping_interval_cpe?: string;
+  health_ping_interval_other?: string;
   // NetBox settings
   netbox_enabled?: boolean;
   netbox_url?: string;
