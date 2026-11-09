@@ -151,7 +151,15 @@ pnpm install
 pnpm dev            # http://localhost:3000, proxies /api to BACKEND_URL or http://backend:8000
 ```
 
-Set `BACKEND_URL=http://localhost:8000` in `.env.local` when the backend runs outside Docker. The build has `typescript.ignoreBuildErrors` enabled, so type errors surface in the editor rather than at build time.
+Set `BACKEND_URL=http://localhost:8000` in `.env.local` when the backend runs outside Docker. The build has `typescript.ignoreBuildErrors` enabled, so type errors surface in the editor rather than at build time — run the checks yourself before pushing:
+
+```bash
+pnpm run typecheck   # tsc --noEmit
+pnpm lint            # eslint (Next core-web-vitals + TypeScript); warnings are the legacy baseline, errors fail CI
+pnpm test            # vitest unit tests for lib/ and pure component helpers
+```
+
+pnpm is pinned through `packageManager` in `package.json` (corepack picks it up), and the same three commands plus `pytest` in `backend/` gate the image build in CI.
 
 **Agent**
 

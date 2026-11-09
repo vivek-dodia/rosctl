@@ -51,6 +51,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
   const [search, setSearch] = useState("")
   const [debounced, setDebounced] = useState("")
   const [includeInactive, setIncludeInactive] = useState(false)
+  const [loadedAt, setLoadedAt] = useState(0) // wall clock at the last successful load, for "not seen recently"
 
   useEffect(() => {
     const handle = setTimeout(() => { setDebounced(search.trim()); setPage(0) }, 300)
@@ -69,6 +70,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
         vendor_class: vendorClass ?? undefined,
         include_inactive: includeInactive,
       }))
+      setLoadedAt(Date.now())
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load leases")
     } finally {
@@ -218,7 +220,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
                         </Link>
                         <div className="text-[11px] text-muted-foreground truncate max-w-[160px]">
                           {l.ap_interface}{l.ap_signal != null ? ` · ${l.ap_signal} dBm` : ""}
-                          {l.ap_seen_at && l.active && Date.now() - new Date(l.ap_seen_at).getTime() > 30 * 60 * 1000 && " · not seen recently"}
+                          {l.ap_seen_at && l.active && loadedAt - new Date(l.ap_seen_at).getTime() > 30 * 60 * 1000 && " · not seen recently"}
                         </div>
                       </div>
                     ) : (
