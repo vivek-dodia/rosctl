@@ -47,6 +47,8 @@ DEFAULT_SETTINGS = {
     # Kea DHCP integration settings (leases → pending devices)
     "kea_enabled": "false",
     "kea_url": "",  # Kea Control Agent base URL, e.g. http://kea.example.com:8000
+    "kea_username": "",  # HTTP Basic auth for the Control Agent (optional)
+    "kea_password": "",  # encrypted
     "kea_sync_interval": "15",  # minutes
     "kea_subnet_filter": "",  # comma-separated Kea subnet IDs and/or CIDRs; empty = all subnets
     "kea_match_netbox": "true",  # active NetBox devices of the role below with no primary IP get their address from a lease
@@ -96,6 +98,8 @@ class SettingsResponse(BaseModel):
     # Kea settings
     kea_enabled: bool
     kea_url: str
+    kea_username: str
+    kea_password_set: bool  # Don't expose the password
     kea_sync_interval: str
     kea_subnet_filter: str
     kea_match_netbox: bool
@@ -139,6 +143,8 @@ class SettingsUpdate(BaseModel):
     # Kea settings
     kea_enabled: bool | None = None
     kea_url: str | None = None
+    kea_username: str | None = None
+    kea_password: str | None = None  # plaintext in; stored encrypted; "" clears
     kea_sync_interval: str | None = None
     kea_subnet_filter: str | None = None
     kea_match_netbox: bool | None = None
@@ -205,6 +211,8 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         netbox_default_terminal_enabled=g("netbox_default_terminal_enabled") == "true",
         kea_enabled=g("kea_enabled") == "true",
         kea_url=g("kea_url"),
+        kea_username=g("kea_username"),
+        kea_password_set=bool(g("kea_password")),
         kea_sync_interval=g("kea_sync_interval"),
         kea_subnet_filter=g("kea_subnet_filter"),
         kea_match_netbox=g("kea_match_netbox") == "true",
@@ -344,8 +352,10 @@ async def update_settings(
         await set_setting(db, "netbox_default_terminal_enabled", "true" if data.netbox_default_terminal_enabled else "false")
 
     # Kea settings
+    if data.kea_password is not None:
+        await set_setting(db, "kea_password", encrypt_credential(data.kea_password) if data.kea_password else "")
     for key in (
-        "kea_url", "kea_sync_interval", "kea_subnet_filter", "kea_netbox_role", "kea_netbox_prefix_role",
+        "kea_url", "kea_username", "kea_sync_interval", "kea_subnet_filter", "kea_netbox_role", "kea_netbox_prefix_role",
         "kea_ap_hostname_pattern", "kea_cpe_hostname_pattern",
         "kea_default_api_credential_id", "kea_default_ssh_credential_id", "kea_default_site_id",
     ):
@@ -574,10 +584,16 @@ async def test_kea_connection(
     kea_url = await get_setting(db, "kea_url", "")
     if not kea_url:
         return KeaTestResponse(success=False, message="Kea Control Agent URL not configured")
+    kea_user = await get_setting(db, "kea_username", "")
+    kea_pass_enc = await get_setting(db, "kea_password", "")
 
     try:
-        client = KeaClient(url=kea_url)
-    except Exception as e:  # SSRF validation
+        client = KeaClient(
+            url=kea_url,
+            username=kea_user or None,
+            password=decrypt_credential(kea_pass_enc) if kea_pass_enc else None,
+        )
+    except Exception as e:  # SSRF validation or undecryptable password
         return KeaTestResponse(success=False, message=str(e))
     result = await client.test_connection()
     return KeaTestResponse(success=result.success, message=result.message, version=result.version)

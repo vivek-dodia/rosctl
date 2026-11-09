@@ -69,10 +69,15 @@ def normalize_mac(mac: str | None) -> str | None:
 class KeaClient:
     """Minimal Control Agent client for the commands rosctl needs."""
 
-    def __init__(self, url: str, timeout: float = 30.0):
+    def __init__(self, url: str, username: str | None = None, password: str | None = None, timeout: float = 30.0):
         validate_url_for_ssrf(url)
         self.base_url = url.rstrip("/")
         self.timeout = timeout
+        # Kea's Control Agent supports HTTP Basic auth; optional so unauthenticated agents keep working
+        self.auth: tuple[str, str] | None = (username, password or "") if username else None
+
+    def _client(self, timeout: float) -> httpx.AsyncClient:
+        return httpx.AsyncClient(timeout=timeout, auth=self.auth)
 
     async def _command(self, client: httpx.AsyncClient, command: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         """Send one command to the dhcp4 service and return its result document.
@@ -95,7 +100,7 @@ class KeaClient:
     async def test_connection(self) -> KeaTestResult:
         """Verify the Control Agent answers and the lease_cmds hook is available."""
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with self._client(10.0) as client:
                 version = await self._command(client, "version-get")
                 version_text = version.get("text") or (version.get("arguments") or {}).get("extended", "unknown")
                 version_text = str(version_text).splitlines()[0] if version_text else "unknown"
@@ -117,46 +122,60 @@ class KeaClient:
         except httpx.TimeoutException:
             return KeaTestResult(success=False, message="Connection timed out")
         except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):
+                return KeaTestResult(
+                    success=False,
+                    message="Kea rejected the credentials (HTTP %d) — check the Control Agent username and password" % e.response.status_code,
+                )
             return KeaTestResult(success=False, message=f"Unexpected response: HTTP {e.response.status_code}")
         except Exception as e:  # noqa: BLE001
             logger.exception("Kea connection test failed")
             return KeaTestResult(success=False, message=f"Connection failed: {e}")
 
-    async def fetch_leases(self) -> list[KeaLease] | None:
-        """Fetch all IPv4 leases, paging with lease4-get-page and falling back to lease4-get-all.
+    async def fetch_leases(self, subnet_ids: set[int] | None = None) -> list[KeaLease] | None:
+        """
+        Fetch IPv4 leases from Kea's authoritative in-memory table.
 
-        Returns None when Kea could not be queried (unreachable, lease_cmds missing, bad reply),
-        so callers can report a failed sync instead of "no leases".
+        ``lease4-get-all`` is used first (optionally restricted to ``subnet_ids`` server-side);
+        ``lease4-get-page`` is the fallback for servers that reject get-all. Returns None when
+        Kea could not be queried (unreachable, auth failure, lease_cmds missing, bad reply), so
+        callers report a failed sync instead of "no leases".
         """
         leases: list[KeaLease] = []
+
+        def _collect(rows: list[dict[str, Any]]) -> None:
+            for row in rows:
+                lease = self._parse_lease(row)
+                if lease:
+                    leases.append(lease)
+
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with self._client(self.timeout) as client:
                 try:
+                    args: dict[str, Any] | None = {"subnets": sorted(subnet_ids)} if subnet_ids else None
+                    result = await self._command(client, "lease4-get-all", args)
+                    _collect((result.get("arguments") or {}).get("leases", []))
+                except KeaCommandError as e:
+                    if e.code != KEA_UNSUPPORTED:
+                        raise
+                    logger.info("Kea lease4-get-all unsupported, falling back to lease4-get-page")
                     cursor = "start"
                     while True:
                         result = await self._command(client, "lease4-get-page", {"from": cursor, "limit": LEASE_PAGE_SIZE})
                         rows = (result.get("arguments") or {}).get("leases", [])
-                        for row in rows:
-                            lease = self._parse_lease(row)
-                            if lease:
-                                leases.append(lease)
+                        _collect(rows)
                         if len(rows) < LEASE_PAGE_SIZE or not rows:
                             break
                         cursor = rows[-1].get("ip-address")
                         if not cursor:
                             break
-                except KeaCommandError as e:
-                    if e.code != KEA_UNSUPPORTED:
-                        raise
-                    # Older Kea without paging: pull everything at once
-                    logger.info("Kea lease4-get-page unsupported, falling back to lease4-get-all")
-                    result = await self._command(client, "lease4-get-all")
-                    for row in (result.get("arguments") or {}).get("leases", []):
-                        lease = self._parse_lease(row)
-                        if lease:
-                            leases.append(lease)
-            logger.info(f"Fetched {len(leases)} leases from Kea")
+                    if subnet_ids:
+                        leases = [l for l in leases if l.subnet_id in subnet_ids]
+            logger.info(f"Fetched {len(leases)} leases from Kea" + (f" (subnets {sorted(subnet_ids)})" if subnet_ids else ""))
             return leases
+        except httpx.HTTPStatusError as e:
+            logger.error(f"Kea lease fetch failed: HTTP {e.response.status_code}" + (" (check credentials)" if e.response.status_code in (401, 403) else ""))
+            return None
         except Exception:
             logger.exception("Failed to fetch leases from Kea")
             return None

@@ -235,6 +235,9 @@ class KeaScheduler:
                 if not url:
                     result["message"] = "Kea Control Agent URL not configured"
                     return result
+                kea_user = await get_setting_value(session, "kea_username", "")
+                kea_pass_enc = await get_setting_value(session, "kea_password", "")
+                kea_pass = decrypt_credential(kea_pass_enc) if kea_pass_enc else ""
 
                 match_netbox = await get_setting_value(session, "kea_match_netbox", "true") == "true"
                 netbox_role = await get_setting_value(session, "kea_netbox_role", DEFAULT_NETBOX_ROLE)
@@ -293,7 +296,10 @@ class KeaScheduler:
                     result["message"] = f"Nothing to resolve: every active '{netbox_role}' device in NetBox has an address, and no hostname pattern or prefix role is set"
                     return result
 
-                leases = await KeaClient(url).fetch_leases()
+                # Restrict the fetch to the configured subnet IDs server-side when prefix usage is
+                # not being measured (prefix usage needs every lease, so then fetch all).
+                fetch_subnets = subnet_ids if (subnet_ids and not netbox_prefixes) else None
+                leases = await KeaClient(url, kea_user or None, kea_pass or None).fetch_leases(fetch_subnets)
                 if leases is None:
                     result["message"] = "Could not fetch leases from Kea (unreachable, or lease_cmds hook not loaded) — see backend log"
                     await system_logger.error(category="kea", message="Kea sync failed: could not fetch leases", details={"url": url})
