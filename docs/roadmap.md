@@ -31,7 +31,7 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 
 ### Access points and CPEs
 
-- Kea: Control Agent authentication (HTTP basic / TLS) if ever enabled; Kea 3.x direct HTTP control socket (bare result object instead of a list) is already tolerated by the client but untested
+- Kea: TLS / client certificates if ever enabled (HTTP Basic auth is supported); Kea 3.x direct HTTP control socket (bare result object instead of a list) is tolerated by the client but untested
 - Kea DHCP Leases page: lease list per site (hostname, IP, MAC, vendor, age), "Adopt as CPE" from a lease, churn (new / gone in 24 h), dashboard CPE count
 - Periodic WiFi snapshot collector for `ap`-role devices (clients per SSID, signal distribution) feeding fleet-wide WiFi tiles on the dashboard's Access Points filter
 - Role-tiered health-check intervals and server-side device-list pagination before high-volume CPE rollout

@@ -1227,6 +1227,8 @@ export interface Settings {
   // Kea DHCP settings
   kea_enabled: boolean;
   kea_url: string;
+  kea_username: string;
+  kea_password_set: boolean;
   kea_sync_interval: string;
   kea_subnet_filter: string;
   kea_match_netbox: boolean;
@@ -1270,6 +1272,8 @@ export interface SettingsUpdate {
   // Kea DHCP settings
   kea_enabled?: boolean;
   kea_url?: string;
+  kea_username?: string;
+  kea_password?: string;   // only send when changing; "" clears
   kea_sync_interval?: string;
   kea_subnet_filter?: string;
   kea_match_netbox?: boolean;

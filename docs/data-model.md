@@ -164,7 +164,8 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `netbox_default_api_credential_id`, `netbox_default_ssh_credential_id` | `""` | |
 | `netbox_default_snmp_enabled` | `false` | |
 | `netbox_default_terminal_enabled` | `true` | |
-| `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL (no auth) |
+| `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL |
+| `kea_username`, `kea_password` | `""` | Optional HTTP Basic auth for the Control Agent; password encrypted |
 | `kea_sync_interval` | `15` | minutes |
 | `kea_match_netbox` | `true` | Resolve addresses for NetBox access points |
 | `kea_netbox_role` | `Access Point` | Required NetBox role for the match; empty disables it |

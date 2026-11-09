@@ -118,6 +118,9 @@ export default function SettingsPage() {
   const [keaEnabled, setKeaEnabled] = useState(false)
   const [keaUrl, setKeaUrl] = useState("")
   const [keaUrlSaved, setKeaUrlSaved] = useState(false)  // Test/Fetch use the saved URL, not the unsaved input
+  const [keaUsername, setKeaUsername] = useState("")
+  const [keaPassword, setKeaPassword] = useState("")
+  const [keaPasswordSet, setKeaPasswordSet] = useState(false)
   const [keaSyncInterval, setKeaSyncInterval] = useState("15")
   const [keaSubnetFilter, setKeaSubnetFilter] = useState("")
   const [keaMatchNetbox, setKeaMatchNetbox] = useState(true)
@@ -235,6 +238,8 @@ export default function SettingsPage() {
       setKeaEnabled(settings.kea_enabled)
       setKeaUrl(settings.kea_url)
       setKeaUrlSaved(!!settings.kea_url)
+      setKeaUsername(settings.kea_username)
+      setKeaPasswordSet(settings.kea_password_set)
       setKeaSyncInterval(settings.kea_sync_interval)
       setKeaSubnetFilter(settings.kea_subnet_filter)
       setKeaMatchNetbox(settings.kea_match_netbox)
@@ -435,6 +440,8 @@ export default function SettingsPage() {
       await api.updateSettings({
         kea_enabled: keaEnabled,
         kea_url: keaUrl,
+        kea_username: keaUsername,
+        ...(keaPassword ? { kea_password: keaPassword } : {}),  // only when a new password was typed
         kea_sync_interval: keaSyncInterval,
         kea_subnet_filter: keaSubnetFilter,
         kea_match_netbox: keaMatchNetbox,
@@ -450,6 +457,8 @@ export default function SettingsPage() {
       })
       setKeaSaved(true)
       setKeaUrlSaved(!!keaUrl.trim())
+      if (keaPassword) setKeaPasswordSet(true)
+      setKeaPassword("")
       setTimeout(() => setKeaSaved(false), 3000)
     } catch (err) {
       setKeaError(err instanceof Error ? err.message : "Failed to save Kea settings")
@@ -1457,7 +1466,7 @@ export default function SettingsPage() {
                             placeholder="http://kea.example.com:8000"
                           />
                           <p className="text-xs text-muted-foreground">
-                            kea-ctrl-agent endpoint. Requires the lease_cmds hook in kea-dhcp4. No authentication is sent.
+                            kea-ctrl-agent endpoint. Requires the lease_cmds hook in kea-dhcp4.
                           </p>
                         </div>
                         <div className="space-y-2">
@@ -1472,6 +1481,33 @@ export default function SettingsPage() {
                             />
                             <span className="text-sm text-muted-foreground">minutes</span>
                           </div>
+                        </div>
+                      </div>
+
+                      {/* Control Agent credentials (HTTP Basic) */}
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="kea-username">Username</Label>
+                          <Input
+                            id="kea-username"
+                            value={keaUsername}
+                            onChange={(e) => setKeaUsername(e.target.value)}
+                            placeholder="admin"
+                            autoComplete="off"
+                          />
+                          <p className="text-xs text-muted-foreground">HTTP Basic auth user for the Control Agent; leave empty if it is unauthenticated</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="kea-password">Password</Label>
+                          <Input
+                            id="kea-password"
+                            type="password"
+                            value={keaPassword}
+                            onChange={(e) => setKeaPassword(e.target.value)}
+                            placeholder={keaPasswordSet ? "Password is set (enter new to change)" : "Enter password"}
+                            autoComplete="new-password"
+                          />
+                          <p className="text-xs text-muted-foreground">Stored encrypted, like the NetBox token</p>
                         </div>
                       </div>
 
