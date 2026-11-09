@@ -18,7 +18,8 @@ import {
   ExternalLink,
   Box,
   Radio,
-  Network
+  Network,
+  Search
 } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 
@@ -42,32 +43,56 @@ export default function EnrollmentPage() {
   // Copy feedback
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
+  // Pending list: server-side search, source filter and paging (NetBox + Kea imports can be hundreds of rows)
+  const PAGE_SIZE = 50
+  const [pendingTotal, setPendingTotal] = useState(0)
+  const [pendingPage, setPendingPage] = useState(0)
+  const [pendingSource, setPendingSource] = useState<"all" | "netbox" | "kea" | "agent">("all")
+  const [pendingSearch, setPendingSearch] = useState("")
+  const [debouncedPendingSearch, setDebouncedPendingSearch] = useState("")
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedPendingSearch(pendingSearch.trim()), 300)
+    return () => clearTimeout(handle)
+  }, [pendingSearch])
+  // Any filter change goes back to the first page
+  useEffect(() => { setPendingPage(0) }, [pendingSource, debouncedPendingSearch])
+
+  const fetchPending = useCallback(async () => {
+    const result = await api.getPendingDevices({
+      skip: pendingPage * PAGE_SIZE,
+      limit: PAGE_SIZE,
+      source: pendingSource,
+      search: debouncedPendingSearch || undefined,
+    })
+    setPendingDevices(result.devices)
+    setPendingTotal(result.total)
+  }, [pendingPage, pendingSource, debouncedPendingSearch])
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
-      const [keys, pending] = await Promise.all([
-        api.getEnrollmentKeys(),
-        api.getPendingDevices(),
-      ])
+      const [keys] = await Promise.all([api.getEnrollmentKeys(), fetchPending()])
       setEnrollmentKeys(keys)
-      setPendingDevices(pending)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch data")
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchPending])
 
   useEffect(() => {
     fetchData()
+  }, [fetchData])
+
+  useEffect(() => {
     // Poll pending devices every 15 seconds, pause when tab is hidden
     let interval: NodeJS.Timeout | null = null
 
     const startPolling = () => {
       if (!interval) {
         interval = setInterval(() => {
-          api.getPendingDevices().then(setPendingDevices).catch(console.error)
+          fetchPending().catch(console.error)
         }, 15000)
       }
     }
@@ -83,7 +108,7 @@ export default function EnrollmentPage() {
       if (document.hidden) {
         stopPolling()
       } else {
-        api.getPendingDevices().then(setPendingDevices).catch(console.error)
+        fetchPending().catch(console.error)
         startPolling()
       }
     }
@@ -95,7 +120,9 @@ export default function EnrollmentPage() {
       stopPolling()
       document.removeEventListener("visibilitychange", handleVisibility)
     }
-  }, [fetchData])
+  }, [fetchPending])
+
+  const pendingPageCount = Math.max(1, Math.ceil(pendingTotal / PAGE_SIZE))
 
   const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -139,6 +166,7 @@ export default function EnrollmentPage() {
     try {
       await api.adoptDevice(adoptingSerial, { name: adoptName || undefined })
       setPendingDevices(prev => prev.filter(d => d.serial !== adoptingSerial))
+      setPendingTotal(t => Math.max(0, t - 1))
       setAdoptingSerial(null)
       setAdoptName("")
     } catch (err) {
@@ -153,6 +181,7 @@ export default function EnrollmentPage() {
     try {
       await api.rejectDevice(serial)
       setPendingDevices(prev => prev.filter(d => d.serial !== serial))
+      setPendingTotal(t => Math.max(0, t - 1))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reject device")
     }
@@ -317,23 +346,51 @@ export default function EnrollmentPage() {
 
                 {/* Pending Devices Section */}
                 <section className="bg-card rounded-lg border border-border">
-                  <div className="p-4 border-b border-border flex items-center gap-2">
-                    <Server className="h-4 w-4 text-muted-foreground" />
-                    <h2 className="font-medium">Pending Devices</h2>
-                    <span className="text-sm text-muted-foreground">
-                      ({pendingDevices.length})
-                    </span>
-                    {pendingDevices.length > 0 && (
-                      <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-muted text-muted-foreground rounded-full">
-                        Waiting for adoption
-                      </span>
-                    )}
+                  <div className="p-4 border-b border-border flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <Server className="h-4 w-4 text-muted-foreground" />
+                      <h2 className="font-medium">Pending Devices</h2>
+                      <span className="text-sm text-muted-foreground">({pendingTotal})</span>
+                    </div>
+                    {/* Source filter */}
+                    <div className="flex items-center p-0.5 bg-secondary rounded-lg text-xs">
+                      {(["all", "netbox", "kea", "agent"] as const).map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setPendingSource(s)}
+                          className={`px-2.5 py-1 rounded-md transition-colors ${
+                            pendingSource === s ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {s === "all" ? "All" : s === "netbox" ? "NetBox" : s === "kea" ? "Kea" : "Agent"}
+                        </button>
+                      ))}
+                    </div>
+                    {/* Search */}
+                    <div className="relative ml-auto w-full sm:w-64">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <input
+                        type="text"
+                        value={pendingSearch}
+                        onChange={(e) => setPendingSearch(e.target.value)}
+                        placeholder="Search name, IP, MAC, site..."
+                        className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+                      />
+                      {pendingSearch && (
+                        <button onClick={() => setPendingSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="divide-y divide-border">
                     {pendingDevices.length === 0 ? (
                       <div className="p-8 text-center text-muted-foreground">
-                        No pending devices. Devices will appear here when they register with an enrollment key.
+                        {pendingSearch || pendingSource !== "all"
+                          ? "No pending devices match the current filter."
+                          : "No pending devices. Devices will appear here when they register with an enrollment key or are imported from NetBox / Kea."}
                       </div>
                     ) : (
                       pendingDevices.map((device) => (
@@ -382,6 +439,16 @@ export default function EnrollmentPage() {
                               {/* IP address for imported (NetBox / Kea) devices */}
                               {device.source !== "agent" && device.ip_address && (
                                 <span className="font-mono">{device.ip_address}</span>
+                              )}
+                              {device.source === "netbox" && device.ip_source === "kea" && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500" title="NetBox has no primary IP for this device; the address comes from its Kea DHCP lease">
+                                  <Network className="h-3 w-3" /> IP via Kea
+                                </span>
+                              )}
+                              {device.source === "netbox" && !device.ip_address && (
+                                <span className="px-1.5 py-0.5 rounded bg-destructive/10 text-destructive" title="No primary IP in NetBox and no matching Kea lease yet">
+                                  no address
+                                </span>
                               )}
                               {/* Lease MAC and classified role for Kea devices */}
                               {device.source === "kea" && device.mac_address && (
@@ -433,6 +500,34 @@ export default function EnrollmentPage() {
                       ))
                     )}
                   </div>
+
+                  {/* Pagination */}
+                  {pendingTotal > PAGE_SIZE && (
+                    <div className="p-3 border-t border-border flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">
+                        {pendingPage * PAGE_SIZE + 1}–{Math.min((pendingPage + 1) * PAGE_SIZE, pendingTotal)} of {pendingTotal}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPendingPage((p) => Math.max(0, p - 1))}
+                          disabled={pendingPage === 0}
+                          className="px-3 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
+                        >
+                          Previous
+                        </button>
+                        <span className="text-muted-foreground tabular-nums">{pendingPage + 1} / {pendingPageCount}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPendingPage((p) => Math.min(pendingPageCount - 1, p + 1))}
+                          disabled={pendingPage >= pendingPageCount - 1}
+                          className="px-3 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </section>
               </>
             )}

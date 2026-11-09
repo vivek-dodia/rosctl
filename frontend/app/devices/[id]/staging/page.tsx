@@ -152,7 +152,7 @@ function StagingContent({ device }: { device: Device }) {
     setLoading(true)
     try {
       await executeChanges()
-      setActiveTab("executed")
+      setActiveTab("all")  // executed changes live in the History tab
     } finally {
       setLoading(false)
     }

@@ -9,25 +9,27 @@ import { Status } from "@/components/ui/status"
 import { cn } from "@/lib/utils"
 
 // Cache xterm modules at module level to avoid re-importing on every reconnect
-let xtermModulesCache: {
+type XtermModules = {
   Terminal: typeof import("@xterm/xterm").Terminal
   FitAddon: typeof import("@xterm/addon-fit").FitAddon
   WebLinksAddon: typeof import("@xterm/addon-web-links").WebLinksAddon
-} | null = null
-let xtermModulesPromise: Promise<NonNullable<typeof xtermModulesCache>> | null = null
+}
+let xtermModulesCache: XtermModules | null = null
+let xtermModulesPromise: Promise<XtermModules> | null = null
 
-async function getXtermModules() {
+async function getXtermModules(): Promise<XtermModules> {
   if (xtermModulesCache) return xtermModulesCache
   if (xtermModulesPromise) return xtermModulesPromise
-  xtermModulesPromise = (async () => {
+  xtermModulesPromise = (async (): Promise<XtermModules> => {
     const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
       import("@xterm/xterm"),
       import("@xterm/addon-fit"),
       import("@xterm/addon-web-links"),
     ])
     await import("@xterm/xterm/css/xterm.css")
-    xtermModulesCache = { Terminal, FitAddon, WebLinksAddon } as any
-    return xtermModulesCache!
+    const modules: XtermModules = { Terminal, FitAddon, WebLinksAddon }
+    xtermModulesCache = modules
+    return modules
   })()
   return xtermModulesPromise
 }
@@ -99,9 +101,21 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
   const isConnectingRef = useRef(false)
   const hasConnectedOnceRef = useRef(false)
   const isMountedRef = useRef(true)
+  // Resize listener of the current session; replaced (not stacked) on every reconnect
+  const resizeCleanupRef = useRef<(() => void) | null>(null)
 
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
+  // Read the theme through a ref inside connect() so a theme toggle restyles the terminal
+  // in place instead of recreating `connect` and tearing down the SSH session
+  const isDarkRef = useRef(isDark)
+  isDarkRef.current = isDark
+
+  useEffect(() => {
+    if (xtermRef.current) {
+      xtermRef.current.options.theme = isDark ? darkTheme : lightTheme
+    }
+  }, [isDark])
 
   const [status, setStatus] = useState<"connecting" | "connected" | "disconnected" | "error">("disconnected")
   const [error, setError] = useState<string | null>(null)
@@ -124,7 +138,9 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
       // Load xterm modules (cached after first import)
       const { Terminal: XTerm, FitAddon, WebLinksAddon } = await getXtermModules()
 
-      // Clean up existing terminal
+      // Clean up existing terminal (and the previous session's resize listener)
+      resizeCleanupRef.current?.()
+      resizeCleanupRef.current = null
       if (xtermRef.current) {
         try {
           xtermRef.current.dispose()
@@ -148,7 +164,7 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
       terminalRef.current.innerHTML = ""
 
       // Create new terminal with theme-aware colors
-      const currentTheme = isDark ? darkTheme : lightTheme
+      const currentTheme = isDarkRef.current ? darkTheme : lightTheme
       const term = new XTerm({
         cursorBlink: true,
         cursorStyle: "bar",
@@ -282,40 +298,32 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
         }
       }
 
-      // Fit on window resize
+      // Fit on window resize; remembered so the next connect() or unmount removes it
       window.addEventListener("resize", handleResize)
+      resizeCleanupRef.current = () => window.removeEventListener("resize", handleResize)
 
       // Initial fit after a short delay
       setTimeout(handleResize, 200)
 
       isConnectingRef.current = false
-
-      // Cleanup function
-      return () => {
-        window.removeEventListener("resize", handleResize)
-      }
     } catch (e) {
       console.error("Terminal initialization error:", e)
       setError("Failed to initialize terminal")
       setStatus("error")
       isConnectingRef.current = false
     }
-  }, [deviceId, isDark, connectionMode])
+  }, [deviceId, connectionMode])
 
   // Connect on mount - only once
   useEffect(() => {
     isMountedRef.current = true
     hasConnectedOnceRef.current = false // Reset on mount
-    let cleanup: (() => void) | undefined
 
     const init = async () => {
       // Small delay to ensure DOM is ready
       await new Promise(resolve => setTimeout(resolve, 100))
       if (isMountedRef.current && !hasConnectedOnceRef.current) {
-        const result = await connect()
-        if (typeof result === "function") {
-          cleanup = result
-        }
+        await connect()
       }
     }
 
@@ -323,7 +331,8 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
 
     return () => {
       isMountedRef.current = false
-      cleanup?.()
+      resizeCleanupRef.current?.()
+      resizeCleanupRef.current = null
       if (wsRef.current) {
         wsRef.current.close()
         wsRef.current = null

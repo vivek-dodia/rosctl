@@ -2313,9 +2313,11 @@ async def dns_cache_flush(
     if device is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
 
-    # Agent mode - use terminal execute
+    # Agent mode - relay through the connected container agent
     if device.connection_mode == "agent":
-        if not device.serial or device.serial not in agent_manager.agents:
+        from app.core.agent_manager import agent_manager
+
+        if not device.serial or not agent_manager.is_connected(device.serial):
             return SystemOperationResponse(success=False, message="Agent not connected")
 
         command_id = str(uuid.uuid4())
@@ -2326,6 +2328,11 @@ async def dns_cache_flush(
             command="/ip/dns/cache/flush",
             timeout=10
         )
+        if not result or not result.get("success", False):
+            return SystemOperationResponse(
+                success=False,
+                message=f"DNS cache flush failed: {(result or {}).get('error') or 'no response from agent'}",
+            )
 
         return SystemOperationResponse(
             success=True,

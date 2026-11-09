@@ -67,7 +67,7 @@ docker compose logs -f backend
 docker compose logs -f frontend
 ```
 
-The backend also writes `rosctl.log` in its working directory without rotation. With the compose default `LOG_LEVEL=DEBUG` (which also enables SQL echo) this grows by gigabytes; set `LOG_LEVEL=INFO` in production. Application events (health, auth, device changes, staging) are stored in the database and viewable under **Settings → System Logs**, with retention controlled by `system_log_retention_days`.
+The backend also writes `rosctl.log` in its working directory, rotated at 50 MB with five backups (300 MB worst case). The `app` loggers follow `LOG_LEVEL`; the compose default `DEBUG` also enables SQL echo, so set `LOG_LEVEL=INFO` in production. Application events (health, auth, device changes, staging, Kea) are stored in the database and viewable under **Settings → System Logs**, with retention controlled by `system_log_retention_days`.
 
 ### Scaling note
 

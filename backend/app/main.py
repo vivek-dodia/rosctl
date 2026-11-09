@@ -10,18 +10,21 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
-# Configure logging - output to both stdout and file
+# Configure logging - output to both stdout and a rotating file (50 MB x 5; the
+# previous unbounded FileHandler produced multi-GB logs at DEBUG level)
+from logging.handlers import RotatingFileHandler
+
 log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 logging.basicConfig(
     level=logging.INFO,
     format=log_format,
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("rosctl.log", mode="a"),
+        RotatingFileHandler("rosctl.log", mode="a", maxBytes=50 * 1024 * 1024, backupCount=5, encoding="utf-8"),
     ],
 )
-# Set debug level for our app modules
-logging.getLogger("app").setLevel(logging.DEBUG)
+# App modules follow LOG_LEVEL (default INFO); DEBUG also enables SQL echo via config
+logging.getLogger("app").setLevel(os.environ.get("LOG_LEVEL", "INFO").upper())
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 

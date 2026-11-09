@@ -71,6 +71,7 @@ class PendingDeviceResponse(BaseModel):
     device_role: str | None = None
     # Kea-specific
     mac_address: str | None = None
+    ip_source: str | None = None  # "kea" when the address was resolved from a lease
 
     class Config:
         from_attributes = True
@@ -182,19 +183,33 @@ async def list_pending_devices(
     current_user: User = Depends(get_current_user),
     skip: int = 0,
     limit: int = 50,
+    source: str | None = None,
+    search: str | None = None,
 ):
-    """List devices pending adoption with pagination."""
-    count_result = await db.execute(
-        select(func.count()).select_from(PendingDevice)
-    )
-    total = count_result.scalar() or 0
+    """List devices pending adoption with pagination, optional source filter and search."""
+    filters = []
+    if source and source != "all":
+        filters.append(PendingDevice.source == source)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        filters.append(
+            PendingDevice.identity.ilike(term)
+            | PendingDevice.serial.ilike(term)
+            | PendingDevice.ip_address.ilike(term)
+            | PendingDevice.mac_address.ilike(term)
+            | PendingDevice.board.ilike(term)
+            | PendingDevice.netbox_site_name.ilike(term)
+        )
 
-    result = await db.execute(
-        select(PendingDevice)
-        .order_by(PendingDevice.last_seen.desc())
-        .offset(skip)
-        .limit(limit)
-    )
+    count_query = select(func.count()).select_from(PendingDevice)
+    if filters:
+        count_query = count_query.where(*filters)
+    total = (await db.execute(count_query)).scalar() or 0
+
+    query = select(PendingDevice).order_by(PendingDevice.last_seen.desc()).offset(skip).limit(min(limit, 200))
+    if filters:
+        query = query.where(*filters)
+    result = await db.execute(query)
 
     return PendingDeviceListResponse(
         devices=result.scalars().all(),

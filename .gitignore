@@ -33,6 +33,7 @@ docker-compose.override.yml
 
 # Logs
 *.log
+*.log.[0-9]*
 
 # Database
 *.db

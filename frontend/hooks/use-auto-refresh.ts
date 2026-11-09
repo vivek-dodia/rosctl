@@ -8,6 +8,10 @@ interface UseAutoRefreshOptions {
   onRefresh: (forceRefresh?: boolean) => void | Promise<void>
 }
 
+/**
+ * Periodic refresh that pauses while the tab is hidden and refreshes once when it
+ * becomes visible again, so ~100 device sections do not keep polling in background tabs.
+ */
 export function useAutoRefresh({
   interval = 10000, // 10 seconds default
   enabled = true,
@@ -32,23 +36,40 @@ export function useAutoRefresh({
   }, [onRefresh])
 
   useEffect(() => {
-    if (!enabled) {
+    const stop = () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current)
         intervalRef.current = null
       }
+    }
+    const start = () => {
+      if (!intervalRef.current) {
+        intervalRef.current = setInterval(() => {
+          refresh(false) // Auto-refresh uses cache
+        }, interval)
+      }
+    }
+
+    if (!enabled) {
+      stop()
       return
     }
 
-    intervalRef.current = setInterval(() => {
-      refresh(false) // Auto-refresh uses cache
-    }, interval)
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stop()
+      } else {
+        refresh(false) // catch up immediately on return
+        start()
+      }
+    }
+
+    if (!document.hidden) start()
+    document.addEventListener("visibilitychange", handleVisibility)
 
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-        intervalRef.current = null
-      }
+      stop()
+      document.removeEventListener("visibilitychange", handleVisibility)
     }
   }, [enabled, interval, refresh])
 
