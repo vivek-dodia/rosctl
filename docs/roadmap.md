@@ -24,12 +24,15 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | Normalized device roles (manual / NetBox / inferred from board) with startup backfill | ✅ |
 | Simple (eero-style) device view for access points and CPEs, switchable to the full Advanced view | ✅ |
 | Dashboard role filter with fleet composition chips | ✅ |
+| Kea DHCP integration: addresses for NetBox access points without a primary IP, lease-following for adopted APs, hostname-pattern discovery for non-NetBox hosts | ✅ (pending test against production Kea) |
+| Kea DHCP Leases page: per-site CGNAT prefix usage from NetBox prefixes × Kea leases | ✅ basic version (usage only) |
 
 ## Planned
 
 ### Access points and CPEs
 
-- Kea DHCP as an enrollment source (`pending_devices.source = "kea"`), mirroring the NetBox scheduler: pull leases from the Kea Control Agent, filter to APs by hostname pattern or vendor OUI, adopt with default credential sets
+- Kea: Control Agent authentication (HTTP basic / TLS) if ever enabled; Kea 3.x direct HTTP control socket (bare result object instead of a list) is already tolerated by the client but untested
+- Kea DHCP Leases page: lease list per site (hostname, IP, MAC, vendor, age), "Adopt as CPE" from a lease, churn (new / gone in 24 h), dashboard CPE count
 - Periodic WiFi snapshot collector for `ap`-role devices (clients per SSID, signal distribution) feeding fleet-wide WiFi tiles on the dashboard's Access Points filter
 - Role-tiered health-check intervals and server-side device-list pagination before high-volume CPE rollout
 - CPE-specific Simple view once the CPE uplink type (PPPoE / LTE / wireless station) is settled

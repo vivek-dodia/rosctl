@@ -71,6 +71,7 @@ backend/app/
 │   ├── terminal.py      # SSH terminal WebSocket (direct mode)
 │   ├── romon.py         # RoMON discovery and RoMON terminal WebSocket
 │   ├── wifi.py          # One-call WiFi summary (wifi/wireless detection, monitor, clients, uplink)
+│   ├── kea.py           # Kea DHCP Leases page data (per-prefix usage snapshot)
 │   ├── backups.py       credentials.py  sites.py       firmware.py
 │   ├── enrollment.py    # Enrollment keys, pending devices, adoption
 │   ├── agent.py         # MQTT-agent HTTP endpoints and container-agent WebSocket
@@ -83,6 +84,7 @@ backend/app/
 │   ├── health_scheduler.py  snmp_client.py
 │   ├── ssh_manager.py       # Direct-mode terminal sessions
 │   ├── netbox_client.py     netbox_scheduler.py
+│   ├── kea_client.py        kea_scheduler.py   # Kea DHCP leases → addresses for NetBox access points
 │   ├── github.py            mac_vendor.py
 │   ├── permissions.py       # Catalog of permission-set action strings
 │   ├── device_roles.py      # Normalized device role: board inference, NetBox mapping, startup backfill
@@ -103,7 +105,7 @@ There is no separate services layer. Route handlers in `api/` call the RouterOS 
 3. Backfill `devices.role` for devices that have a board name but no role yet (idempotent; see [Data Model → Device roles](data-model.md#device-roles-devicesrole)).
 4. Register MQTT handlers and start the MQTT client.
 5. Start the health scheduler.
-6. Start the NetBox scheduler.
+6. Start the NetBox scheduler and the Kea scheduler.
 7. Load the OUI database (downloaded from IEEE if missing).
 8. Start the WebSocket rate-limiter cleanup task.
 
@@ -131,6 +133,10 @@ All of these run inside the single backend process. Running more than one Uvicor
 
 When `netbox_enabled` is on, fetches `/api/dcim/devices/` (paginated) every `netbox_sync_interval` minutes (default 30), filtered by status and platform, and upserts `pending_devices` rows with `source="netbox"` and serial `netbox_<id>`. Adopting one creates a direct-mode device using the configured default credentials. See [Connection Modes](connection-modes.md#netbox-import).
 
+### Kea scheduler (`core/kea_scheduler.py`)
+
+When `kea_enabled` is on, every `kea_sync_interval` minutes (default 15) it resolves addresses for NetBox access points that have no primary IP (active NetBox devices with the configured role only) from active Kea leases by hostname, keeps adopted ones following their lease by MAC, optionally discovers non-NetBox hosts by hostname pattern, and measures active leases per NetBox CGNAT prefix into `kea_prefixes` for the Kea DHCP Leases page. It skips the Kea call entirely when nothing needs resolving. Details in [Connection Modes](connection-modes.md#kea-dhcp-addresses-for-access-points).
+
 ### MQTT client (`core/mqtt_client.py`, `core/mqtt_handlers.py`)
 
 Subscribes to `rosctl/+/pending/#`, `rosctl/+/devices/+/status` and `rosctl/+/devices/+/responses`. Handlers create pending devices, update heartbeats and resolve command responses. Reconnects every 5 seconds on failure; pending command futures are cancelled on reconnect. Topic formats are in [Protocols](protocols.md#mqtt-topics).
@@ -152,6 +158,7 @@ frontend/
 ├── app/
 │   ├── page.tsx                 # Public landing page
 │   ├── login/                   dashboard/        sites/        enrollment/
+│   ├── kea-leases/              # Kea DHCP Leases: per-site CGNAT prefix usage
 │   ├── devices/
 │   │   ├── page.tsx             # Device list (paginated table, 15s status polling)
 │   │   └── [id]/
