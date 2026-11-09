@@ -54,6 +54,9 @@ DEFAULT_SETTINGS = {
     "kea_username": "",  # HTTP Basic auth for the Control Agent (optional)
     "kea_password": "",  # encrypted
     "kea_sync_interval": "15",  # minutes
+    # WiFi client collector: reads AP registration tables to tie clients to APs and chart clients over time
+    "wifi_collect_enabled": "true",
+    "wifi_collect_interval": "5",  # minutes
     "kea_subnet_filter": "",  # comma-separated Kea subnet IDs and/or CIDRs; empty = all subnets
     "kea_match_netbox": "true",  # active NetBox devices of the role below with no primary IP get their address from a lease
     "kea_netbox_role": "Access Point",  # required: only this NetBox role is DHCP-addressed; empty disables the match

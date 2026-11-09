@@ -482,6 +482,16 @@ class ApiClient {
     return this.request<KeaAlertsResponse>("/kea/alerts");
   }
 
+  // DHCP relays seen in option 82 and what hangs off each port
+  async getKeaRelays(): Promise<KeaRelaysResponse> {
+    return this.request<KeaRelaysResponse>("/kea/relays");
+  }
+
+  // Active leases relayed through one device (switch), grouped by port
+  async getDeviceDhcpClients(deviceId: number): Promise<KeaDeviceDhcpClients> {
+    return this.request<KeaDeviceDhcpClients>(`/kea/devices/${deviceId}/dhcp-clients`);
+  }
+
   // Adopt the device behind a lease as a CPE (admin). Runs the normal Kea adoption path.
   async adoptKeaLease(leaseId: number, name?: string): Promise<KeaLeaseAdoptResponse> {
     const result = await this.request<KeaLeaseAdoptResponse>(`/kea/leases/${leaseId}/adopt`, {
@@ -499,8 +509,14 @@ class ApiClient {
     if (params.search) q.set("search", params.search);
     if (params.vendor_class) q.set("vendor_class", params.vendor_class);
     if (params.include_inactive) q.set("include_inactive", "true");
+    if (params.ap_device_id) q.set("ap_device_id", String(params.ap_device_id));
     const s = q.toString();
     return s ? `?${s}` : "";
+  }
+
+  // Connected clients over time for an access point (WiFi collector samples)
+  async getWifiHistory(deviceId: number, range: KeaHistoryRange): Promise<WifiHistoryResponse> {
+    return this.request<WifiHistoryResponse>(`/devices/${deviceId}/wifi/history?range=${range}`);
   }
 
   async testKeaConnection(): Promise<KeaTestResponse> {
@@ -1125,6 +1141,15 @@ export interface WifiClient {
   bytes: string | null;
   packets: string | null;
   comment: string | null;
+  // From the client's Kea lease when one exists (the AP itself does not run DHCP)
+  ip_address: string | null;
+  hostname: string | null;
+  vendor: string | null;
+  vendor_class: KeaVendorClass | null;
+  circuit_id: string | null;        // option 82 relay port the client was seen on
+  lease_id: number | null;
+  lease_device_id: number | null;   // the client is itself an adopted rosctl device (a CPE)
+  lease_device_name: string | null;
 }
 
 export interface WifiUplink {
@@ -1492,6 +1517,30 @@ export interface KeaLease {
   device_name: string | null;
   pending_serial: string | null; // waiting on the enrollment page
   misplaced_reason: KeaMisplacedReason | null; // infrastructure sitting in a customer pool
+  // Access point the client was last seen on (WiFi collector)
+  ap_device_id: number | null;
+  ap_device_name: string | null;
+  ap_interface: string | null;
+  ap_ssid: string | null;
+  ap_signal: number | null;
+  ap_seen_at: string | null;
+}
+
+export interface WifiHistoryPoint {
+  t: string;
+  clients: number;
+  authorized: number;
+  clients_2g: number | null;
+  clients_5g: number | null;
+  clients_6g: number | null;
+}
+
+export interface WifiHistoryResponse {
+  range: KeaHistoryRange;
+  bucket_seconds: number;
+  since: string;
+  first_sample_at: string | null;
+  points: WifiHistoryPoint[];
 }
 
 export type KeaMisplacedReason = "adopted_device" | "netbox_device" | "ap_hostname";
@@ -1525,6 +1574,40 @@ export interface KeaAlertsResponse {
   misplaced: KeaMisplacedLease[];
 }
 
+export interface KeaRelayPort {
+  circuit_id: string | null;  // option 82 port:vlan; null = relay sent no circuit-id
+  leases: number;
+  mikrotik: number;
+  randomized: number;
+  prefixes: string[];
+  sites: string[];
+}
+
+export interface KeaRelay {
+  remote_id: string;          // relay identity as sent (switch MAC, or an interface name)
+  device_id: number | null;   // rosctl device whose interface MACs include the remote-id
+  device_name: string | null;
+  device_role: string | null;
+  leases: number;
+  ports: KeaRelayPort[];
+  sites: string[];
+  last_seen: string | null;
+}
+
+export interface KeaRelaysResponse {
+  relays: KeaRelay[];
+  leases_with_option82: number;
+  leases_without_option82: number;
+}
+
+export interface KeaDeviceDhcpClients {
+  device_id: number;
+  remote_ids: string[];
+  total: number;
+  ports: KeaRelayPort[];
+  leases: KeaLease[];
+}
+
 export interface KeaLeaseAdoptResponse {
   device_id: number;
   name: string | null;
@@ -1544,6 +1627,7 @@ export interface KeaLeaseQuery {
   search?: string;
   vendor_class?: KeaVendorClass;
   include_inactive?: boolean;
+  ap_device_id?: number;
 }
 
 export interface KeaPrefixDetail {

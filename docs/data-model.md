@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `029`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `029`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 
@@ -161,6 +161,13 @@ Every active IPv4 lease as last seen in Kea, keyed by `(mac, ip_address)` (uniqu
 | state, cltt, expires_at | lease state, client last transaction time, `cltt + valid-lft` |
 | first_seen, last_seen, active | see above |
 | device_id | FK `devices` (SET NULL): the adopted rosctl device with this MAC, when any |
+| ap_device_id, ap_interface, ap_ssid, ap_signal, ap_seen_at | the access point this client was last seen on, stamped by the WiFi collector from the AP's registration table (FK `devices`, SET NULL). Kept after the client leaves; `ap_seen_at` says how fresh it is |
+
+## wifi_ap_samples
+
+One row per access point per WiFi collector run (every `wifi_collect_interval` minutes, default 5), for the "connected devices over time" chart on the AP's Simple view: `device_id` (FK `devices`, CASCADE), `sampled_at`, `clients`, `authorized`, `clients_2g` / `clients_5g` / `clients_6g` (from the registration table's `band`). Purged after 90 days.
+
+`devices.interface_macs` (JSON list of upper-case MACs from `/interface`) is refreshed by the device-info fetch and by the WiFi collector, so option-82 remote-ids and registration-table entries can be mapped back to the switch or AP they came from.
 
 ## users
 
@@ -199,6 +206,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL |
 | `kea_username`, `kea_password` | `""` | Optional HTTP Basic auth for the Control Agent; password encrypted |
 | `kea_sync_interval` | `15` | minutes |
+| `wifi_collect_enabled`, `wifi_collect_interval` | `true`, `5` | WiFi collector: AP registration tables → lease ↔ AP link and per-AP client samples (minutes) |
 | `kea_match_netbox` | `true` | Resolve addresses for NetBox access points |
 | `kea_netbox_role` | `Access Point` | Required NetBox role for the match; empty disables it |
 | `kea_netbox_prefix_role` | `""` | NetBox IPAM role slug of the per-site CGNAT prefixes measured for the Kea DHCP Leases page; empty disables it |

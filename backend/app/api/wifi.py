@@ -11,19 +11,24 @@ used by hAP ax / cAP ax) and the legacy ``wireless`` driver.
 """
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import routeros_api
-from fastapi import APIRouter, HTTPException, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from sqlalchemy import Integer, func, select
 
 from app.api.deps import DB, CurrentUser
 from app.api.devices import execute_agent_fetch, get_api_connection, sanitize_error_message
+from app.api.kea import HISTORY_RANGES, HistoryRange
+from app.core.kea_client import normalize_mac
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.system_logger import system_logger
 from app.models import Device
+from app.models.kea_lease import KeaLeaseRecord, WifiApSample
 from app.schemas.wifi import (
     WifiClient,
+    WifiHistoryPoint,
+    WifiHistoryResponse,
     WifiInterface,
     WifiRadio,
     WifiSecurity,
@@ -397,6 +402,77 @@ async def _collect_agent(device: Device, db) -> WifiSummary:
     )
 
 
+async def _enrich_clients_from_leases(db, summary: WifiSummary) -> None:
+    """
+    Fill each client's IP, hostname, vendor and relay port from its Kea lease. Community-WiFi
+    APs do not run DHCP themselves, so the AP's own lease table is empty and Kea is the only
+    place a client MAC turns into a name.
+    """
+    by_mac: dict[str, list[WifiClient]] = {}
+    for client in summary.clients:
+        mac = normalize_mac(client.mac_address)
+        if mac:
+            by_mac.setdefault(mac, []).append(client)
+    if not by_mac:
+        return
+    rows = (await db.execute(
+        select(KeaLeaseRecord, Device.name, Device.identity, Device.host)
+        .outerjoin(Device, Device.id == KeaLeaseRecord.device_id)
+        .where(KeaLeaseRecord.mac.in_(list(by_mac)), KeaLeaseRecord.active.is_(True))
+        .order_by(KeaLeaseRecord.last_seen.desc())
+    )).all()
+    seen: set[str] = set()
+    for lease, dev_name, dev_identity, dev_host in rows:
+        if lease.mac in seen:
+            continue  # freshest lease per MAC wins
+        seen.add(lease.mac)
+        for client in by_mac[lease.mac]:
+            client.ip_address = lease.ip_address
+            client.hostname = lease.hostname
+            client.vendor = lease.vendor
+            client.vendor_class = lease.vendor_class
+            client.circuit_id = lease.circuit_id
+            client.lease_id = lease.id
+            client.lease_device_id = lease.device_id
+            client.lease_device_name = (dev_name or dev_identity or dev_host) if lease.device_id else None
+
+
+@router.get("/devices/{device_id}/wifi/history", response_model=WifiHistoryResponse)
+async def get_wifi_history(
+    device_id: int, db: DB, current_user: CurrentUser, range: HistoryRange = Query("24h"),
+):
+    """Connected clients over time for an access point, from the WiFi collector's samples."""
+    if (await db.execute(select(Device.id).where(Device.id == device_id))).scalar_one_or_none() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    window, step = HISTORY_RANGES[range]
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(seconds=window)
+    first = (await db.execute(
+        select(func.min(WifiApSample.sampled_at)).where(WifiApSample.device_id == device_id)
+    )).scalar_one_or_none()
+    bucket = func.to_timestamp(func.floor(func.extract("epoch", WifiApSample.sampled_at) / step) * step).label("bucket")
+    rows = (await db.execute(
+        select(
+            bucket,
+            func.max(WifiApSample.clients).cast(Integer),
+            func.max(WifiApSample.authorized).cast(Integer),
+            func.max(WifiApSample.clients_2g).cast(Integer),
+            func.max(WifiApSample.clients_5g).cast(Integer),
+            func.max(WifiApSample.clients_6g).cast(Integer),
+        )
+        .where(WifiApSample.device_id == device_id, WifiApSample.sampled_at >= since)
+        .group_by(bucket)
+        .order_by(bucket)
+    )).all()
+    return WifiHistoryResponse(
+        range=range, bucket_seconds=step, since=since, first_sample_at=first,
+        points=[
+            WifiHistoryPoint(t=t, clients=int(c or 0), authorized=int(a or 0), clients_2g=g2, clients_5g=g5, clients_6g=g6)
+            for t, c, a, g2, g5, g6 in rows
+        ],
+    )
+
+
 @router.get("/devices/{device_id}/wifi", response_model=WifiSummary)
 @limiter.limit(RATE_LIMITS["device_command"])  # same budget as /command — this replaces several of them
 async def get_wifi_summary(request: Request, device_id: int, db: DB, current_user: CurrentUser):
@@ -418,6 +494,7 @@ async def get_wifi_summary(request: Request, device_id: int, db: DB, current_use
             device.status = "online"
             device.last_seen = datetime.now(timezone.utc)
             await db.commit()
+        await _enrich_clients_from_leases(db, summary)
         return summary
     except (routeros_api.exceptions.RouterOsApiConnectionError,
             routeros_api.exceptions.RouterOsApiCommunicationError,

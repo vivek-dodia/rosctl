@@ -41,6 +41,7 @@ from app.core.mqtt_handlers import register_handlers
 from app.core.health_scheduler import health_scheduler
 from app.core.netbox_scheduler import netbox_scheduler
 from app.core.kea_scheduler import kea_scheduler
+from app.core.wifi_scheduler import wifi_scheduler
 from app.core.rate_limiter import limiter, ws_rate_limiter
 
 config = get_settings()
@@ -175,6 +176,7 @@ async def lifespan(app: FastAPI):
     # Start NetBox sync scheduler
     await netbox_scheduler.start()
     await kea_scheduler.start()
+    await wifi_scheduler.start()
     logger.info("NetBox and Kea schedulers started")
 
     # Load OUI database for MAC vendor lookup
@@ -196,6 +198,7 @@ async def lifespan(app: FastAPI):
     logger.info("WebSocket rate limiter stopped")
     await netbox_scheduler.stop()
     await kea_scheduler.stop()
+    await wifi_scheduler.stop()
     logger.info("NetBox and Kea schedulers stopped")
     await health_scheduler.stop()
     logger.info("Health check scheduler stopped")

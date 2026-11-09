@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Integer, and_, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.api.deps import DB, CurrentUser, require_admin
 from app.api.enrollment import adopt_pending
@@ -21,6 +22,7 @@ from app.core.kea_scheduler import (
     ap_hostname_pattern, find_misplaced_leases, misplaced_reason_for, pending_serial_for_mac, prefix_capacity,
     utilization_pct,
 )
+from app.core.kea_client import normalize_mac
 from app.core.netbox_scheduler import get_setting_value
 from app.core.system_logger import system_logger
 from app.models import Device, PendingDevice, User
@@ -161,6 +163,13 @@ class KeaLeaseResponse(BaseModel):
     device_name: str | None
     pending_serial: str | None  # on the enrollment page (NetBox AP resolved via Kea, or pattern discovery)
     misplaced_reason: str | None  # adopted_device | netbox_device | ap_hostname when infrastructure sits in a customer pool
+    # Access point the client was last seen on (WiFi collector); ap_seen_at says how fresh
+    ap_device_id: int | None
+    ap_device_name: str | None
+    ap_interface: str | None
+    ap_ssid: str | None
+    ap_signal: int | None
+    ap_seen_at: datetime | None
 
 
 class KeaCapacityAlert(BaseModel):
@@ -190,6 +199,41 @@ class KeaAlertsResponse(BaseModel):
     critical_pct: int
     capacity: list[KeaCapacityAlert]  # leaf pools at or above warn_pct, fullest first
     misplaced: list[KeaMisplacedLease]  # infrastructure leases inside customer pools
+
+
+class KeaRelayPort(BaseModel):
+    circuit_id: str | None  # option 82 sub-option 1 (port:vlan); None = relay sent no circuit-id
+    leases: int
+    mikrotik: int
+    randomized: int
+    prefixes: list[str]  # CGNAT prefixes the leases fall in (normally one)
+    sites: list[str]
+
+
+class KeaRelay(BaseModel):
+    remote_id: str  # option 82 sub-option 2 as sent (a MAC for most relays, an interface name for some)
+    device_id: int | None  # rosctl device whose interface MACs include the remote-id
+    device_name: str | None
+    device_role: str | None
+    leases: int
+    ports: list[KeaRelayPort]
+    sites: list[str]
+    last_seen: datetime | None
+
+
+class KeaRelaysResponse(BaseModel):
+    relays: list[KeaRelay]
+    leases_with_option82: int
+    leases_without_option82: int
+
+
+class KeaDeviceDhcpClients(BaseModel):
+    """Active leases relayed through one device (matched by its interface MACs), grouped by port."""
+    device_id: int
+    remote_ids: list[str]  # which of the device's MACs appear as option-82 remote-id
+    total: int
+    ports: list[KeaRelayPort]
+    leases: list[KeaLeaseResponse]  # newest first, capped
 
 
 class KeaLeaseAdoptRequest(BaseModel):
@@ -415,6 +459,7 @@ async def _leases(
     search: str | None,
     vendor_class: str | None,
     include_inactive: bool,
+    ap_device_id: int | None = None,
 ) -> KeaLeaseList:
     if not prefix_ids:
         return KeaLeaseList(total=0, active=0, leases=[])
@@ -423,6 +468,8 @@ async def _leases(
         conditions.append(KeaLeaseRecord.active.is_(True))
     if vendor_class:
         conditions.append(KeaLeaseRecord.vendor_class == vendor_class)
+    if ap_device_id is not None:
+        conditions.append(KeaLeaseRecord.ap_device_id == ap_device_id)
     if search:
         term = f"%{search.strip()}%"
         conditions.append(or_(
@@ -451,6 +498,7 @@ async def _leases(
         )
 
     ap_re = ap_hostname_pattern(await get_setting_value(db, "kea_ap_hostname_pattern", ""))
+    ApDevice = aliased(Device)
     rows = (await db.execute(
         select(
             KeaLeaseRecord,
@@ -461,9 +509,11 @@ async def _leases(
             Device.host,
             _pending_column(PendingDevice.serial),
             _pending_column(PendingDevice.source),
+            func.coalesce(ApDevice.name, ApDevice.identity, ApDevice.host),
         )
         .outerjoin(KeaPrefix, KeaPrefix.id == KeaLeaseRecord.prefix_id)
         .outerjoin(Device, Device.id == KeaLeaseRecord.device_id)
+        .outerjoin(ApDevice, ApDevice.id == KeaLeaseRecord.ap_device_id)
         .where(*conditions)
         .order_by(KeaLeaseRecord.active.desc(), KeaLeaseRecord.last_seen.desc(), KeaLeaseRecord.ip_address)
         .offset(skip)
@@ -498,8 +548,14 @@ async def _leases(
                 misplaced_reason_for(lease.hostname, lease.device_id, source, ap_re)
                 if lease.active and lease.prefix_id is not None else None
             ),
+            ap_device_id=lease.ap_device_id,
+            ap_device_name=ap_name,
+            ap_interface=lease.ap_interface,
+            ap_ssid=lease.ap_ssid,
+            ap_signal=lease.ap_signal,
+            ap_seen_at=lease.ap_seen_at,
         )
-        for lease, prefix, site_name, dev_name, dev_identity, dev_host, serial, source in rows
+        for lease, prefix, site_name, dev_name, dev_identity, dev_host, serial, source, ap_name in rows
     ]
     return KeaLeaseList(total=total, active=active, leases=leases)
 
@@ -537,6 +593,139 @@ async def list_kea_prefixes(db: DB, current_user: CurrentUser):
         summary=_summary(rows),
         sync=await _sync_status(db),
         prefixes=[_prefix_response(r) for r in rows],
+    )
+
+
+def _relay_key(remote_id: str) -> str:
+    """Normalise a remote-id for matching against device MACs; non-MAC values are kept verbatim."""
+    return normalize_mac(remote_id) or remote_id
+
+
+async def _device_mac_index(db: AsyncSession) -> dict[str, Device]:
+    """MAC → device, over interface_macs (any interface) and the management mac_address."""
+    index: dict[str, Device] = {}
+    for device in (await db.execute(
+        select(Device).where(or_(Device.interface_macs.isnot(None), Device.mac_address.isnot(None)))
+    )).scalars().all():
+        for mac in list(device.interface_macs or []) + ([device.mac_address] if device.mac_address else []):
+            key = normalize_mac(mac)
+            if key:
+                index.setdefault(key, device)
+    return index
+
+
+def _group_ports(rows) -> list[KeaRelayPort]:
+    """rows: (circuit_id, vendor_class, prefix, site_name) per lease → one entry per circuit-id."""
+    ports: dict[str | None, dict] = {}
+    for circuit_id, vendor_class, prefix, site_name in rows:
+        p = ports.setdefault(circuit_id, {"leases": 0, "mikrotik": 0, "randomized": 0, "prefixes": set(), "sites": set()})
+        p["leases"] += 1
+        if vendor_class == "mikrotik":
+            p["mikrotik"] += 1
+        elif vendor_class == "randomized":
+            p["randomized"] += 1
+        if prefix:
+            p["prefixes"].add(prefix)
+        if site_name:
+            p["sites"].add(site_name)
+    return sorted(
+        (KeaRelayPort(circuit_id=cid, leases=p["leases"], mikrotik=p["mikrotik"], randomized=p["randomized"],
+                      prefixes=sorted(p["prefixes"]), sites=sorted(p["sites"])) for cid, p in ports.items()),
+        key=lambda port: (-port.leases, port.circuit_id or "~"),
+    )
+
+
+@router.get("/relays", response_model=KeaRelaysResponse)
+async def list_kea_relays(db: DB, current_user: CurrentUser):
+    """
+    DHCP relays seen in option 82 and what hangs off each of their ports. A relay is matched to a
+    rosctl device when its remote-id is one of the device's interface MACs; the port is the
+    circuit-id (port:vlan on MikroTik). Active leases only.
+    """
+    rows = (await db.execute(
+        select(KeaLeaseRecord.remote_id, KeaLeaseRecord.circuit_id, KeaLeaseRecord.vendor_class,
+               KeaPrefix.prefix, KeaPrefix.site_name, KeaLeaseRecord.last_seen)
+        .outerjoin(KeaPrefix, KeaPrefix.id == KeaLeaseRecord.prefix_id)
+        .where(KeaLeaseRecord.active.is_(True), KeaLeaseRecord.remote_id.isnot(None))
+    )).all()
+    without = (await db.execute(
+        select(func.count()).select_from(KeaLeaseRecord)
+        .where(KeaLeaseRecord.active.is_(True), KeaLeaseRecord.remote_id.is_(None))
+    )).scalar_one()
+
+    by_relay: dict[str, list] = {}
+    for remote_id, circuit_id, vendor_class, prefix, site_name, last_seen in rows:
+        by_relay.setdefault(remote_id, []).append((circuit_id, vendor_class, prefix, site_name, last_seen))
+
+    macs = await _device_mac_index(db)
+    relays: list[KeaRelay] = []
+    for remote_id, leases in by_relay.items():
+        device = macs.get(_relay_key(remote_id))
+        relays.append(KeaRelay(
+            remote_id=remote_id,
+            device_id=device.id if device else None,
+            device_name=(device.name or device.identity or device.host) if device else None,
+            device_role=device.role if device else None,
+            leases=len(leases),
+            ports=_group_ports((c, v, p, s) for c, v, p, s, _ in leases),
+            sites=sorted({s for _, _, _, s, _ in leases if s}),
+            last_seen=max(ls for *_, ls in leases),
+        ))
+    relays.sort(key=lambda r: (-r.leases, r.remote_id))
+    return KeaRelaysResponse(relays=relays, leases_with_option82=len(rows), leases_without_option82=without)
+
+
+@router.get("/devices/{device_id}/dhcp-clients", response_model=KeaDeviceDhcpClients)
+async def list_device_dhcp_clients(device_id: int, db: DB, current_user: CurrentUser, limit: int = Query(200, ge=1, le=500)):
+    """Active leases relayed through this device (option-82 remote-id ∈ its interface MACs), by port."""
+    device = (await db.execute(select(Device).where(Device.id == device_id))).scalar_one_or_none()
+    if device is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    own = {m for m in (normalize_mac(x) for x in list(device.interface_macs or []) + [device.mac_address or ""]) if m}
+    if not own:
+        return KeaDeviceDhcpClients(device_id=device.id, remote_ids=[], total=0, ports=[], leases=[])
+
+    # remote-ids are stored as decoded text (lower-case MAC string); compare normalised
+    candidates = (await db.execute(
+        select(KeaLeaseRecord.remote_id).where(KeaLeaseRecord.active.is_(True), KeaLeaseRecord.remote_id.isnot(None)).distinct()
+    )).scalars().all()
+    remote_ids = [r for r in candidates if _relay_key(r) in own]
+    if not remote_ids:
+        return KeaDeviceDhcpClients(device_id=device.id, remote_ids=[], total=0, ports=[], leases=[])
+
+    conditions = [KeaLeaseRecord.active.is_(True), KeaLeaseRecord.remote_id.in_(remote_ids)]
+    port_rows = (await db.execute(
+        select(KeaLeaseRecord.circuit_id, KeaLeaseRecord.vendor_class, KeaPrefix.prefix, KeaPrefix.site_name)
+        .outerjoin(KeaPrefix, KeaPrefix.id == KeaLeaseRecord.prefix_id)
+        .where(*conditions)
+    )).all()
+    ap_re = ap_hostname_pattern(await get_setting_value(db, "kea_ap_hostname_pattern", ""))
+    ApDevice = aliased(Device)
+    lease_rows = (await db.execute(
+        select(KeaLeaseRecord, KeaPrefix.prefix, KeaPrefix.site_name, Device.name, Device.identity, Device.host,
+               func.coalesce(ApDevice.name, ApDevice.identity, ApDevice.host))
+        .outerjoin(KeaPrefix, KeaPrefix.id == KeaLeaseRecord.prefix_id)
+        .outerjoin(Device, Device.id == KeaLeaseRecord.device_id)
+        .outerjoin(ApDevice, ApDevice.id == KeaLeaseRecord.ap_device_id)
+        .where(*conditions)
+        .order_by(KeaLeaseRecord.circuit_id, KeaLeaseRecord.ip_address)
+        .limit(limit)
+    )).all()
+    leases = [
+        KeaLeaseResponse(
+            id=l.id, mac=l.mac, ip_address=l.ip_address, hostname=l.hostname, vendor=l.vendor, vendor_class=l.vendor_class,
+            circuit_id=l.circuit_id, remote_id=l.remote_id, relay_info=l.relay_info, kea_subnet_id=l.kea_subnet_id,
+            prefix_id=l.prefix_id, prefix=prefix, site_name=site_name, state=l.state, cltt=l.cltt, expires_at=l.expires_at,
+            first_seen=l.first_seen, last_seen=l.last_seen, active=l.active, device_id=l.device_id,
+            device_name=(dn or di or dh) if l.device_id else None, pending_serial=None,
+            misplaced_reason=misplaced_reason_for(l.hostname, l.device_id, None, ap_re) if l.prefix_id is not None else None,
+            ap_device_id=l.ap_device_id, ap_device_name=ap_name, ap_interface=l.ap_interface, ap_ssid=l.ap_ssid,
+            ap_signal=l.ap_signal, ap_seen_at=l.ap_seen_at,
+        )
+        for l, prefix, site_name, dn, di, dh, ap_name in lease_rows
+    ]
+    return KeaDeviceDhcpClients(
+        device_id=device.id, remote_ids=sorted(remote_ids), total=len(port_rows), ports=_group_ports(port_rows), leases=leases,
     )
 
 
@@ -674,10 +863,11 @@ async def list_kea_prefix_leases(
     search: str | None = Query(None, max_length=100),
     vendor_class: str | None = Query(None, pattern="^(mikrotik|known|randomized|unknown)$"),
     include_inactive: bool = Query(False),
+    ap_device_id: int | None = Query(None, description="Only clients last seen on this access point"),
 ):
-    """Leases attributed to one prefix: MAC, vendor, hostname, option 82, first/last seen, linked device."""
+    """Leases attributed to one prefix: MAC, vendor, hostname, option 82, first/last seen, linked device, AP."""
     row = await _get_prefix(db, prefix_id)
-    return await _leases(db, [row.id], skip, limit, search, vendor_class, include_inactive)
+    return await _leases(db, [row.id], skip, limit, search, vendor_class, include_inactive, ap_device_id)
 
 
 @router.get("/sites/{site_name:path}/history", response_model=HistoryResponse)
@@ -699,10 +889,11 @@ async def list_kea_site_leases(
     search: str | None = Query(None, max_length=100),
     vendor_class: str | None = Query(None, pattern="^(mikrotik|known|randomized|unknown)$"),
     include_inactive: bool = Query(False),
+    ap_device_id: int | None = Query(None, description="Only clients last seen on this access point"),
 ):
     """Leases across all of a site's prefixes (parents included, so nothing is hidden)."""
     rows = await _site_rows(db, site_name)
-    return await _leases(db, [r.id for r in rows], skip, limit, search, vendor_class, include_inactive)
+    return await _leases(db, [r.id for r in rows], skip, limit, search, vendor_class, include_inactive, ap_device_id)
 
 
 @router.get("/sites/{site_name:path}", response_model=KeaSiteDetail)

@@ -95,6 +95,9 @@ class Device(Base):
 
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Upper-case MACs of the device's interfaces (from /interface), refreshed with the device
+    # info; lets option-82 remote-ids and WiFi registration tables map back to this device
+    interface_macs: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     # Metadata
     created_at: Mapped[datetime] = mapped_column(

@@ -13,6 +13,7 @@ from fastapi import Depends
 from app.api.deps import DB, CurrentUser, CurrentAdmin, require_write_permission
 from app.models import User
 from app.core.security import encrypt_credential, decrypt_credential
+from app.core.kea_client import normalize_mac
 from app.core.device_roles import ROLES, apply_inferred_role
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models import Device, DeviceCommand, CommandStatus, Site
@@ -194,6 +195,16 @@ def _fetch_device_info_sync(host, api_user, password, api_port, api_ssl, api_ssl
         except Exception:
             pass
 
+        # Interface MACs: lets DHCP option-82 remote-ids (the relay's MAC) and WiFi
+        # registration tables be mapped back to this device
+        try:
+            result["interface_macs"] = sorted({
+                m for m in (normalize_mac(row.get("mac-address")) for row in api.get_resource("/interface").get())
+                if m and m != "00:00:00:00:00:00"  # loopback / unbound bridges report all zeros
+            })
+        except Exception:
+            pass
+
         connection.disconnect()
         result["success"] = True
 
@@ -247,6 +258,8 @@ async def fetch_device_info(device: Device) -> dict:
         real_serial = result.get("serial")
         if real_serial and (not device.serial or device.serial.startswith(("netbox_", "kea_"))):
             device.serial = real_serial
+        if result.get("interface_macs"):
+            device.interface_macs = result["interface_macs"]
         device.status = "online"
         device.last_seen = datetime.now(timezone.utc)
         logger.info(f"Fetched device info for {device.host}: identity={result['identity']}, version={result['version']}, board={result['board']}")

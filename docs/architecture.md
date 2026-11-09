@@ -133,6 +133,10 @@ All of these run inside the single backend process. Running more than one Uvicor
 
 When `netbox_enabled` is on, fetches `/api/dcim/devices/` (paginated) every `netbox_sync_interval` minutes (default 30), filtered by status and platform, and upserts `pending_devices` rows with `source="netbox"` and serial `netbox_<id>`. Adopting one creates a direct-mode device using the configured default credentials. See [Connection Modes](connection-modes.md#netbox-import).
 
+### WiFi collector (`core/wifi_scheduler.py`)
+
+Every `wifi_collect_interval` minutes (default 5, `wifi_collect_enabled`) it reads the registration table and interface list of every online direct-mode device with role `ap` (one API connection each, at most 4 in flight), stamps the matching `kea_leases` rows with the AP / interface / SSID / signal / time, writes one `wifi_ap_samples` row per AP for the clients-over-time chart, and refreshes `devices.interface_macs`. It never changes device status; an unreachable AP is skipped. `GET /devices/{id}/wifi` enriches each client with its Kea lease (IP, hostname, vendor class, option-82 port, linked CPE device) on the way out.
+
 ### Kea scheduler (`core/kea_scheduler.py`)
 
 When `kea_enabled` is on, every `kea_sync_interval` minutes (default 15) it resolves addresses for NetBox access points that have no primary IP (active NetBox devices with the configured role only) from active Kea leases by hostname, keeps adopted ones following their lease by MAC, optionally discovers non-NetBox hosts by hostname pattern, and measures active leases per NetBox CGNAT prefix into `kea_prefixes` for the Kea DHCP Leases page — against the pool size read from the Kea configuration (`config-get`) with Kea's own counters (`statistic-get-all`) as a cross-check. Each sync also appends one `kea_prefix_samples` row per prefix (90-day history for the graphs), upserts every active lease into `kea_leases` (MAC, OUI vendor class, first/last seen, linked device), logs pools crossing 80 % and infrastructure leases found inside customer pools, and records its outcome in `kea_last_success_at` / `kea_last_failure_at` / `kea_last_error` for the page's health banner. It skips the Kea call entirely when nothing needs resolving. Details in [Connection Modes](connection-modes.md#kea-dhcp-addresses-for-access-points).
@@ -158,7 +162,7 @@ frontend/
 ├── app/
 │   ├── page.tsx                 # Public landing page
 │   ├── login/                   dashboard/        sites/        enrollment/
-│   ├── kea-leases/              # Kea DHCP: per-site CGNAT prefix usage; [id]/ prefix page, site/[name]/ site page
+│   ├── kea-leases/              # Kea DHCP: per-site CGNAT prefix usage; [id]/ prefix, site/[name]/ site, relays/ switch ports
 │   ├── devices/
 │   │   ├── page.tsx             # Device list (paginated table, 15s status polling)
 │   │   └── [id]/

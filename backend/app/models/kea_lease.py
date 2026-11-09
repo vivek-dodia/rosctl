@@ -67,3 +67,27 @@ class KeaLeaseRecord(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
     device_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
+    # Which access point this client was last seen on (WiFi collector, from the AP's registration
+    # table). Kept after the client roams away or disconnects; ap_seen_at says how fresh it is.
+    ap_device_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    ap_interface: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ap_ssid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ap_signal: Mapped[int | None] = mapped_column(Integer, nullable=True)  # dBm
+    ap_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WifiApSample(Base):
+    """Per-AP client counts from the WiFi collector, one row per AP per run (90-day retention)."""
+    __tablename__ = "wifi_ap_samples"
+    __table_args__ = (
+        Index("ix_wifi_ap_samples_device_time", "device_id", "sampled_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(Integer, ForeignKey("devices.id", ondelete="CASCADE"), nullable=False)
+    sampled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    clients: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    authorized: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    clients_2g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clients_5g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clients_6g: Mapped[int | None] = mapped_column(Integer, nullable=True)
