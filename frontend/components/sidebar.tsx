@@ -1,6 +1,6 @@
 "use client"
 
-import { Server, PanelLeft, KeyRound, Building2, LayoutDashboard } from "lucide-react"
+import { Server, PanelLeft, KeyRound, Building2, LayoutDashboard, Network } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSidebar } from "@/components/sidebar-provider"
@@ -9,6 +9,7 @@ const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard" },
   { icon: Server, label: "Devices", href: "/devices" },
   { icon: Building2, label: "Sites", href: "/sites" },
+  { icon: Network, label: "Kea DHCP", href: "/kea-leases" },
   { icon: KeyRound, label: "Enrollment", href: "/enrollment" },
 ]
 

@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea
 from app.core.device_roles import backfill_roles
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
@@ -37,6 +37,7 @@ from app.core.mqtt_client import mqtt_client
 from app.core.mqtt_handlers import register_handlers
 from app.core.health_scheduler import health_scheduler
 from app.core.netbox_scheduler import netbox_scheduler
+from app.core.kea_scheduler import kea_scheduler
 from app.core.rate_limiter import limiter, ws_rate_limiter
 
 config = get_settings()
@@ -170,7 +171,8 @@ async def lifespan(app: FastAPI):
 
     # Start NetBox sync scheduler
     await netbox_scheduler.start()
-    logger.info("NetBox scheduler started")
+    await kea_scheduler.start()
+    logger.info("NetBox and Kea schedulers started")
 
     # Load OUI database for MAC vendor lookup
     if not OUI_FILE.exists():
@@ -190,7 +192,8 @@ async def lifespan(app: FastAPI):
     ws_rate_limiter.stop_cleanup_task()
     logger.info("WebSocket rate limiter stopped")
     await netbox_scheduler.stop()
-    logger.info("NetBox scheduler stopped")
+    await kea_scheduler.stop()
+    logger.info("NetBox and Kea schedulers stopped")
     await health_scheduler.stop()
     logger.info("Health check scheduler stopped")
     await mqtt_client.stop()
@@ -247,6 +250,7 @@ app.include_router(mac_vendor.router, prefix="/api/v1", tags=["mac-vendor"])
 app.include_router(permission_sets.router, prefix="/api/v1/permission-sets", tags=["permission-sets"])
 app.include_router(romon.router, prefix="/api/v1", tags=["romon"])
 app.include_router(wifi.router, prefix="/api/v1", tags=["wifi"])
+app.include_router(kea.router, prefix="/api/v1/kea", tags=["kea"])
 
 
 @app.get("/")

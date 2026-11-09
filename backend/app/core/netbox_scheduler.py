@@ -193,8 +193,12 @@ class NetBoxScheduler:
                         if pending.board != device.device_type:
                             pending.board = device.device_type
                             changed = True
-                        if pending.ip_address != device.primary_ip:
+                        # Only take NetBox's address when it has one; DHCP-addressed devices
+                        # (access points) get their IP from the Kea sync and must keep it.
+                        if device.primary_ip and pending.ip_address != device.primary_ip:
                             pending.ip_address = device.primary_ip
+                            # NetBox now owns the address; stop the Kea sync from re-resolving it
+                            pending.payload = {**(pending.payload or {}), "ip_source": "netbox"}
                             changed = True
                         if pending.netbox_site_name != device.site_name:
                             pending.netbox_site_name = device.site_name
@@ -210,6 +214,11 @@ class NetBoxScheduler:
                             changed = True
                         if pending.netbox_url != device.url:
                             pending.netbox_url = device.url
+                            changed = True
+                        # NetBox status travels with the pending row so the Kea sync can restrict
+                        # address resolution to active devices regardless of the import filter.
+                        if (pending.payload or {}).get("netbox_status") != device.status:
+                            pending.payload = {**(pending.payload or {}), "netbox_status": device.status}
                             changed = True
 
                         if changed:
@@ -237,6 +246,7 @@ class NetBoxScheduler:
                             netbox_site_name=device.site_name,
                             netbox_location=device.location_name,
                             device_role=device.role,
+                            payload={"netbox_status": device.status},
                         )
                         session.add(pending)
                         result["created"] += 1

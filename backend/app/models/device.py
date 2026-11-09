@@ -85,9 +85,13 @@ class Device(Base):
     device_role: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Raw NetBox role name
 
     # Normalized role driving UI behaviour: router | switch | ap | cpe | other
-    # role_source: manual | netbox | inferred (see app.core.device_roles)
+    # role_source: manual | netbox | kea | inferred (see app.core.device_roles)
     role: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
     role_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # Management MAC (uplink). Set by the Kea DHCP import and used to recognise the
+    # same device when its lease address changes.
+    mac_address: Mapped[str | None] = mapped_column(String(17), nullable=True, index=True)
 
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -119,8 +123,11 @@ class PendingDevice(Base):
     enrollment_key: Mapped[str] = mapped_column(String(64), nullable=False)
     org_id: Mapped[str] = mapped_column(String(50), default="default")
 
-    # Source: "agent" for MQTT/WebSocket agents, "netbox" for NetBox imports
+    # Source: "agent" for MQTT/WebSocket agents, "netbox" for NetBox imports, "kea" for Kea DHCP leases
     source: Mapped[str] = mapped_column(String(20), default="agent")
+
+    # Lease MAC for Kea imports (dedupe key; copied to Device.mac_address on adoption)
+    mac_address: Mapped[str | None] = mapped_column(String(17), nullable=True, index=True)
 
     # Device info from registration
     board: Mapped[str | None] = mapped_column(String(100), nullable=True)

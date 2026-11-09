@@ -17,7 +17,8 @@ import {
   Server,
   ExternalLink,
   Box,
-  Radio
+  Radio,
+  Network
 } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 
@@ -342,7 +343,7 @@ export default function EnrollmentPage() {
                               <span className="font-medium">
                                 {device.identity || device.serial}
                               </span>
-                              {device.identity && device.source !== "netbox" && (
+                              {device.identity && device.source === "agent" && (
                                 <span className="text-xs text-muted-foreground font-mono">
                                   ({device.serial})
                                 </span>
@@ -352,6 +353,11 @@ export default function EnrollmentPage() {
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-purple-500/20 text-purple-400 border border-purple-500/30">
                                   <Box className="h-3 w-3" />
                                   NetBox
+                                </span>
+                              ) : device.source === "kea" ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                                  <Network className="h-3 w-3" />
+                                  Kea DHCP
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-500/20 text-blue-400 border border-blue-500/30">
@@ -373,13 +379,20 @@ export default function EnrollmentPage() {
                               )}
                             </div>
                             <div className="flex items-center gap-4 text-xs text-muted-foreground flex-wrap">
-                              {/* IP Address for NetBox devices */}
-                              {device.source === "netbox" && device.ip_address && (
+                              {/* IP address for imported (NetBox / Kea) devices */}
+                              {device.source !== "agent" && device.ip_address && (
                                 <span className="font-mono">{device.ip_address}</span>
                               )}
+                              {/* Lease MAC and classified role for Kea devices */}
+                              {device.source === "kea" && device.mac_address && (
+                                <span className="font-mono">{device.mac_address}</span>
+                              )}
+                              {device.source === "kea" && device.device_role && (
+                                <span className="px-1.5 py-0.5 rounded bg-muted text-foreground">{device.device_role}</span>
+                              )}
                               {device.board && <span>{device.board}</span>}
-                              {/* Platform for NetBox devices */}
-                              {device.source === "netbox" && device.platform && (
+                              {/* Platform (NetBox) / vendor (Kea) */}
+                              {device.source !== "agent" && device.platform && (
                                 <span>{device.platform}</span>
                               )}
                               {device.version && <span>v{device.version}</span>}

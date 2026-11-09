@@ -148,6 +148,7 @@ def _fetch_device_info_sync(host, api_user, password, api_port, api_ssl, api_ssl
         "version": None,
         "board": None,
         "architecture": None,
+        "serial": None,
         "error": None,
     }
 
@@ -180,6 +181,15 @@ def _fetch_device_info_sync(host, api_user, password, api_port, api_ssl, api_ssl
                 result["version"] = version.split()[0] if version else None
                 result["board"] = res.get("board-name")
                 result["architecture"] = res.get("architecture-name")
+        except Exception:
+            pass
+
+        # Hardware serial (absent on CHR/x86). Imported devices start with a synthetic
+        # serial and the /resource safety guard compares against this value.
+        try:
+            rb = api.get_resource("/system/routerboard").get()
+            if rb:
+                result["serial"] = rb[0].get("serial-number") or None
         except Exception:
             pass
 
@@ -231,6 +241,11 @@ async def fetch_device_info(device: Device) -> dict:
             apply_inferred_role(device)
         if result.get("architecture"):
             device.architecture = result["architecture"]
+        # Replace an empty or synthetic (netbox_/kea_) serial with the real one so the
+        # /resource identity guard can verify the device instead of aborting.
+        real_serial = result.get("serial")
+        if real_serial and (not device.serial or device.serial.startswith(("netbox_", "kea_"))):
+            device.serial = real_serial
         device.status = "online"
         device.last_seen = datetime.now(timezone.utc)
         logger.info(f"Fetched device info for {device.host}: identity={result['identity']}, version={result['version']}, board={result['board']}")
@@ -1271,7 +1286,20 @@ async def execute_resource_action(
         verified = False
         connected_identity = None
 
-        if device.serial:
+        # Imported devices (NetBox / Kea) carry a synthetic serial until the first successful
+        # connection replaces it. Never compare against a synthetic value: learn the real serial
+        # here and fall through to the identity check instead of aborting on a guaranteed mismatch.
+        synthetic_serial = bool(device.serial) and device.serial.startswith(("netbox_", "kea_"))
+        if synthetic_serial:
+            try:
+                rb_info = api.get_resource("/system/routerboard").get()
+                connected_serial = rb_info[0].get("serial-number", "") if rb_info else ""
+                if connected_serial:
+                    logger.info(f"Learned hardware serial {connected_serial} for imported device {device_id} (was {device.serial})")
+                    device.serial = connected_serial
+            except Exception as e:
+                logger.debug(f"Routerboard check failed for imported device (may be CHR/x86): {e}")
+        elif device.serial:
             try:
                 routerboard = api.get_resource("/system/routerboard")
                 rb_info = routerboard.get()

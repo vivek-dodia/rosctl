@@ -10,7 +10,12 @@ inference or a NetBox sync.
 import re
 
 ROLES: tuple[str, ...] = ("router", "switch", "ap", "cpe", "other")
-ROLE_SOURCES: tuple[str, ...] = ("manual", "netbox", "inferred")
+ROLE_SOURCES: tuple[str, ...] = ("manual", "netbox", "kea", "inferred")
+
+# Sources that carry operator intent and must never be replaced by board inference.
+# "kea" is here because a hostname like ...CPE07 says what the device is *for*,
+# which a board name cannot (a hAP ax may be an AP in one site and a CPE in another).
+AUTHORITATIVE_ROLE_SOURCES: tuple[str, ...] = ("manual", "netbox", "kea")
 
 # Board-name patterns, checked in order. First match wins.
 # Patterns are matched case-insensitively against /system/resource board-name
@@ -106,7 +111,7 @@ def apply_inferred_role(device) -> bool:
     Returns True when the role was changed. Safe to call every time board info is
     refreshed; inference only ever fills gaps or updates an earlier inference.
     """
-    if device.role_source in ("manual", "netbox"):
+    if device.role_source in AUTHORITATIVE_ROLE_SOURCES:
         return False
     inferred = infer_role_from_board(getattr(device, "board", None))
     if inferred is None or inferred == device.role:

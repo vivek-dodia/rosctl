@@ -420,6 +420,26 @@ class ApiClient {
     });
   }
 
+  async getNetBoxDeviceRoles(): Promise<NetBoxRolesResponse> {
+    return this.request<NetBoxRolesResponse>("/settings/netbox/roles");
+  }
+
+  async getNetBoxPrefixRoles(): Promise<NetBoxRolesResponse> {
+    return this.request<NetBoxRolesResponse>("/settings/netbox/prefix-roles");
+  }
+
+  async getKeaPrefixes(): Promise<KeaPrefixesResponse> {
+    return this.request<KeaPrefixesResponse>("/kea/prefixes");
+  }
+
+  async testKeaConnection(): Promise<KeaTestResponse> {
+    return this.request<KeaTestResponse>("/settings/kea/test", { method: "POST" });
+  }
+
+  async fetchKeaLeases(): Promise<KeaFetchResponse> {
+    return this.request<KeaFetchResponse>("/settings/kea/fetch", { method: "POST" });
+  }
+
   async testNetBoxConnection(): Promise<NetBoxTestResponse> {
     return this.request<NetBoxTestResponse>("/settings/netbox/test", {
       method: "POST",
@@ -1104,8 +1124,9 @@ export interface PendingDevice {
   architecture: string | null;
   first_seen: string;
   last_seen: string;
-  // NetBox-specific fields
-  source: "agent" | "netbox";
+  // Import-source fields
+  source: "agent" | "netbox" | "kea";
+  mac_address: string | null;   // Kea: lease MAC
   netbox_id: number | null;
   netbox_url: string | null;
   ip_address: string | null;
@@ -1166,6 +1187,21 @@ export interface Settings {
   netbox_default_ssh_credential_id: string;
   netbox_default_snmp_enabled: boolean;
   netbox_default_terminal_enabled: boolean;
+  // Kea DHCP settings
+  kea_enabled: boolean;
+  kea_url: string;
+  kea_sync_interval: string;
+  kea_subnet_filter: string;
+  kea_match_netbox: boolean;
+  kea_netbox_role: string;
+  kea_netbox_prefix_role: string;
+  kea_ap_hostname_pattern: string;
+  kea_cpe_hostname_pattern: string;
+  kea_default_api_credential_id: string;
+  kea_default_ssh_credential_id: string;
+  kea_default_site_id: string;
+  kea_default_snmp_enabled: boolean;
+  kea_default_terminal_enabled: boolean;
   // Available menus
   visible_menus: string[];
 }
@@ -1194,6 +1230,21 @@ export interface SettingsUpdate {
   netbox_default_ssh_credential_id?: string;
   netbox_default_snmp_enabled?: boolean;
   netbox_default_terminal_enabled?: boolean;
+  // Kea DHCP settings
+  kea_enabled?: boolean;
+  kea_url?: string;
+  kea_sync_interval?: string;
+  kea_subnet_filter?: string;
+  kea_match_netbox?: boolean;
+  kea_netbox_role?: string;
+  kea_netbox_prefix_role?: string;
+  kea_ap_hostname_pattern?: string;
+  kea_cpe_hostname_pattern?: string;
+  kea_default_api_credential_id?: string;
+  kea_default_ssh_credential_id?: string;
+  kea_default_site_id?: string;
+  kea_default_snmp_enabled?: boolean;
+  kea_default_terminal_enabled?: boolean;
   // Available menus
   visible_menus?: string[];
 }
@@ -1216,6 +1267,56 @@ export interface NetBoxFetchResponse {
   updated: number;
   unchanged: number;
   total: number;
+}
+
+// Kea DHCP integration shares the NetBox response shapes
+export type KeaTestResponse = NetBoxTestResponse;
+export type KeaFetchResponse = NetBoxFetchResponse;
+
+export interface NetBoxDeviceRole {
+  id: number;
+  name: string;
+  slug: string;
+  device_count: number | null;
+}
+
+export interface NetBoxRolesResponse {
+  success: boolean;
+  message: string;
+  roles: NetBoxDeviceRole[];
+}
+
+// Kea DHCP Leases page (GET /kea/prefixes)
+export interface KeaPrefix {
+  id: number;
+  netbox_prefix_id: number;
+  prefix: string;
+  site_name: string | null;
+  site_id: number | null;
+  role_slug: string | null;
+  status: string | null;
+  description: string | null;
+  total_addresses: number;
+  active_leases: number;
+  mikrotik_leases: number;
+  utilization: number;        // percent
+  last_synced_at: string | null;
+}
+
+export interface KeaPrefixSummary {
+  prefixes: number;
+  sites: number;
+  sites_with_leases: number;
+  total_addresses: number;
+  active_leases: number;
+  mikrotik_leases: number;
+  utilization: number;
+  last_synced_at: string | null;
+}
+
+export interface KeaPrefixesResponse {
+  summary: KeaPrefixSummary;
+  prefixes: KeaPrefix[];
 }
 
 // Backup types
@@ -1321,7 +1422,7 @@ export interface SiteListResponse {
 
 // System Log types
 export type LogLevel = "debug" | "info" | "warning" | "error" | "critical";
-export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user" | "staging" | "netbox";
+export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user" | "staging" | "netbox" | "kea";
 
 export interface SystemLog {
   id: number;
