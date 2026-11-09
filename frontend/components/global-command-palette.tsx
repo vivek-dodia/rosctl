@@ -45,7 +45,7 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
     if (open && isAuthenticated && !isDeviceDetailPage) {
       setLoading(true)
       Promise.all([
-        api.getDevices({}),
+        api.getDevices({ limit: 200, sort: "name", order: "asc" }), // palette index: max page, by name
         api.getSites(),
       ])
         .then(([devicesResult, sitesResult]) => {

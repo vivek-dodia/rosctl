@@ -43,7 +43,8 @@ export function ConfigEditor({ templateId, onApply }: ConfigEditorProps) {
   const [devices, setDevices] = useState<Device[]>([])
 
   useEffect(() => {
-    api.getDevices().then((result) => {
+    // Device picker: the list endpoint pages at 50 by default, so ask for the maximum page sorted by name
+    api.getDevices({ limit: 200, sort: "name", order: "asc" }).then((result) => {
       setDevices(result.devices)
     }).catch(console.error)
   }, [])

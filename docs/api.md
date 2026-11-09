@@ -51,7 +51,7 @@ There is no self-service password change and no refresh token; tokens expire aft
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/devices` | U | List; `skip`, `limit`, `status_filter`, `group`, `site_id`, `search` |
+| GET | `/devices` | U | One page: `skip`, `limit` (default 50, ≤ 200), `status_filter`, `group`, `site_id`, `search` (name, host, identity, serial, board), `role` (`router\|switch\|ap\|cpe\|other\|unassigned`), `sort` (`name\|host\|status\|last_seen\|created_at\|role\|board\|version\|site\|location`), `order`. Returns `{devices, total, role_counts}`; `role_counts` ignores `role` so the dropdown can list every role in the view |
 | POST | `/devices` | A (10/min) | Create direct-mode device; may reference credential sets and set `role`. Fetches identity/version/board and infers the role when not given |
 | GET | `/devices/dashboard` | U | Counts, mode breakdown, firmware-outdated list. `?role=router\|switch\|ap\|cpe\|other\|unassigned` scopes every figure; `role_counts` in the response is always fleet-wide |
 | GET | `/devices/status` | U | Statuses from the DB only (used for 15 s polling) |

@@ -1,13 +1,13 @@
 "use client"
 
-import { useState, useMemo } from "react"
 import { roleLabel } from "@/lib/device-roles"
-import { ChevronRight, ChevronLeft } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, ChevronLeft } from "lucide-react"
 import Link from "next/link"
-import type { Device } from "@/lib/api"
+import type { Device, DeviceSortKey } from "@/lib/api"
 import { Status } from "@/components/ui/status"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
   Table,
   TableBody,
@@ -35,45 +35,57 @@ export const COLUMN_DEFINITIONS: { id: ColumnId; label: string }[] = [
 
 export const DEFAULT_VISIBLE_COLUMNS: ColumnId[] = ["status", "name", "model", "role", "ip", "version", "lastSeen", "site", "location"]
 
-const PAGE_SIZES = [25, 50, 100] as const
-const DEFAULT_PAGE_SIZE = 50
+export const PAGE_SIZES = [25, 50, 100, 200] as const
+export const DEFAULT_PAGE_SIZE = 50
+
+// Which server sort key each sortable column maps to
+const SORT_FOR_COLUMN: Partial<Record<ColumnId, DeviceSortKey>> = {
+  status: "status",
+  name: "name",
+  model: "board",
+  role: "role",
+  ip: "host",
+  version: "version",
+  lastSeen: "last_seen",
+  site: "site",
+  location: "location",
+}
 
 interface DevicesTableProps {
-  devices: Device[]
+  devices: Device[]              // the current page, already sorted by the server
+  total: number                  // across all pages
+  page: number                   // zero-based
+  pageSize: number
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
+  sortKey: DeviceSortKey
+  sortDir: "asc" | "desc"
+  onSortChange: (key: DeviceSortKey, dir: "asc" | "desc") => void
   selectedDevices: number[]
   onSelectionChange: (ids: number[]) => void
   visibleColumns: ColumnId[]
 }
 
-export function DevicesTable({ devices, selectedDevices, onSelectionChange, visibleColumns }: DevicesTableProps) {
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
-
-  // Reset to first page when devices list changes (e.g. filter applied)
-  const deviceCount = devices.length
-  const totalPages = Math.max(1, Math.ceil(deviceCount / pageSize))
-
-  // Clamp page if devices shrink (e.g. after filter)
+/**
+ * Device list page. Paging and sorting are server-side (the fleet can be hundreds of devices);
+ * this component only renders one page and reports page / sort changes upward.
+ */
+export function DevicesTable({
+  devices, total, page, pageSize, onPageChange, onPageSizeChange, sortKey, sortDir, onSortChange,
+  selectedDevices, onSelectionChange, visibleColumns,
+}: DevicesTableProps) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const currentPage = Math.min(page, totalPages - 1)
-  if (currentPage !== page) setPage(currentPage)
 
-  const pagedDevices = useMemo(
-    () => devices.slice(currentPage * pageSize, (currentPage + 1) * pageSize),
-    [devices, currentPage, pageSize]
-  )
-
-  const allPageSelected = pagedDevices.length > 0 && pagedDevices.every(d => selectedDevices.includes(d.id))
+  const allPageSelected = devices.length > 0 && devices.every(d => selectedDevices.includes(d.id))
 
   const toggleAll = () => {
     if (allPageSelected) {
-      // Deselect only visible page devices
-      const pageIds = new Set(pagedDevices.map(d => d.id))
+      const pageIds = new Set(devices.map(d => d.id))
       onSelectionChange(selectedDevices.filter(id => !pageIds.has(id)))
     } else {
-      // Add visible page devices to selection
       const existing = new Set(selectedDevices)
-      const merged = [...selectedDevices, ...pagedDevices.filter(d => !existing.has(d.id)).map(d => d.id)]
-      onSelectionChange(merged)
+      onSelectionChange([...selectedDevices, ...devices.filter(d => !existing.has(d.id)).map(d => d.id)])
     }
   }
 
@@ -86,15 +98,38 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
   }
 
   // Helper to get display name (identity > name > host)
-  const getDisplayName = (device: Device) => {
-    return device.identity || device.name || device.host
-  }
+  const getDisplayName = (device: Device) => device.identity || device.name || device.host
 
-  // Helper to check if column is visible
   const isVisible = (columnId: ColumnId) => visibleColumns.includes(columnId)
 
-  // Skip pagination bar when everything fits on one page
-  const showPagination = deviceCount > PAGE_SIZES[0]
+  const handleSort = (key: DeviceSortKey) => {
+    if (key === sortKey) onSortChange(key, sortDir === "asc" ? "desc" : "asc")
+    else onSortChange(key, key === "last_seen" || key === "created_at" ? "desc" : "asc")
+  }
+
+  const Head = ({ column, label, className }: { column: ColumnId; label: string; className?: string }) => {
+    const key = SORT_FOR_COLUMN[column]
+    if (!key) return <TableHead className={className}>{label}</TableHead>
+    const active = sortKey === key
+    const Icon = !active ? ArrowUpDown : sortDir === "asc" ? ArrowUp : ArrowDown
+    return (
+      <TableHead className={className}>
+        <button
+          type="button"
+          onClick={() => handleSort(key)}
+          aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+          className={cn("inline-flex items-center gap-1 hover:text-foreground transition-colors select-none", active ? "text-foreground" : "text-muted-foreground")}
+          title={`Sort by ${label.toLowerCase()}`}
+        >
+          {label}
+          <Icon className={cn("h-3.5 w-3.5", !active && "opacity-50")} />
+        </button>
+      </TableHead>
+    )
+  }
+
+  // Skip pagination bar when everything fits on one page of the smallest size
+  const showPagination = total > PAGE_SIZES[0]
 
   return (
     <div className="rounded-lg border border-border/40 bg-card">
@@ -108,21 +143,21 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
                 aria-label="Select all on this page"
               />
             </TableHead>
-            {isVisible("status") && <TableHead>Status</TableHead>}
-            {isVisible("name") && <TableHead>Name</TableHead>}
-            {isVisible("model") && <TableHead>Model</TableHead>}
-            {isVisible("role") && <TableHead>Role</TableHead>}
-            {isVisible("ip") && <TableHead>IP / Serial</TableHead>}
-            {isVisible("version") && <TableHead>ROS Version</TableHead>}
-            {isVisible("lastSeen") && <TableHead>Last Seen</TableHead>}
-            {isVisible("site") && <TableHead>Site</TableHead>}
-            {isVisible("location") && <TableHead>Location</TableHead>}
+            {isVisible("status") && <Head column="status" label="Status" />}
+            {isVisible("name") && <Head column="name" label="Name" />}
+            {isVisible("model") && <Head column="model" label="Model" />}
+            {isVisible("role") && <Head column="role" label="Role" />}
+            {isVisible("ip") && <Head column="ip" label="IP / Serial" />}
+            {isVisible("version") && <Head column="version" label="ROS Version" />}
+            {isVisible("lastSeen") && <Head column="lastSeen" label="Last Seen" />}
+            {isVisible("site") && <Head column="site" label="Site" />}
+            {isVisible("location") && <Head column="location" label="Location" />}
             {isVisible("tags") && <TableHead>Tags</TableHead>}
             <TableHead className="w-[40px]"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {pagedDevices.map((device) => {
+          {devices.map((device) => {
             const isSelected = selectedDevices.includes(device.id)
             const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
@@ -261,16 +296,16 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
         </TableBody>
       </Table>
 
-      {/* Pagination */}
+      {/* Pagination (server-side) */}
       {showPagination && (
         <div className="flex items-center justify-between px-4 py-3 border-t border-border/40">
           <div className="flex items-center gap-3">
             <p className="text-sm text-muted-foreground">
-              Showing {currentPage * pageSize + 1} - {Math.min((currentPage + 1) * pageSize, deviceCount)} of {deviceCount}
+              Showing {total === 0 ? 0 : currentPage * pageSize + 1} - {Math.min((currentPage + 1) * pageSize, total)} of {total.toLocaleString()}
             </p>
             <select
               value={pageSize}
-              onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0) }}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
               className="bg-transparent border border-border rounded px-1.5 py-1 text-sm text-muted-foreground"
             >
               {PAGE_SIZES.map(size => (
@@ -283,7 +318,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setPage(p => p - 1)}
+              onClick={() => onPageChange(currentPage - 1)}
               disabled={currentPage === 0}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -295,7 +330,7 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setPage(p => p + 1)}
+              onClick={() => onPageChange(currentPage + 1)}
               disabled={currentPage >= totalPages - 1}
             >
               Next

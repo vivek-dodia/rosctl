@@ -3,7 +3,7 @@ import json
 import uuid
 from typing import Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, status, Request
+from fastapi import APIRouter, HTTPException, Query, status, Request
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 import routeros_api
@@ -289,45 +289,80 @@ def get_api_connection(device: Device):
     return connection
 
 
+# Sort keys the device list accepts, mapped to columns. "name" sorts by what the table shows
+# (identity, then name, then host); "site" needs the Site join added below.
+DEVICE_SORT_COLUMNS = {
+    "name": func.lower(func.coalesce(Device.identity, Device.name, Device.host)),
+    "host": Device.host,
+    "status": Device.status,
+    "last_seen": Device.last_seen,
+    "created_at": Device.created_at,
+    "role": Device.role,
+    "board": Device.board,
+    "version": Device.version,
+    "site": func.lower(Site.name),
+    "location": Device.location,
+}
+DEVICE_LIST_MAX_LIMIT = 200
+
+
 @router.get("", response_model=DeviceList)
 async def list_devices(
     db: DB,
     current_user: CurrentUser,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=DEVICE_LIST_MAX_LIMIT),
     status_filter: str | None = None,
     group: str | None = None,
     site_id: int | None = None,
-    search: str | None = None,
+    search: str | None = Query(None, max_length=100),
+    role: str | None = Query(None, description="router | switch | ap | cpe | other, or 'unassigned'"),
+    sort: str = Query("created_at", pattern="^(name|host|status|last_seen|created_at|role|board|version|site|location)$"),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
 ):
-    """List all devices with optional filtering."""
-    query = select(Device).options(selectinload(Device.site))
+    """
+    List devices, paginated and sorted server-side.
+
+    `role_counts` covers the status / site / search filter but ignores `role`, so the role
+    dropdown can show every role that exists in the current view with its count.
+    """
+    base = select(Device).outerjoin(Site, Site.id == Device.site_id)
 
     if status_filter:
-        query = query.where(Device.status == status_filter)
+        base = base.where(Device.status == status_filter)
     if group:
-        query = query.where(Device.group == group)
+        base = base.where(Device.group == group)
     if site_id is not None:
-        query = query.where(Device.site_id == site_id)
+        base = base.where(Device.site_id == site_id)
     if search:
         search_pattern = f"%{search}%"
-        query = query.where(
+        base = base.where(
             (Device.name.ilike(search_pattern))
             | (Device.host.ilike(search_pattern))
             | (Device.identity.ilike(search_pattern))
+            | (Device.serial.ilike(search_pattern))
+            | (Device.board.ilike(search_pattern))
         )
 
-    # Get total count
-    count_query = select(func.count()).select_from(query.subquery())
-    total_result = await db.execute(count_query)
-    total = total_result.scalar()
+    # Role counts over the view before the role filter (for the dropdown)
+    view_ids = base.with_only_columns(Device.id)
+    role_rows = (await db.execute(
+        select(Device.role, func.count()).where(Device.id.in_(view_ids)).group_by(Device.role)
+    )).all()
+    role_counts = {(r or "unassigned"): int(n) for r, n in role_rows}
 
-    # Get paginated results
-    query = query.offset(skip).limit(limit).order_by(Device.created_at.desc())
-    result = await db.execute(query)
-    devices = result.scalars().all()
+    query = base
+    if role:
+        query = query.where(Device.role.is_(None)) if role == "unassigned" else query.where(Device.role == role)
 
-    return DeviceList(devices=[device_to_response(d) for d in devices], total=total)
+    total = (await db.execute(select(func.count()).select_from(query.with_only_columns(Device.id).subquery()))).scalar() or 0
+
+    column = DEVICE_SORT_COLUMNS[sort]
+    ordering = column.desc().nulls_last() if order == "desc" else column.asc().nulls_last()
+    query = query.options(selectinload(Device.site)).order_by(ordering, Device.id).offset(skip).limit(limit)
+    devices = (await db.execute(query)).scalars().all()
+
+    return DeviceList(devices=[device_to_response(d) for d in devices], total=total, role_counts=role_counts)
 
 
 @router.post("", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED)

@@ -187,7 +187,8 @@ class DeviceResponse(DeviceBase):
 
 class DeviceList(BaseModel):
     devices: list[DeviceResponse]
-    total: int
+    total: int  # matches the filters (including role); devices holds one page of it
+    role_counts: dict[str, int] = {}  # role → count over the view before the role filter ("unassigned" for none)
 
 
 class DeviceTestResult(BaseModel):
