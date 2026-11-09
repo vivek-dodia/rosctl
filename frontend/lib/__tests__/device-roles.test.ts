@@ -1,18 +1,26 @@
 import { describe, expect, it } from "vitest"
-import { DEVICE_ROLES, effectiveRole, hasSimpleView, roleFilterLabel, roleLabel } from "@/lib/device-roles"
+import { DEVICE_ROLES, effectiveRole, hasSimpleView, roleFilterLabel, roleLabel, sortRoleFilterValues } from "@/lib/device-roles"
 
 describe("device roles", () => {
-  it("labels normalized roles and falls back to the raw NetBox role", () => {
-    expect(roleLabel({ role: "ap", device_role: null })).toBe("Access Point")
-    expect(roleLabel({ role: null, device_role: "Core Switch" })).toBe("Core Switch")
+  it("shows the exact NetBox role when there is one, else the normalized class label", () => {
+    expect(roleLabel({ role: "router", device_role: "OOB-lte" })).toBe("OOB-lte")
+    expect(roleLabel({ role: "switch", device_role: "Roof Switch" })).toBe("Roof Switch")
+    expect(roleLabel({ role: "ap", device_role: null })).toBe("Access Point")   // manual / inferred
     expect(roleLabel({ role: null, device_role: null })).toBeNull()
     // unknown normalized value is shown as-is rather than hidden
-    expect(roleLabel({ role: "weird", device_role: "x" })).toBe("weird")
+    expect(roleLabel({ role: "weird", device_role: null })).toBe("weird")
   })
 
-  it("filters on the normalized role only, so the list agrees with the dashboard", () => {
-    expect(effectiveRole({ role: "cpe" })).toBe("cpe")
-    expect(effectiveRole({ role: null })).toBeNull()
+  it("filters on the same display role the backend groups by", () => {
+    expect(effectiveRole({ role: "switch", device_role: "Access Switch" })).toBe("Access Switch")
+    expect(effectiveRole({ role: "cpe", device_role: null })).toBe("cpe")
+    expect(effectiveRole({ role: null, device_role: null })).toBeNull()
+  })
+
+  it("orders filter values by count with unassigned last", () => {
+    expect(sortRoleFilterValues({ "Access Switch": 119, unassigned: 3, "OOB-lte": 9, router: 2, "access point": 144 }))
+      .toEqual(["access point", "Access Switch", "OOB-lte", "router", "unassigned"])
+    expect(sortRoleFilterValues({})).toEqual([])
   })
 
   it("has a label for every role and the unassigned pseudo-role", () => {

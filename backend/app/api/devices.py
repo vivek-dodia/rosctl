@@ -14,7 +14,7 @@ from app.api.deps import DB, CurrentUser, CurrentAdmin, require_write_permission
 from app.models import User
 from app.core.security import encrypt_credential, decrypt_credential
 from app.core.kea_client import normalize_mac
-from app.core.device_roles import ROLES, apply_inferred_role
+from app.core.device_roles import apply_inferred_role
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models import Device, DeviceCommand, CommandStatus, Site
 from app.models.credential import CredentialSet
@@ -297,13 +297,26 @@ DEVICE_SORT_COLUMNS = {
     "status": Device.status,
     "last_seen": Device.last_seen,
     "created_at": Device.created_at,
-    "role": Device.role,
+    "role": func.lower(func.coalesce(Device.device_role, Device.role)),
     "board": Device.board,
     "version": Device.version,
     "site": func.lower(Site.name),
     "location": Device.location,
 }
 DEVICE_LIST_MAX_LIMIT = 200
+
+# What the UI shows and filters as "role": the exact NetBox role name when the device has one
+# (or the Kea import's label), else the normalized class set by hand or inferred from the board.
+# The normalized `role` column stays the behaviour switch (Simple view, ping cadence, Kea checks).
+DISPLAY_ROLE = func.coalesce(Device.device_role, Device.role)
+ROLE_FILTER_UNASSIGNED = "unassigned"
+
+
+def display_role_filter(value: str):
+    """SQL condition for a display-role filter value; 'unassigned' = neither a NetBox role nor a class."""
+    if value == ROLE_FILTER_UNASSIGNED:
+        return DISPLAY_ROLE.is_(None)
+    return func.lower(DISPLAY_ROLE) == value.strip().lower()
 
 
 @router.get("", response_model=DeviceList)
@@ -316,15 +329,16 @@ async def list_devices(
     group: str | None = None,
     site_id: int | None = None,
     search: str | None = Query(None, max_length=100),
-    role: str | None = Query(None, description="router | switch | ap | cpe | other, or 'unassigned'"),
+    role: str | None = Query(None, max_length=100, description="Exact NetBox role name (case-insensitive), a normalized class for devices without one, or 'unassigned'"),
     sort: str = Query("created_at", pattern="^(name|host|status|last_seen|created_at|role|board|version|site|location)$"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
 ):
     """
     List devices, paginated and sorted server-side.
 
-    `role_counts` covers the status / site / search filter but ignores `role`, so the role
-    dropdown can show every role that exists in the current view with its count.
+    `role` filters on the display role — the device's exact NetBox role name when it has one,
+    otherwise its normalized class. `role_counts` covers the status / site / search filter but
+    ignores `role`, so the dropdown can show every role present in the view with its count.
     """
     base = select(Device).outerjoin(Site, Site.id == Device.site_id)
 
@@ -347,13 +361,13 @@ async def list_devices(
     # Role counts over the view before the role filter (for the dropdown)
     view_ids = base.with_only_columns(Device.id)
     role_rows = (await db.execute(
-        select(Device.role, func.count()).where(Device.id.in_(view_ids)).group_by(Device.role)
+        select(DISPLAY_ROLE, func.count()).where(Device.id.in_(view_ids)).group_by(DISPLAY_ROLE)
     )).all()
-    role_counts = {(r or "unassigned"): int(n) for r, n in role_rows}
+    role_counts = {(r or ROLE_FILTER_UNASSIGNED): int(n) for r, n in role_rows}
 
     query = base
     if role:
-        query = query.where(Device.role.is_(None)) if role == "unassigned" else query.where(Device.role == role)
+        query = query.where(display_role_filter(role))
 
     total = (await db.execute(select(func.count()).select_from(query.with_only_columns(Device.id).subquery()))).scalar() or 0
 
@@ -513,9 +527,6 @@ class DashboardResponse(BaseModel):
     outdated_devices: list[DeviceUpdateInfo]
 
 
-# Pseudo-role accepted by the dashboard filter for devices with no role yet
-ROLE_FILTER_UNASSIGNED = "unassigned"
-
 
 @router.get("/dashboard", response_model=DashboardResponse)
 async def get_dashboard_stats(
@@ -535,17 +546,16 @@ async def get_dashboard_stats(
     role = role.strip().lower() if role else None
     if role == "all":
         role = None
-    if role is not None and role != ROLE_FILTER_UNASSIGNED and role not in ROLES:
+    if role is not None and len(role) > 100:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role filter")
 
     def _role_clause():
-        if role is None:
-            return None
-        return Device.role.is_(None) if role == ROLE_FILTER_UNASSIGNED else Device.role == role
+        # Display role: exact NetBox role name, else the normalized class (see DISPLAY_ROLE)
+        return None if role is None else display_role_filter(role)
 
-    # Fleet composition by role (unfiltered)
+    # Fleet composition by display role (unfiltered)
     role_rows = (await db.execute(
-        select(Device.role, func.count().label("cnt")).group_by(Device.role)
+        select(DISPLAY_ROLE, func.count().label("cnt")).group_by(DISPLAY_ROLE)
     )).all()
     role_counts: dict[str, int] = {}
     for row_role, cnt in role_rows:

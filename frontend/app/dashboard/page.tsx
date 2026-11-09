@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { api, DashboardResponse } from "@/lib/api"
-import { DEVICE_ROLES, type DeviceRole } from "@/lib/device-roles"
+import { roleFilterLabel, sortRoleFilterValues } from "@/lib/device-roles"
 import {
   Loader2,
   RefreshCw,
@@ -26,7 +26,9 @@ import {
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-type RoleFilter = "all" | DeviceRole | "unassigned"
+// "all", "unassigned", or a display role exactly as the backend reports it (a NetBox role name, or a
+// normalized class for devices without one)
+type RoleFilter = string
 
 const ROLE_ICONS: Record<string, React.ElementType> = {
   all: Layers,
@@ -49,15 +51,16 @@ const ROLE_PLURAL: Record<string, string> = {
   unassigned: "Unassigned",
 }
 
-const VALID_FILTERS = new Set<string>(["all", "unassigned", ...DEVICE_ROLES.map((r) => r.value)])
+/** Heading text for a filter: plural for the normalized classes, the NetBox role name as-is otherwise */
+function roleHeading(filter: RoleFilter): string {
+  return ROLE_PLURAL[filter] ?? roleFilterLabel(filter)
+}
 
 function DashboardContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const initialRole = searchParams.get("role")
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>(
-    initialRole && VALID_FILTERS.has(initialRole) ? (initialRole as RoleFilter) : "all",
-  )
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>(initialRole && initialRole.length <= 100 ? initialRole : "all")
   const [data, setData] = useState<DashboardResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -105,23 +108,24 @@ function DashboardContent() {
     router.push(qs ? `/devices?${qs}` : "/devices")
   }
 
-  // Chips: All + every known role + Unassigned (only when some devices lack a role).
-  // Counts come from role_counts, which the backend always returns fleet-wide.
+  // Chips: All + every display role present in the fleet (exact NetBox role names, counts desc),
+  // Unassigned last. Counts come from role_counts, which the backend always returns fleet-wide.
   const chips = useMemo(() => {
     const counts = data?.stats.role_counts ?? {}
     const total = Object.values(counts).reduce((a, b) => a + b, 0)
     const list: { key: RoleFilter; label: string; count: number }[] = [
       { key: "all", label: ROLE_PLURAL.all, count: total },
-      ...DEVICE_ROLES.map((r) => ({ key: r.value as RoleFilter, label: ROLE_PLURAL[r.value], count: counts[r.value] ?? 0 })),
+      ...sortRoleFilterValues(counts).map((key) => ({ key, label: roleHeading(key), count: counts[key] })),
     ]
-    if ((counts.unassigned ?? 0) > 0) {
-      list.push({ key: "unassigned", label: ROLE_PLURAL.unassigned, count: counts.unassigned })
+    // Keep a selected role visible even if it has just dropped to zero devices
+    if (roleFilter !== "all" && !list.some((c) => c.key === roleFilter)) {
+      list.push({ key: roleFilter, label: roleHeading(roleFilter), count: 0 })
     }
     return list
-  }, [data])
+  }, [data, roleFilter])
 
-  const scopeLabel = roleFilter === "all" ? "Fleet overview and status" : `${ROLE_PLURAL[roleFilter]} · fleet overview`
-  const totalLabel = roleFilter === "all" ? "Total Devices" : `Total ${ROLE_PLURAL[roleFilter]}`
+  const scopeLabel = roleFilter === "all" ? "Fleet overview and status" : `${roleHeading(roleFilter)} · fleet overview`
+  const totalLabel = roleFilter === "all" ? "Total Devices" : `Total ${roleHeading(roleFilter)}`
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -374,7 +378,7 @@ function DashboardContent() {
                       <h3 className="text-sm font-medium">Devices Needing Updates</h3>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {data.outdated_devices.length} device{data.outdated_devices.length !== 1 ? "s" : ""} running outdated firmware
-                        {roleFilter !== "all" && ` (${ROLE_PLURAL[roleFilter].toLowerCase()} only)`}
+                        {roleFilter !== "all" && ` (${roleHeading(roleFilter)} only)`}
                       </p>
                     </div>
                     <div className="divide-y divide-border">
@@ -424,7 +428,7 @@ function DashboardContent() {
                   <div className="bg-card rounded-lg border border-border p-6 text-center">
                     <Server className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                     <h3 className="text-lg font-medium mb-2">
-                      {roleFilter === "all" ? "No devices yet" : `No ${ROLE_PLURAL[roleFilter].toLowerCase()} yet`}
+                      {roleFilter === "all" ? "No devices yet" : `No ${roleHeading(roleFilter)} devices yet`}
                     </h3>
                     <p className="text-sm text-muted-foreground mb-4">
                       {roleFilter === "all"

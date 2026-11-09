@@ -12,24 +12,36 @@ export const DEVICE_ROLES: { value: DeviceRole; label: string; description: stri
 
 const LABELS: Record<string, string> = Object.fromEntries(DEVICE_ROLES.map((r) => [r.value, r.label]))
 
-/** Human label for a normalized role; falls back to the raw NetBox role text. */
-export function roleLabel(device: Pick<Device, "role" | "device_role">): string | null {
-  if (device.role) return LABELS[device.role] ?? device.role
-  return device.device_role || null
-}
-
 /**
- * Normalized role for filtering. Uses `role` only, so the devices list agrees with the
- * dashboard's server-side filter (NetBox role names are mapped into `role` by the backend).
+ * What the UI shows as the device's role: the exact NetBox role name when the device has one
+ * (or the Kea import's label), else the normalized class label for devices set by hand or
+ * inferred from the board. The normalized `role` itself only drives behaviour (Simple view,
+ * ping cadence) and is not shown.
  */
-export function effectiveRole(device: Pick<Device, "role">): string | null {
-  return device.role ?? null
+export function roleLabel(device: Pick<Device, "role" | "device_role">): string | null {
+  if (device.device_role) return device.device_role
+  if (device.role) return LABELS[device.role] ?? device.role
+  return null
 }
 
-/** Label for a filter value, including the pseudo-role "unassigned". */
+/** The value the devices list / dashboard filter on; matches the backend's display role. */
+export function effectiveRole(device: Pick<Device, "role" | "device_role">): string | null {
+  return device.device_role ?? device.role ?? null
+}
+
+/** Label for a filter value: a normalized class key, the pseudo-role "unassigned", or a NetBox name verbatim. */
 export function roleFilterLabel(value: string): string {
   if (value === "unassigned") return "Unassigned"
+  if (value === "all") return "All roles"
   return LABELS[value] ?? value
+}
+
+/** Sort filter values for a dropdown: by count (desc) then name, with "unassigned" last. */
+export function sortRoleFilterValues(counts: Record<string, number>): string[] {
+  return Object.keys(counts)
+    .filter((k) => k !== "unassigned")
+    .sort((a, b) => (counts[b] - counts[a]) || roleFilterLabel(a).localeCompare(roleFilterLabel(b)))
+    .concat(counts.unassigned ? ["unassigned"] : [])
 }
 
 /** Roles that get the simplified (eero-style) device view. */
