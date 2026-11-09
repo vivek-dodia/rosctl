@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import { roleLabel } from "@/lib/device-roles"
 import { ChevronRight, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
@@ -171,9 +172,9 @@ export function DevicesTable({ devices, selectedDevices, onSelectionChange, visi
                 )}
                 {isVisible("role") && (
                   <TableCell>
-                    {device.device_role ? (
-                      <span className="text-xs px-1.5 py-0.5 bg-muted text-foreground rounded-full capitalize">
-                        {device.device_role}
+                    {roleLabel(device) ? (
+                      <span className="text-xs px-1.5 py-0.5 bg-muted text-foreground rounded-full">
+                        {roleLabel(device)}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">-</span>

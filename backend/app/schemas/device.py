@@ -3,6 +3,8 @@ from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.device_roles import ROLES
+
 
 # Hostname validation pattern (RFC 1123)
 # Allows alphanumeric, hyphens, and dots for FQDN
@@ -37,6 +39,17 @@ _IPV6_PATTERN = re.compile(
 def _looks_like_ipv4(value: str) -> bool:
     """Check if value looks like an IPv4 address (numbers and dots only)."""
     return bool(re.match(r'^[\d.]+$', value))
+
+
+def _validate_role(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = v.strip().lower()
+    if not v:
+        return None
+    if v not in ROLES:
+        raise ValueError(f"Invalid role. Must be one of: {', '.join(ROLES)}")
+    return v
 
 
 def _is_valid_host(value: str) -> bool:
@@ -79,6 +92,12 @@ class DeviceBase(BaseModel):
     group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
     site_id: int | None = Field(default=None, description="Site ID for grouping devices")
     notes: str | None = None
+    role: str | None = Field(default=None, description="Normalized role: router, switch, ap, cpe, other. Inferred from board when omitted")
+
+    @field_validator('role')
+    @classmethod
+    def validate_role(cls, v: str | None) -> str | None:
+        return _validate_role(v)
     # SNMP Monitoring
     snmp_enabled: bool = Field(default=False, description="Enable SNMP health monitoring")
     snmp_use_custom: bool = Field(default=False, description="Use custom SNMP settings (otherwise use global)")
@@ -112,6 +131,12 @@ class DeviceUpdate(BaseModel):
     group: str | None = Field(default=None, max_length=100)  # Deprecated, use site_id
     site_id: int | None = Field(default=None, description="Site ID for grouping devices")
     notes: str | None = None
+    role: str | None = Field(default=None, description="Normalized role; empty string clears a manual role")
+
+    @field_validator('role')
+    @classmethod
+    def validate_role(cls, v: str | None) -> str | None:
+        return _validate_role(v)
     # SNMP Monitoring
     snmp_enabled: bool | None = None
     snmp_use_custom: bool | None = None
@@ -152,6 +177,8 @@ class DeviceResponse(DeviceBase):
     agent_metrics: dict | None = None  # For agent mode: cached metrics from heartbeat
     site_name: str | None = None  # Populated from site relationship
     device_role: str | None = None  # From NetBox device role
+    role: str | None = None  # Normalized: router | switch | ap | cpe | other
+    role_source: str | None = None  # manual | netbox | inferred
     snmp_community_set: bool = False  # Indicates if SNMP community is configured
 
     model_config = {"from_attributes": True}

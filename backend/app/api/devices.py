@@ -13,6 +13,7 @@ from fastapi import Depends
 from app.api.deps import DB, CurrentUser, CurrentAdmin, require_write_permission
 from app.models import User
 from app.core.security import encrypt_credential, decrypt_credential
+from app.core.device_roles import ROLES, apply_inferred_role
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models import Device, DeviceCommand, CommandStatus, Site
 from app.models.credential import CredentialSet
@@ -128,6 +129,8 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
         agent_metrics=device.agent_metrics,
         site_name=site_name,
         device_role=device.device_role,
+        role=device.role,
+        role_source=device.role_source,
         # SNMP fields
         snmp_enabled=device.snmp_enabled,
         snmp_use_custom=device.snmp_use_custom,
@@ -225,6 +228,7 @@ async def fetch_device_info(device: Device) -> dict:
             device.version = result["version"]
         if result["board"]:
             device.board = result["board"]
+            apply_inferred_role(device)
         if result.get("architecture"):
             device.architecture = result["architecture"]
         device.status = "online"
@@ -366,6 +370,8 @@ async def create_device(request: Request, device_data: DeviceCreate, db: DB, cur
         group=device_data.group,
         site_id=device_data.site_id,
         notes=device_data.notes,
+        role=device_data.role,
+        role_source="manual" if device_data.role else None,
         # SNMP fields
         snmp_enabled=device_data.snmp_enabled,
         snmp_use_custom=device_data.snmp_use_custom,
@@ -423,6 +429,10 @@ class DashboardStats(BaseModel):
     devices_needing_update: int
     latest_stable_version: str | None = None
     latest_lts_version: str | None = None
+    # Active role filter (None = whole fleet) and fleet-wide composition by role.
+    # role_counts is always unfiltered so the UI can render the filter chips.
+    role: str | None = None
+    role_counts: dict[str, int] = {}
 
 
 class DeviceUpdateInfo(BaseModel):
@@ -431,6 +441,7 @@ class DeviceUpdateInfo(BaseModel):
     identity: str | None
     current_version: str | None
     latest_version: str | None
+    role: str | None = None
 
 
 class DashboardResponse(BaseModel):
@@ -438,13 +449,43 @@ class DashboardResponse(BaseModel):
     outdated_devices: list[DeviceUpdateInfo]
 
 
+# Pseudo-role accepted by the dashboard filter for devices with no role yet
+ROLE_FILTER_UNASSIGNED = "unassigned"
+
+
 @router.get("/dashboard", response_model=DashboardResponse)
-async def get_dashboard_stats(db: DB, current_user: CurrentUser):
+async def get_dashboard_stats(
+    db: DB,
+    current_user: CurrentUser,
+    role: str | None = None,
+):
     """
     Get dashboard statistics including device counts, online/offline status,
     connection modes, and firmware update status.
+
+    ``role`` narrows every figure to one normalized role (router, switch, ap,
+    cpe, other, or ``unassigned``). ``role_counts`` is always fleet-wide.
     """
     from app.api.firmware import fetch_latest_versions, compare_versions, clean_version
+
+    role = role.strip().lower() if role else None
+    if role == "all":
+        role = None
+    if role is not None and role != ROLE_FILTER_UNASSIGNED and role not in ROLES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role filter")
+
+    def _role_clause():
+        if role is None:
+            return None
+        return Device.role.is_(None) if role == ROLE_FILTER_UNASSIGNED else Device.role == role
+
+    # Fleet composition by role (unfiltered)
+    role_rows = (await db.execute(
+        select(Device.role, func.count().label("cnt")).group_by(Device.role)
+    )).all()
+    role_counts: dict[str, int] = {}
+    for row_role, cnt in role_rows:
+        role_counts[row_role or ROLE_FILTER_UNASSIGNED] = role_counts.get(row_role or ROLE_FILTER_UNASSIGNED, 0) + cnt
 
     # Use SQL aggregation for status/mode counts instead of loading all objects
     count_query = select(
@@ -452,6 +493,8 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
         Device.connection_mode,
         func.count().label("cnt"),
     ).group_by(Device.status, Device.connection_mode)
+    if (clause := _role_clause()) is not None:
+        count_query = count_query.where(clause)
     count_result = await db.execute(count_query)
     count_rows = count_result.all()
 
@@ -481,14 +524,16 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
 
     # Only load devices with versions for firmware comparison (lightweight query)
     version_query = select(
-        Device.id, Device.name, Device.identity, Device.version
+        Device.id, Device.name, Device.identity, Device.version, Device.role
     ).where(Device.version.isnot(None), Device.version != "")
+    if (clause := _role_clause()) is not None:
+        version_query = version_query.where(clause)
     version_result = await db.execute(version_query)
     version_rows = version_result.all()
 
     # Check which devices need updates
     outdated_devices = []
-    for dev_id, dev_name, dev_identity, dev_version in version_rows:
+    for dev_id, dev_name, dev_identity, dev_version, dev_role in version_rows:
         current = clean_version(dev_version)
         major = current.split(".")[0] if current else "7"
 
@@ -501,6 +546,7 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
                     identity=dev_identity,
                     current_version=current,
                     latest_version=latest_lts,
+                    role=dev_role,
                 ))
         elif latest_stable:
             if compare_versions(current, latest_stable):
@@ -510,6 +556,7 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
                     identity=dev_identity,
                     current_version=current,
                     latest_version=latest_stable,
+                    role=dev_role,
                 ))
 
     stats = DashboardStats(
@@ -523,6 +570,8 @@ async def get_dashboard_stats(db: DB, current_user: CurrentUser):
         devices_needing_update=len(outdated_devices),
         latest_stable_version=latest_stable,
         latest_lts_version=latest_lts,
+        role=role,
+        role_counts=role_counts,
     )
 
     return DashboardResponse(stats=stats, outdated_devices=outdated_devices)
@@ -680,6 +729,11 @@ async def update_device(
                 detail="Site not found",
             )
 
+    # Credential sets store already-encrypted passwords; they are applied after the
+    # encryption step below so they are not encrypted a second time.
+    preset_api_password: str | None = None
+    preset_ssh_password: str | None = None
+
     # Handle API credential set
     if "api_credential_id" in update_data:
         cred_id = update_data.pop("api_credential_id")
@@ -697,7 +751,8 @@ async def update_device(
                     detail="API credential set not found",
                 )
             update_data["api_user"] = cred.username
-            update_data["api_password"] = cred.password  # Already encrypted
+            preset_api_password = cred.encrypted_password
+            update_data.pop("api_password", None)
 
     # Handle SSH credential set
     if "ssh_credential_id" in update_data:
@@ -716,7 +771,8 @@ async def update_device(
                     detail="SSH credential set not found",
                 )
             update_data["ssh_user"] = cred.username
-            update_data["ssh_password"] = cred.password  # Already encrypted
+            preset_ssh_password = cred.encrypted_password
+            update_data.pop("ssh_password", None)
 
     # Encrypt credentials if provided, or set to None if empty string (to clear)
     if "api_password" in update_data:
@@ -739,8 +795,24 @@ async def update_device(
         else:
             update_data["snmp_community"] = None
 
+    if preset_api_password is not None:
+        update_data["api_password"] = preset_api_password
+    if preset_ssh_password is not None:
+        update_data["ssh_password"] = preset_ssh_password
+
+    # A role chosen by an operator is authoritative; clearing it re-enables inference.
+    if "role" in update_data:
+        if update_data["role"]:
+            update_data["role_source"] = "manual"
+        else:
+            update_data["role"] = None
+            update_data["role_source"] = None
+
     for field, value in update_data.items():
         setattr(device, field, value)
+
+    if "role" in update_data and update_data["role"] is None:
+        apply_inferred_role(device)
 
     await db.commit()
 
@@ -839,6 +911,7 @@ async def test_device_connection(request: Request, device_id: int, db: DB, curre
             device.version = version
         if board:
             device.board = board
+            apply_inferred_role(device)
         device.status = "online"
         device.last_seen = datetime.now(timezone.utc)
         await db.commit()
@@ -878,6 +951,7 @@ async def test_device_connection(request: Request, device_id: int, db: DB, curre
         device.identity = identity
         device.version = version
         device.board = board
+        apply_inferred_role(device)
         device.status = "online"
         device.last_seen = datetime.now(timezone.utc)
 

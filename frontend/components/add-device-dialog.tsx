@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { DEVICE_ROLES } from "@/lib/device-roles"
 import { Loader2, CheckCircle2, Terminal, Copy, Check, ExternalLink, AlertCircle, Download, Activity } from "lucide-react"
 import {
   Dialog,
@@ -51,6 +52,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
   const [name, setName] = useState("")
   const [location, setLocation] = useState("")
   const [selectedSiteId, setSelectedSiteId] = useState<number | null>(null)
+  const [selectedRole, setSelectedRole] = useState<string>("auto")
   const [sites, setSites] = useState<Site[]>([])
   const [sitesLoaded, setSitesLoaded] = useState(false)
 
@@ -207,6 +209,7 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
         name: name.trim() || undefined,
         location: location.trim() || undefined,
         site_id: selectedSiteId || undefined,
+        role: selectedRole !== "auto" ? selectedRole : undefined,
         // SNMP monitoring
         snmp_enabled: enableSnmp,
         snmp_use_custom: enableSnmp && snmpUseCustom,
@@ -1106,6 +1109,25 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">Optional site for organization</p>
+              </div>
+
+              {/* Role (optional, inferred from board when left on Auto) */}
+              <div className="grid gap-2">
+                <Label htmlFor="role">Role</Label>
+                <Select value={selectedRole} onValueChange={setSelectedRole} disabled={loading}>
+                  <SelectTrigger id="role" className="bg-background border-border">
+                    <SelectValue placeholder="Auto-detect from model" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto-detect from model</SelectItem>
+                    {DEVICE_ROLES.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Access points and CPEs open in the simplified view by default
+                </p>
               </div>
 
               {/* Error message */}

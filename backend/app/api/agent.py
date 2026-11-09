@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db, async_session_maker
 from app.models import Device, DeviceCommand, CommandStatus, PendingDevice, EnrollmentKey, ConnectionMode
 from app.core.agent_manager import agent_manager
+from app.core.device_roles import apply_inferred_role
 from app.core.rate_limiter import ws_rate_limiter
 
 from app.core.system_logger import system_logger
@@ -180,6 +181,7 @@ async def submit_heartbeat(
         device.version = data.version
     if data.board:
         device.board = data.board
+        apply_inferred_role(device)
     if data.architecture:
         device.architecture = data.architecture
 

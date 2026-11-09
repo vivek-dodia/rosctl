@@ -251,8 +251,10 @@ class ApiClient {
   }
 
   // Get dashboard statistics
-  async getDashboard(): Promise<DashboardResponse> {
-    return this.request<DashboardResponse>("/devices/dashboard");
+  // role: router | switch | ap | cpe | other | unassigned; omit for the whole fleet
+  async getDashboard(role?: string | null): Promise<DashboardResponse> {
+    const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
+    return this.request<DashboardResponse>(`/devices/dashboard${qs}`);
   }
 
   // Build WebSocket base URL from API_BASE_URL
@@ -309,6 +311,16 @@ class ApiClient {
   async getInterfaceTraffic(deviceId: number, interfaceName: string): Promise<InterfaceTrafficResponse> {
     return this.request<InterfaceTrafficResponse>(
       `/devices/${deviceId}/interface/${encodeURIComponent(interfaceName)}/traffic`
+    );
+  }
+
+  // WiFi summary (radios, SSIDs with live monitor state, clients, uplink) in one call.
+  // Routed through apiCache only for in-flight de-duplication: the key is not a
+  // `cmd:` key, so the cache assigns it no TTL and nothing is stored between polls.
+  async getWifiSummary(deviceId: number): Promise<WifiSummary> {
+    return apiCache.get(
+      `wifi:${deviceId}`,
+      () => this.request<WifiSummary>(`/devices/${deviceId}/wifi`)
     );
   }
 
@@ -796,7 +808,9 @@ export interface Device {
   serial: string | null;
   version: string | null;
   architecture: string | null;
-  device_role: string | null;
+  device_role: string | null;           // raw NetBox role name
+  role: string | null;                  // normalized: router | switch | ap | cpe | other
+  role_source: "manual" | "netbox" | "inferred" | null;
   status: "online" | "offline" | "unknown";
   last_seen: string | null;
   created_at: string;
@@ -832,6 +846,7 @@ export interface DeviceCreate {
   group?: string;
   site_id?: number;
   notes?: string;
+  role?: string;
   api_credential_id?: number;
   ssh_credential_id?: number;
   // SNMP fields
@@ -859,6 +874,7 @@ export interface DeviceUpdate {
   group?: string;
   site_id?: number | null;
   notes?: string;
+  role?: string | null;   // "" or null clears a manual role and re-enables inference
   // SNMP fields
   snmp_enabled?: boolean;
   snmp_use_custom?: boolean;
@@ -924,6 +940,8 @@ export interface DashboardStats {
   devices_needing_update: number;
   latest_stable_version: string | null;
   latest_lts_version: string | null;
+  role: string | null;                  // active filter, null = whole fleet
+  role_counts: Record<string, number>;  // fleet-wide composition; key "unassigned" for devices without a role
 }
 
 export interface DeviceUpdateInfo {
@@ -932,6 +950,7 @@ export interface DeviceUpdateInfo {
   identity: string | null;
   current_version: string | null;
   latest_version: string | null;
+  role: string | null;
 }
 
 export interface DashboardResponse {
@@ -952,6 +971,91 @@ export interface InterfaceTrafficResponse {
   success: boolean;
   data?: InterfaceTrafficData;
   error?: string;
+}
+
+// WiFi summary types (GET /devices/{id}/wifi)
+export interface WifiSecurity {
+  authentication_types: string[];
+  passphrase_set: boolean;
+  ft: boolean | null;
+}
+
+export interface WifiInterface {
+  name: string;
+  default_name: string | null;
+  mac_address: string | null;
+  radio_mac: string | null;
+  master: boolean;
+  master_interface: string | null;
+  disabled: boolean;
+  inactive: boolean | null;
+  comment: string | null;
+  ssid: string | null;
+  hide_ssid: boolean | null;
+  mode: string | null;
+  band: string | null;
+  width: string | null;
+  frequency: string | null;
+  security: WifiSecurity;
+  client_isolation: boolean | null;
+  // Live state from `monitor`; null when unavailable (e.g. agent mode)
+  state: string | null;
+  channel: string | null;
+  tx_power: number | null;
+  registered_peers: number | null;
+  authorized_peers: number | null;
+  noise_floor: number | null;
+}
+
+export interface WifiRadio {
+  radio_mac: string | null;
+  interface: string | null;
+  hw_type: string | null;
+  bands: string[];
+  current_country: string | null;
+  tx_chains: string | null;
+  rx_chains: string | null;
+  max_peers: number | null;
+}
+
+export interface WifiClient {
+  interface: string | null;
+  ssid: string | null;
+  mac_address: string | null;
+  uptime: string | null;
+  signal: number | null;
+  tx_rate: string | null;
+  rx_rate: string | null;
+  band: string | null;
+  authorized: boolean | null;
+  auth_type: string | null;
+  last_activity: string | null;
+  bytes: string | null;
+  packets: string | null;
+  comment: string | null;
+}
+
+export interface WifiUplink {
+  interface: string | null;
+  status: string | null;
+  address: string | null;
+  gateway: string | null;
+  dhcp_server: string | null;
+  expires_after: string | null;
+  link_running: boolean | null;
+}
+
+export interface WifiSummary {
+  success: boolean;
+  error: string | null;
+  package: "wifi" | "wireless" | "none";
+  capsman_enabled: boolean | null;
+  monitor_available: boolean;
+  radios: WifiRadio[];
+  interfaces: WifiInterface[];
+  clients: WifiClient[];
+  uplink: WifiUplink | null;
+  fetched_at: string | null;
 }
 
 export interface SystemOperationResponse {

@@ -23,6 +23,7 @@ from app.api.deps import get_current_user, require_admin
 from app.core.mqtt_client import mqtt_client
 from app.core.agent_manager import agent_manager
 from app.core.system_logger import system_logger
+from app.core.device_roles import apply_inferred_role, map_netbox_role
 
 router = APIRouter()
 
@@ -415,6 +416,7 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
         )
 
     # Create the device
+    _netbox_role = map_netbox_role(pending.device_role)
     device = Device(
         connection_mode=ConnectionMode.DIRECT.value,
         host=pending.ip_address,
@@ -436,6 +438,8 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
         snmp_enabled=snmp_enabled,
         netbox_id=pending.netbox_id,  # Track NetBox ID to prevent duplicate imports
         device_role=pending.device_role,
+        role=_netbox_role,
+        role_source="netbox" if _netbox_role else None,
         notes=f"Imported from NetBox. Platform: {pending.platform or 'N/A'}",
     )
     db.add(device)
@@ -511,6 +515,7 @@ async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: st
         device.version = pending.version
         device.identity = pending.identity
         device.architecture = pending.architecture
+        apply_inferred_role(device)
         device.name = name or pending.identity or pending.serial
         device.adopted_at = datetime.now(timezone.utc)
         device.status = "online"
@@ -540,6 +545,7 @@ async def _adopt_agent_device(db: AsyncSession, pending: PendingDevice, name: st
             last_seen=pending.last_seen,
             agent_metrics={"connection_type": connection_type},
         )
+        apply_inferred_role(device)
         db.add(device)
 
     await db.flush()

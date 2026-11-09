@@ -82,7 +82,12 @@ class Device(Base):
 
     # NetBox integration
     netbox_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
-    device_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    device_role: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Raw NetBox role name
+
+    # Normalized role driving UI behaviour: router | switch | ap | cpe | other
+    # role_source: manual | netbox | inferred (see app.core.device_roles)
+    role: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    role_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     # Agent metrics (from heartbeat)
     agent_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
