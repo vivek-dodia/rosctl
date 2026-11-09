@@ -9,7 +9,7 @@ import { Status } from "@/components/ui/status"
 import { useAuth } from "@/contexts/auth-context"
 import { StagingModeToggle } from "@/components/staging-mode-toggle"
 import { useStagingOptional } from "@/contexts/staging-context"
-import { roleLabel, type DeviceViewMode } from "@/lib/device-roles"
+import { roleClassLabel, roleLabel, type DeviceViewMode } from "@/lib/device-roles"
 
 interface DeviceHeaderProps {
   device: Device
@@ -29,7 +29,8 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
 
   // Display name priority: identity > name > host
   const displayName = device.identity || device.name || device.host
-  const role = roleLabel(device)
+  // NetBox role name; devices added by hand show their behaviour class instead so the header still says what it is
+  const role = roleLabel(device) ?? roleClassLabel(device)
   const showViewSwitch = viewMode !== undefined && onViewModeChange !== undefined
 
   return (

@@ -297,7 +297,7 @@ DEVICE_SORT_COLUMNS = {
     "status": Device.status,
     "last_seen": Device.last_seen,
     "created_at": Device.created_at,
-    "role": func.lower(func.coalesce(Device.device_role, Device.role)),
+    "role": func.lower(Device.device_role),
     "board": Device.board,
     "version": Device.version,
     "site": func.lower(Site.name),
@@ -305,18 +305,38 @@ DEVICE_SORT_COLUMNS = {
 }
 DEVICE_LIST_MAX_LIMIT = 200
 
-# What the UI shows and filters as "role": the exact NetBox role name when the device has one
-# (or the Kea import's label), else the normalized class set by hand or inferred from the board.
-# The normalized `role` column stays the behaviour switch (Simple view, ping cadence, Kea checks).
-DISPLAY_ROLE = func.coalesce(Device.device_role, Device.role)
+# What the UI shows and filters as "role": the device's NetBox role name, exactly as set in NetBox
+# (Kea imports carry "Access Point"/"CPE" there). Devices with no NetBox role form one bucket,
+# "unassigned". The normalized `role` column is never shown; it only drives behaviour (Simple
+# view, ping cadence, Kea checks). Matching is case-insensitive so a role renamed in NetBox does
+# not split into two entries while older devices still carry the previous spelling.
+DISPLAY_ROLE = func.nullif(func.trim(Device.device_role), "")
 ROLE_FILTER_UNASSIGNED = "unassigned"
 
 
 def display_role_filter(value: str):
-    """SQL condition for a display-role filter value; 'unassigned' = neither a NetBox role nor a class."""
+    """SQL condition for a display-role filter value; 'unassigned' = no NetBox role."""
     if value == ROLE_FILTER_UNASSIGNED:
         return DISPLAY_ROLE.is_(None)
     return func.lower(DISPLAY_ROLE) == value.strip().lower()
+
+
+def merge_role_counts(rows) -> dict[str, int]:
+    """
+    (device_role, count) rows → {display name: count}, folding case variants together. The
+    spelling with the most devices wins (ties: alphabetical) so the label is the current one.
+    """
+    by_key: dict[str, dict[str, int]] = {}
+    for name, count in rows:
+        key = (name or "").strip().lower() or ROLE_FILTER_UNASSIGNED
+        label = (name or "").strip() or ROLE_FILTER_UNASSIGNED
+        by_key.setdefault(key, {})
+        by_key[key][label] = by_key[key].get(label, 0) + int(count)
+    merged: dict[str, int] = {}
+    for variants in by_key.values():
+        label = sorted(variants.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        merged[label] = sum(variants.values())
+    return merged
 
 
 @router.get("", response_model=DeviceList)
@@ -363,7 +383,7 @@ async def list_devices(
     role_rows = (await db.execute(
         select(DISPLAY_ROLE, func.count()).where(Device.id.in_(view_ids)).group_by(DISPLAY_ROLE)
     )).all()
-    role_counts = {(r or ROLE_FILTER_UNASSIGNED): int(n) for r, n in role_rows}
+    role_counts = merge_role_counts(role_rows)
 
     query = base
     if role:
@@ -557,9 +577,7 @@ async def get_dashboard_stats(
     role_rows = (await db.execute(
         select(DISPLAY_ROLE, func.count().label("cnt")).group_by(DISPLAY_ROLE)
     )).all()
-    role_counts: dict[str, int] = {}
-    for row_role, cnt in role_rows:
-        role_counts[row_role or ROLE_FILTER_UNASSIGNED] = role_counts.get(row_role or ROLE_FILTER_UNASSIGNED, 0) + cnt
+    role_counts = merge_role_counts(role_rows)
 
     # Use SQL aggregation for status/mode counts instead of loading all objects
     count_query = select(

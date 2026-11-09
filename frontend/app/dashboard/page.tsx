@@ -41,14 +41,10 @@ const ROLE_ICONS: Record<string, React.ElementType> = {
 }
 
 /** Plural label for the filter chips and headings */
+// Roles are the NetBox role names as-is; only the two pseudo-filters get their own text
 const ROLE_PLURAL: Record<string, string> = {
   all: "All devices",
-  router: "Routers",
-  switch: "Switches",
-  ap: "Access Points",
-  cpe: "CPEs",
-  other: "Other",
-  unassigned: "Unassigned",
+  unassigned: "No NetBox role",
 }
 
 /** Heading text for a filter: plural for the normalized classes, the NetBox role name as-is otherwise */
