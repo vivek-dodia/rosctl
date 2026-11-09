@@ -1,7 +1,7 @@
 """Per-prefix DHCP usage snapshot: NetBox CGNAT prefixes joined with Kea active leases."""
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -24,6 +24,11 @@ class KeaPrefix(Base):
     role_slug: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str | None] = mapped_column(String(50), nullable=True)  # NetBox prefix status
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Parent / container prefixes (NetBox status "container" or has child prefixes). Leases are
+    # attributed to their most specific prefix, so these only hold leases outside every child,
+    # and they are kept out of the page totals.
+    is_container: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    vlan: Mapped[str | None] = mapped_column(String(100), nullable=True)  # e.g. "000007.055.vlanCX (1055)"
 
     # Usage snapshot
     total_addresses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # usable hosts in the prefix

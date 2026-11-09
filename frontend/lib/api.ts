@@ -1337,6 +1337,8 @@ export interface KeaPrefix {
   role_slug: string | null;
   status: string | null;
   description: string | null;
+  vlan: string | null;        // e.g. "000007.055.vlanCX (1055)" — carries the facility code
+  is_container: boolean;      // parent prefix; excluded from totals
   total_addresses: number;
   active_leases: number;
   mikrotik_leases: number;

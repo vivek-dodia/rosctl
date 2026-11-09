@@ -20,6 +20,8 @@ class KeaPrefixResponse(BaseModel):
     role_slug: str | None
     status: str | None
     description: str | None
+    vlan: str | None
+    is_container: bool  # parent / container prefix; leases counted only where no child matched; excluded from totals
     total_addresses: int
     active_leases: int
     mikrotik_leases: int
@@ -71,6 +73,8 @@ async def list_kea_prefixes(db: DB, current_user: CurrentUser):
             role_slug=r.role_slug,
             status=r.status,
             description=r.description,
+            vlan=r.vlan,
+            is_container=r.is_container,
             total_addresses=r.total_addresses,
             active_leases=r.active_leases,
             mikrotik_leases=r.mikrotik_leases,
@@ -80,21 +84,23 @@ async def list_kea_prefixes(db: DB, current_user: CurrentUser):
         for r in rows
     ]
 
-    site_names = {r.site_name for r in rows if r.site_name}
-    sites_with_leases = {r.site_name for r in rows if r.site_name and r.active_leases > 0}
-    total_addresses = sum(r.total_addresses for r in rows)
-    active = sum(r.active_leases for r in rows)
+    # Totals cover the leaf pools only; container/parent prefixes would double count the address space
+    leaves = [r for r in rows if not r.is_container]
+    site_names = {r.site_name for r in leaves if r.site_name}
+    sites_with_leases = {r.site_name for r in leaves if r.site_name and r.active_leases > 0}
+    total_addresses = sum(r.total_addresses for r in leaves)
+    active = sum(r.active_leases for r in rows)  # every lease is counted exactly once (longest match)
     synced = [r.last_synced_at for r in rows if r.last_synced_at]
 
     return KeaPrefixesResponse(
         summary=KeaPrefixSummary(
-            prefixes=len(rows),
+            prefixes=len(leaves),
             sites=len(site_names),
             sites_with_leases=len(sites_with_leases),
             total_addresses=total_addresses,
             active_leases=active,
             mikrotik_leases=sum(r.mikrotik_leases for r in rows),
-            utilization=_pct(active, total_addresses),
+            utilization=_pct(sum(r.active_leases for r in leaves), total_addresses),
             last_synced_at=max(synced) if synced else None,
         ),
         prefixes=prefixes,
