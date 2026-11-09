@@ -55,7 +55,14 @@ The frontend proxies `/api/*` to `BACKEND_URL` through Next.js rewrites, so a re
 git pull
 docker compose pull
 docker compose up -d
-docker compose exec backend alembic upgrade head    # when the release includes schema changes
+# Schema migrations run automatically when the backend container starts (docker-entrypoint.sh);
+# set SKIP_MIGRATIONS=1 on the backend service to run them yourself instead:
+# docker compose exec backend alembic upgrade head
+#
+# A database that was created by an older release's startup create_all (never migrated with
+# Alembic) has no alembic_version table; the entrypoint refuses to start and tells you to stamp
+# it first:  docker compose exec backend alembic stamp <revision matching your schema>
+# then restart. Databases that have run `alembic upgrade head` at least once need nothing.
 ```
 
 Startup runs `create_all`, which creates new tables but does not alter existing ones. If the backend logs SQLAlchemy errors about missing columns, run the migration command above.
