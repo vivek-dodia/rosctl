@@ -226,6 +226,39 @@ async def _get_setting(db: AsyncSession, key: str, default: str = "") -> str:
     return setting.value if setting else default
 
 
+DEFAULT_CREDENTIAL_NAME = "admin"
+
+
+def choose_default_credential(configured_id: str | None, sets: list, kind: str, prefer_name: str | None = None):
+    """
+    Pick the credential set adoption should use for ``kind`` ("api" or "ssh"), in order:
+
+    1. the configured ``<source>_default_<kind>_credential_id`` when it names a set of that kind;
+    2. a set of that kind with the same name as the chosen API set (``prefer_name``), so an
+       "admin" API set pairs with the "admin" SSH set;
+    3. a set of that kind named "admin";
+    4. the only set of that kind, when exactly one exists.
+
+    Returns (set or None, reason) — the reason is logged so an unexpected fallback is visible.
+    """
+    of_kind = [s for s in sets if s.credential_type == kind]
+    if configured_id and str(configured_id).strip().isdigit():
+        wanted = int(str(configured_id).strip())
+        for s in of_kind:
+            if s.id == wanted:
+                return s, "configured default"
+    if prefer_name:
+        for s in of_kind:
+            if s.name.strip().lower() == prefer_name.strip().lower():
+                return s, f"set named like the API set ('{s.name}')"
+    for s in of_kind:
+        if s.name.strip().lower() == DEFAULT_CREDENTIAL_NAME:
+            return s, f"'{DEFAULT_CREDENTIAL_NAME}' set"
+    if len(of_kind) == 1:
+        return of_kind[0], f"only {kind.upper()} set saved ('{of_kind[0].name}')"
+    return None, ("no configured default and no 'admin' set" if of_kind else f"no {kind.upper()} credential sets saved")
+
+
 async def _get_or_create_site(db: AsyncSession, site_name: str) -> Site | None:
     """Get or create a site by name."""
     if not site_name:
@@ -366,6 +399,13 @@ async def _adopt_direct_device(db: AsyncSession, pending: PendingDevice, name: s
     snmp_enabled = await _get_setting(db, f"{source}_default_snmp_enabled", "false") == "true"
     terminal_enabled = await _get_setting(db, f"{source}_default_terminal_enabled", "true") == "true"
 
+    # Credential sets (kept encrypted — the Device model stores encrypted passwords). Each kind
+    # falls back from the configured default to the "admin" set, so adoption always ends up with
+    # usable API *and* SSH credentials when such sets exist; see choose_default_credential.
+    all_sets = list((await db.execute(select(CredentialSet))).scalars().all())
+    api_cred, api_reason = choose_default_credential(api_credential_id, all_sets, "api")
+    ssh_cred, ssh_reason = choose_default_credential(ssh_credential_id, all_sets, "ssh", prefer_name=api_cred.name if api_cred else None)
+
     await system_logger.info(
         category="enrollment",
         message=f"Adopting {source_label} device: {device_label} (IP: {pending.ip_address})",
@@ -375,88 +415,31 @@ async def _adopt_direct_device(db: AsyncSession, pending: PendingDevice, name: s
             "platform": pending.platform,
             "netbox_site": pending.netbox_site_name,
             "settings": {
-                "api_credential_id": api_credential_id or "not set",
-                "ssh_credential_id": ssh_credential_id or "not set",
+                "api_credential": f"{api_cred.name} ({api_cred.username}) via {api_reason}" if api_cred else f"none ({api_reason})",
+                "ssh_credential": f"{ssh_cred.name} ({ssh_cred.username}) via {ssh_reason}" if ssh_cred else f"none ({ssh_reason})",
                 "snmp_enabled": snmp_enabled,
                 "terminal_enabled": terminal_enabled,
             },
         },
     )
 
-    # Get credentials if specified (keep encrypted - Device model expects encrypted passwords)
-    api_user = None
-    api_password_encrypted = None
-    ssh_user = None
-    ssh_password_encrypted = None
+    api_user = api_cred.username if api_cred else None
+    api_password_encrypted = api_cred.encrypted_password if api_cred else None
+    ssh_user = ssh_cred.username if ssh_cred else None
+    ssh_password_encrypted = ssh_cred.encrypted_password if ssh_cred else None
 
-    if api_credential_id:
-        try:
-            cred_result = await db.execute(
-                select(CredentialSet).where(
-                    and_(
-                        CredentialSet.id == int(api_credential_id),
-                        CredentialSet.credential_type == "api"
-                    )
-                )
-            )
-            cred = cred_result.scalar_one_or_none()
-            if cred:
-                api_user = cred.username
-                api_password_encrypted = cred.encrypted_password  # Keep encrypted
-                await system_logger.info(
-                    category="enrollment",
-                    message=f"Resolved API credential set '{cred.name}' (user: {api_user}) for {device_label}",
-                    details={"credential_id": cred.id, "credential_name": cred.name, "username": api_user},
-                )
-            else:
-                await system_logger.warning(
-                    category="enrollment",
-                    message=f"API credential set (id={api_credential_id}) not found or type mismatch for {device_label}",
-                    details={"credential_id": api_credential_id, "expected_type": "api"},
-                )
-        except (ValueError, Exception) as e:
-            await system_logger.error(
-                category="enrollment",
-                message=f"Failed to load API credential for {device_label}: {e}",
-                details={"credential_id": api_credential_id, "error": str(e)},
-            )
-    else:
+    if api_credential_id and api_reason != "configured default":
         await system_logger.warning(
             category="enrollment",
-            message=f"No default API credential configured — {device_label} will have no API credentials",
+            message=f"Configured default API credential set (id={api_credential_id}) not found or not an API set; used {api_reason} for {device_label}",
+            details={"credential_id": api_credential_id, "expected_type": "api"},
         )
-
-    if ssh_credential_id:
-        try:
-            cred_result = await db.execute(
-                select(CredentialSet).where(
-                    and_(
-                        CredentialSet.id == int(ssh_credential_id),
-                        CredentialSet.credential_type == "ssh"
-                    )
-                )
-            )
-            cred = cred_result.scalar_one_or_none()
-            if cred:
-                ssh_user = cred.username
-                ssh_password_encrypted = cred.encrypted_password  # Keep encrypted
-                await system_logger.info(
-                    category="enrollment",
-                    message=f"Resolved SSH credential set '{cred.name}' (user: {ssh_user}) for {device_label}",
-                    details={"credential_id": cred.id, "credential_name": cred.name, "username": ssh_user},
-                )
-            else:
-                await system_logger.warning(
-                    category="enrollment",
-                    message=f"SSH credential set (id={ssh_credential_id}) not found or type mismatch for {device_label}",
-                    details={"credential_id": ssh_credential_id, "expected_type": "ssh"},
-                )
-        except (ValueError, Exception) as e:
-            await system_logger.error(
-                category="enrollment",
-                message=f"Failed to load SSH credential for {device_label}: {e}",
-                details={"credential_id": ssh_credential_id, "error": str(e)},
-            )
+    if ssh_credential_id and ssh_reason != "configured default":
+        await system_logger.warning(
+            category="enrollment",
+            message=f"Configured default SSH credential set (id={ssh_credential_id}) not found or not an SSH set; used {ssh_reason} for {device_label}",
+            details={"credential_id": ssh_credential_id, "expected_type": "ssh"},
+        )
 
     if not api_user or not api_password_encrypted:
         await system_logger.warning(

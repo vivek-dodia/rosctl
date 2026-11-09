@@ -116,7 +116,7 @@ The NetBox role name becomes the device's normalized role (`router | switch | ap
 
 The status and platform filters decide what gets **imported**; they do not limit what gets **refreshed**. Every sync also re-reads adopted devices the filtered fetch did not return (by `netbox_id`, any status or platform) and links devices that were added by hand to their NetBox entry by exact name (case-insensitive), so `device_role` and the NetBox lifecycle status (`devices.netbox_status`, shown as a badge when not `active`) always reflect NetBox — a role renamed in NetBox, or a device moved to *decommissioning*, shows up on the next sync.
 
-Adopting a NetBox device creates a **direct-mode** device with `host = ip_address`, the default API/SSH credential sets, SNMP and terminal defaults from Settings, a site created or matched from `netbox_site_name`, and `location` from `netbox_location`. Identity, version, board and the hardware serial are then fetched from the router (the serial replaces the synthetic `netbox_<id>` so the `/resource` identity guard can verify the device).
+Adopting a NetBox device creates a **direct-mode** device with `host = ip_address`, the default API/SSH credential sets (the configured `netbox_default_*` sets; when unset, the sets named **admin**, or the only saved set of that type — the choice is written to the `enrollment` system log), SNMP and terminal defaults from Settings, a site created or matched from `netbox_site_name`, and `location` from `netbox_location`. Identity, version, board and the hardware serial are then fetched from the router (the serial replaces the synthetic `netbox_<id>` so the `/resource` identity guard can verify the device).
 
 ## Kea DHCP: addresses for access points
 

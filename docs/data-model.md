@@ -202,7 +202,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `netbox_status_filter` | `active` | comma-separated |
 | `netbox_platform_filter` | `""` | |
 | `netbox_sync_interval` | `30` | minutes |
-| `netbox_default_api_credential_id`, `netbox_default_ssh_credential_id` | `""` | |
+| `netbox_default_api_credential_id`, `netbox_default_ssh_credential_id` | `""` | Empty = fall back to the credential set named **admin** of that type (SSH first tries the set named like the chosen API set), or the only saved set of that type |
 | `netbox_default_snmp_enabled` | `false` | |
 | `netbox_default_terminal_enabled` | `true` | |
 | `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL |
@@ -214,7 +214,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `kea_netbox_prefix_role` | `""` | NetBox IPAM role slug of the per-site CGNAT prefixes measured for the Kea DHCP Leases page; empty disables it |
 | `kea_subnet_filter` | `""` | Comma-separated CIDRs / Kea subnet IDs |
 | `kea_ap_hostname_pattern`, `kea_cpe_hostname_pattern` | `""` | Fallback discovery regexes for hosts not in NetBox |
-| `kea_default_api_credential_id`, `kea_default_ssh_credential_id`, `kea_default_site_id` | `""` | Applied when adopting `kea`-sourced devices |
+| `kea_default_api_credential_id`, `kea_default_ssh_credential_id`, `kea_default_site_id` | `""` | Applied when adopting `kea`-sourced devices; credentials fall back like the NetBox ones (the **admin** sets, or the only set of that type) |
 | `kea_default_snmp_enabled`, `kea_default_terminal_enabled` | `false`, `true` | |
 | `visible_menus` | `""` | JSON list; empty = all menus visible |
 
