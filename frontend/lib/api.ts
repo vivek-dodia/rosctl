@@ -376,9 +376,15 @@ class ApiClient {
   }
 
   // Enrollment - Pending Devices
-  async getPendingDevices(): Promise<PendingDevice[]> {
-    const result = await this.request<PendingDeviceList>("/enrollment/pending");
-    return result.devices;
+  // Paginated, with optional source ("netbox" | "kea" | "agent") and free-text search
+  async getPendingDevices(params: { skip?: number; limit?: number; source?: string; search?: string } = {}): Promise<PendingDeviceList> {
+    const qs = new URLSearchParams();
+    if (params.skip) qs.set("skip", String(params.skip));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.source && params.source !== "all") qs.set("source", params.source);
+    if (params.search) qs.set("search", params.search);
+    const query = qs.toString();
+    return this.request<PendingDeviceList>(`/enrollment/pending${query ? `?${query}` : ""}`);
   }
 
   async adoptDevice(serial: string, data?: AdoptDeviceRequest): Promise<AdoptedDevice> {
@@ -1127,6 +1133,7 @@ export interface PendingDevice {
   // Import-source fields
   source: "agent" | "netbox" | "kea";
   mac_address: string | null;   // Kea: lease MAC
+  ip_source: "netbox" | "kea" | null;  // "kea" when the address was resolved from a lease
   netbox_id: number | null;
   netbox_url: string | null;
   ip_address: string | null;

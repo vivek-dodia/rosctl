@@ -2,10 +2,12 @@
 import asyncio
 import logging
 import time
+import weakref
 from collections import defaultdict
 from typing import NamedTuple
 
 from fastapi import WebSocket
+from starlette.websockets import WebSocketState
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -63,8 +65,11 @@ class WebSocketRateLimiter:
 
         # Track connection attempts: IP -> list of float timestamps
         self._attempts: dict[str, list[float]] = defaultdict(list)
-        # Track active connections: IP -> count
-        self._active: dict[str, int] = defaultdict(int)
+        # Track active connections: IP -> the WebSocket objects admitted for it.
+        # Held weakly and filtered by connection state, so a handler that returns early
+        # (auth failure, unknown device, ...) without calling connection_closed() cannot
+        # leak a slot and eventually lock the IP out.
+        self._active: dict[str, weakref.WeakSet] = defaultdict(weakref.WeakSet)
         # Lock for thread-safe operations
         self._lock = asyncio.Lock()
         # Cleanup task
@@ -114,11 +119,12 @@ class WebSocketRateLimiter:
                 if ts > window_start
             ]
 
-            # Check concurrent connections
-            if self._active[ip] >= self.max_concurrent_per_ip:
+            # Check concurrent connections (only sockets that are still open count)
+            active_count = self._live_count(ip)
+            if active_count >= self.max_concurrent_per_ip:
                 logger.warning(
                     f"WebSocket rate limit: too many concurrent connections from {ip} "
-                    f"({self._active[ip]}/{self.max_concurrent_per_ip})"
+                    f"({active_count}/{self.max_concurrent_per_ip})"
                 )
                 return False, "Too many concurrent connections"
 
@@ -130,19 +136,39 @@ class WebSocketRateLimiter:
                 )
                 return False, "Too many connection attempts"
 
-            # Record this attempt and increment active count
+            # Record this attempt and the admitted socket
             self._attempts[ip].append(now)
-            self._active[ip] += 1
+            self._active[ip].add(websocket)
 
             return True, "OK"
 
+    @staticmethod
+    def _is_open(websocket: WebSocket) -> bool:
+        return (
+            websocket.client_state != WebSocketState.DISCONNECTED
+            and websocket.application_state != WebSocketState.DISCONNECTED
+        )
+
+    def _live_count(self, ip: str) -> int:
+        """Number of admitted sockets for an IP that are still open; prunes closed ones."""
+        sockets = self._active.get(ip)
+        if not sockets:
+            return 0
+        for ws in list(sockets):
+            if not self._is_open(ws):
+                sockets.discard(ws)
+        return len(sockets)
+
     async def connection_closed(self, websocket: WebSocket):
-        """Called when a WebSocket connection is closed."""
+        """Called when a WebSocket connection is closed (handlers call this in their finally)."""
         ip = self._get_client_ip(websocket)
 
         async with self._lock:
-            if self._active[ip] > 0:
-                self._active[ip] -= 1
+            sockets = self._active.get(ip)
+            if sockets is not None:
+                sockets.discard(websocket)
+                if not sockets:
+                    del self._active[ip]
 
     async def _cleanup_loop(self):
         """Periodically clean up old connection attempt records."""
@@ -163,10 +189,10 @@ class WebSocketRateLimiter:
                         if not self._attempts[ip]:
                             del self._attempts[ip]
 
-                    # Clean zero active counts
+                    # Drop closed sockets and empty IPs
                     for ip in list(self._active.keys()):
-                        if self._active[ip] <= 0:
-                            del self._active[ip]
+                        if self._live_count(ip) == 0:
+                            self._active.pop(ip, None)
 
             except asyncio.CancelledError:
                 break
@@ -187,7 +213,7 @@ class WebSocketRateLimiter:
         """Get current rate limiter statistics."""
         return {
             "tracked_ips": len(self._attempts),
-            "active_connections": dict(self._active),
+            "active_connections": {ip: self._live_count(ip) for ip in list(self._active.keys())},
             "recent_attempts": {ip: len(attempts) for ip, attempts in self._attempts.items()},
         }
 

@@ -155,6 +155,11 @@ class PendingDevice(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    @property
+    def ip_source(self) -> str | None:
+        """Where ip_address came from: 'netbox', 'kea' (lease lookup) or None."""
+        return (self.payload or {}).get("ip_source")
+
 
 class EnrollmentKey(Base):
     """Enrollment keys for device adoption."""

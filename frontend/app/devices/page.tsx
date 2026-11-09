@@ -53,6 +53,13 @@ function DevicesContent() {
     localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(columns))
   }, [])
 
+  // Debounce the search box so typing does not fire a request per keystroke
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300)
+    return () => clearTimeout(handle)
+  }, [searchQuery])
+
   const fetchDevices = useCallback(async (showLoading = true) => {
     try {
       if (showLoading) setLoading(true)
@@ -60,7 +67,7 @@ function DevicesContent() {
       const result = await api.getDevices({
         status_filter: statusFilter !== "all" ? statusFilter : undefined,
         site_id: siteFilter ?? undefined,
-        search: searchQuery || undefined,
+        search: debouncedSearch || undefined,
       })
       setDevices(result.devices)
     } catch (err) {
@@ -68,7 +75,7 @@ function DevicesContent() {
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, siteFilter, searchQuery])
+  }, [statusFilter, siteFilter, debouncedSearch])
 
   const fetchSites = useCallback(async () => {
     try {

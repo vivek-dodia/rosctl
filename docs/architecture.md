@@ -149,7 +149,7 @@ Holds the map `serial → AgentConnection` for connected container agents, each 
 
 Writes to both the Python logger and the `system_logs` table. Entries are buffered and flushed every 5 seconds or every 50 entries. Categories: `health_check`, `connection`, `command`, `agent`, `auth`, `device`, `backup`, `enrollment`, `settings`, `user`, `staging`, `netbox`, `romon`.
 
-The Python logger also writes `backend/rosctl.log` with no rotation. At `LOG_LEVEL=DEBUG` (the compose default) this file grows quickly; see [Deployment](deployment.md#logs).
+The Python logger also writes `backend/rosctl.log`, rotated at 50 MB with five backups kept. The `app` loggers follow `LOG_LEVEL`; see [Deployment](deployment.md#logs).
 
 ## Frontend layout
 
@@ -206,7 +206,7 @@ frontend/
 
    Identical in-flight requests are de-duplicated. Any successful `resourceAction` invalidates the device's cache; refresh buttons bypass it.
 
-4. Sections poll with `useAutoRefresh` (1 s for clock and traffic charts, 5 s for health/logs/connections, 10–60 s otherwise). Device-status polling on the list and detail pages pauses while the tab is hidden; section polling does not.
+4. Sections poll with `useAutoRefresh` (1 s for clock and traffic charts, 5 s for health/logs/connections, 10–60 s otherwise). All polling — device status and sections alike — pauses while the tab is hidden and refreshes once when it becomes visible again.
 
 ### Staging in the UI
 
