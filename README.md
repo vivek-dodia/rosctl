@@ -7,7 +7,7 @@ RouterOS fleet management controller — manage your MikroTik devices from one w
 ## What it does
 
 - **Three ways to reach a router** — direct API/SSH from the controller; a RouterOS-script agent over MQTT for routers behind NAT that only have the `iot` package; or a ~5 MB Go agent running in a RouterOS container with a persistent WebSocket for full features. [Details →](docs/connection-modes.md)
-- **Device inventory** with sites, tags, encrypted credentials, saved credential sets, NetBox import, and a Cmd+K global search.
+- **Device inventory** with sites, tags, encrypted credentials, saved credential sets, NetBox import (with Kea DHCP resolving addresses for DHCP-addressed access points), and a Cmd+K global search.
 - **Live device workspace** — 100+ sections covering interfaces, bridges, VLANs, IP, firewall, routing, VPN, hotspot, switch, system and tools, each with overview dashboards and auto-refresh. Neighbor topology graph, MAC trace across DHCP/ARP/bridge/neighbor tables, MAC vendor lookup.
 - **Configuration management** — add/set/remove/enable/disable on a whitelist of RouterOS resources, with device-identity verification before every write.
 - **Configuration staging** — queue changes for review; superusers approve, reject and execute in dependency order, optionally requiring a different approver.

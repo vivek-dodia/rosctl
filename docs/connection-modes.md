@@ -112,4 +112,25 @@ With NetBox enabled in Settings, the NetBox scheduler imports devices as pending
 | `device_role` | `device_role` |
 | `url` | `netbox_url` |
 
-Adopting a NetBox device creates a **direct-mode** device with `host = ip_address`, the default API/SSH credential sets, SNMP and terminal defaults from Settings, a site created or matched from `netbox_site_name`, and `location` from `netbox_location`. Identity, version and board are then fetched from the router.
+Adopting a NetBox device creates a **direct-mode** device with `host = ip_address`, the default API/SSH credential sets, SNMP and terminal defaults from Settings, a site created or matched from `netbox_site_name`, and `location` from `netbox_location`. Identity, version, board and the hardware serial are then fetched from the router (the serial replaces the synthetic `netbox_<id>` so the `/resource` identity guard can verify the device).
+
+## Kea DHCP: addresses for access points
+
+Access points are documented in NetBox (name, role, site) but get their management address from DHCP, so NetBox has no primary IP for them. The Kea integration (**Settings → Kea DHCP Integration**) resolves that from Kea's lease table through the Kea Control Agent (`kea-ctrl-agent`, no authentication; the `lease_cmds` hook must be loaded in `kea-dhcp4`).
+
+The rule is deliberately narrow: **a NetBox device is looked up in Kea only if it is `active`, has the configured NetBox access-point role (`kea_netbox_role`, default "Access Point"), and has no primary IP.** Routers and switches that merely lack a primary IP are never looked up, and when nothing needs resolving the sync does not contact Kea at all.
+
+Every `kea_sync_interval` minutes (default 15), or on **Fetch Now**:
+
+1. Active, unexpired IPv4 leases are fetched (`lease4-get-page`, falling back to `lease4-get-all`), optionally limited by `kea_subnet_filter` (CIDRs or Kea subnet IDs).
+2. For each qualifying NetBox pending device, the lease whose hostname equals the NetBox device name supplies `ip_address` and `mac_address` on the pending row (the vendor is filled from the OUI database). The row keeps its NetBox badge, site and role; it simply becomes adoptable.
+3. Adopted NetBox access points are tracked by lease MAC: when the lease moves, `host` is updated and a `kea` system-log entry is written. The NetBox sync never overwrites a Kea-supplied address with an empty `primary_ip`.
+4. Optionally, leases whose hostname matches `kea_ap_hostname_pattern` / `kea_cpe_hostname_pattern` and belong to no NetBox device become `source="kea"` pending devices with that role — the path for CPEs, which are not documented in NetBox.
+
+Kea-sourced pending devices adopt like NetBox ones (`kea_default_*` credential sets, SNMP/terminal defaults, `kea_default_site_id`), with the role from the hostname match marked `role_source="kea"` so board inference never overrides it. **Load roles from NetBox** in Settings fills the role dropdown from `/api/dcim/device-roles/` so the exact role name is used.
+
+### Kea DHCP Leases page
+
+Every site has a CGNAT prefix in NetBox carrying a dedicated IPAM role, and Kea hands out addresses from it. With `kea_netbox_prefix_role` set (Settings → Kea DHCP Integration → **Load prefix roles from NetBox**), each Kea sync fetches those prefixes (`/api/ipam/prefixes/?role=<slug>`, site from `site` or a site `scope`), counts active unexpired leases inside each prefix (all leases, independent of `kea_subnet_filter`), and stores one `kea_prefixes` row per prefix: usable addresses, active leases, MikroTik-vendor leases (OUI lookup; likely CPEs), utilization and sync time. Prefixes that lose the role in NetBox disappear from the page on the next sync.
+
+**Kea DHCP** in the sidebar shows the snapshot: summary tiles and a per-site table with a utilization bar. Sites not yet migrated to DHCP show zero leases, so the page is useful while the migration is in progress. Nothing on this page queries Kea live.

@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `024`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`). Startup also runs `create_all`, which creates missing tables but never alters existing ones, so run `alembic upgrade head` after upgrades.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `026`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`). Startup also runs `create_all`, which creates missing tables but never alters existing ones, so run `alembic upgrade head` after upgrades.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 
@@ -23,7 +23,8 @@ Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security
 | staging_require_different_approver | bool, default false | |
 | netbox_id (unique), device_role | | NetBox import; `device_role` is the raw NetBox role name |
 | role | varchar(20), indexed | Normalized: `router`, `switch`, `ap`, `cpe`, `other`; null = unassigned. Drives the Simple/Advanced device view and the dashboard filter |
-| role_source | varchar(20) | `manual` (set in Add/Edit Device), `netbox` (mapped from `device_role`), `inferred` (from board name). Manual and NetBox values are never overwritten by inference |
+| role_source | varchar(20) | `manual` (set in Add/Edit Device), `netbox` (mapped from `device_role`), `kea` (hostname pattern at import), `inferred` (from board name). Manual, NetBox and Kea values are never overwritten by inference |
+| mac_address | varchar(17), indexed | Management MAC from the Kea lease. Set on adoption of Kea-resolved devices; the Kea sync uses it to follow the device when its lease address changes |
 | status | varchar(20) | `online`, `offline`, `unknown` |
 | last_seen | timestamp | Reset by heartbeats and successful checks |
 | agent_metrics | jsonb | Last heartbeat payload |
@@ -44,9 +45,10 @@ Relationships: `backups` and `staged_changes` cascade on delete; `site`.
 | Column | Notes |
 |--------|-------|
 | serial (unique), enrollment_key, org_id | |
-| source | `agent` or `netbox` |
+| source | `agent`, `netbox` or `kea` |
 | board, version, identity, architecture | |
-| payload | jsonb; container agents set `connection_type="websocket"` |
+| mac_address | Lease MAC for Kea-resolved rows (NetBox APs and `kea` discoveries) |
+| payload | jsonb; container agents set `connection_type="websocket"`; NetBox rows carry `netbox_status`; Kea-resolved rows carry `ip_source="kea"`, lease details and (for `kea` rows) `role` |
 | netbox_id (unique), netbox_url, ip_address, platform, netbox_site_name, netbox_location, device_role | NetBox import |
 | first_seen, last_seen | |
 
@@ -114,6 +116,20 @@ Cached result of the last RoMON discovery per gateway device.
 
 Unique on `(device_id, address)`. Each discovery deletes and re-inserts the gateway's peers.
 
+## kea_prefixes
+
+Per-prefix DHCP usage snapshot for the Kea DHCP Leases page; rewritten on every Kea sync.
+
+| Column | Notes |
+|--------|-------|
+| netbox_prefix_id | unique; the NetBox prefix |
+| prefix | CIDR |
+| site_name, site_id | NetBox site name; `site_id` links to a rosctl site with the same name when one exists (SET NULL) |
+| role_slug, status, description | from NetBox |
+| total_addresses | usable hosts (network and broadcast excluded below /31) |
+| active_leases, mikrotik_leases | active unexpired Kea leases inside the prefix; MikroTik by vendor OUI |
+| last_synced_at | |
+
 ## users
 
 `id`, `uuid`, `username` (unique), `email` (unique), `password_hash` (bcrypt), `role` (`superuser`, `admin`, `viewer`), `is_active`, `permission_set_id` (FK), `password_changed_at`, `created_at`, `updated_at`.
@@ -148,13 +164,22 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `netbox_default_api_credential_id`, `netbox_default_ssh_credential_id` | `""` | |
 | `netbox_default_snmp_enabled` | `false` | |
 | `netbox_default_terminal_enabled` | `true` | |
+| `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL (no auth) |
+| `kea_sync_interval` | `15` | minutes |
+| `kea_match_netbox` | `true` | Resolve addresses for NetBox access points |
+| `kea_netbox_role` | `Access Point` | Required NetBox role for the match; empty disables it |
+| `kea_netbox_prefix_role` | `""` | NetBox IPAM role slug of the per-site CGNAT prefixes measured for the Kea DHCP Leases page; empty disables it |
+| `kea_subnet_filter` | `""` | Comma-separated CIDRs / Kea subnet IDs |
+| `kea_ap_hostname_pattern`, `kea_cpe_hostname_pattern` | `""` | Fallback discovery regexes for hosts not in NetBox |
+| `kea_default_api_credential_id`, `kea_default_ssh_credential_id`, `kea_default_site_id` | `""` | Applied when adopting `kea`-sourced devices |
+| `kea_default_snmp_enabled`, `kea_default_terminal_enabled` | `false`, `true` | |
 | `visible_menus` | `""` | JSON list; empty = all menus visible |
 
 ## system_logs
 
 `id`, `level` (`debug`…`critical`), `category`, `message`, `details` (jsonb), `device_id` (SET NULL), `user_id` (SET NULL), `created_at`. Indexed on `created_at`, `(level, created_at)`, `(category, created_at)`, `(device_id, created_at)`.
 
-Categories: `health_check`, `connection`, `command`, `agent`, `auth`, `device`, `backup`, `enrollment`, `settings`, `user`, `staging`, `netbox`, `romon`.
+Categories: `health_check`, `connection`, `command`, `agent`, `auth`, `device`, `backup`, `enrollment`, `settings`, `user`, `staging`, `netbox`, `kea`, `romon`.
 
 ## audit_logs
 
@@ -176,6 +201,7 @@ Not to be confused with user roles above. `backend/app/core/device_roles.py` set
 
 1. **manual** — chosen in Add/Edit Device (`role` in the request). Clearing it (`role: ""`) re-enables inference.
 2. **netbox** — `device_role` from NetBox mapped by substring ("Access Point" → `ap`, "switch" → `switch`, "core"/"edge"/"router" → `router`, "cpe"/"customer" → `cpe`). Re-applied on every NetBox sync unless the role is manual.
-3. **inferred** — from the board name whenever board info is refreshed (create, test, adopt, agent heartbeat): `cAP`/`wAP`/`hAP`/`mAP`/`Audience` → `ap`; `SXT`/`LHG`/`LDF`/`Chateau`/`LtAP`… → `cpe`; `CRS`/`CSS`/`netPower` → `switch`; `CCR`/`RB`/`hEX`/`CHR`/`L009`/`x86`… → `router`.
+3. **kea** — the hostname pattern that matched at Kea import (`ap` or `cpe`). Authoritative like NetBox, because a hostname says what a device is *for* while a board name cannot.
+4. **inferred** — from the board name whenever board info is refreshed (create, test, adopt, agent heartbeat): `cAP`/`wAP`/`hAP`/`mAP`/`Audience` → `ap`; `SXT`/`LHG`/`LDF`/`Chateau`/`LtAP`… → `cpe`; `CRS`/`CSS`/`netPower` → `switch`; `CCR`/`RB`/`hEX`/`CHR`/`L009`/`x86`… → `router`.
 
 A startup backfill classifies devices that have a board but no role, so an existing fleet is categorised on first deploy. Boards that match no pattern stay unassigned.

@@ -177,7 +177,7 @@ Backups are manual; there is no schedule.
 | POST | `/enrollment/keys` | A | Creates `enroll_<32 hex>` with optional `max_uses` |
 | DELETE | `/enrollment/keys/{id}` | A | |
 | GET | `/enrollment/pending` | U | Paginated |
-| POST | `/enrollment/adopt/{serial}` | A | NetBox → direct device; agent → agent device with a new `device_token` |
+| POST | `/enrollment/adopt/{serial}` | A | NetBox or Kea → direct device using that source's `*_default_*` settings; agent → agent device with a new `device_token` |
 | DELETE | `/enrollment/reject/{serial}` | A | |
 | POST | `/enrollment/validate` | — | Used by agents; increments `uses` |
 
@@ -204,9 +204,19 @@ The last two helper endpoints and the heartbeat/response endpoints have no authe
 | POST | `/settings/github/test` | A | |
 | POST | `/settings/netbox/test` | A | |
 | POST | `/settings/netbox/fetch` | A | Trigger a NetBox sync now |
+| GET | `/settings/netbox/roles` | A | Device roles defined in NetBox (`{success, message, roles:[{id, name, slug, device_count}]}`) |
+| GET | `/settings/netbox/prefix-roles` | A | IPAM prefix roles defined in NetBox, same shape (`device_count` carries the prefix count) |
+| POST | `/settings/kea/test` | A | Verify the Kea Control Agent answers `version-get` and has `lease_cmds` |
+| POST | `/settings/kea/fetch` | A | Run the Kea lease sync now; returns `created/updated/unchanged/total` like the NetBox fetch |
 | GET | `/settings/logs` | U | Filter by level, category, device, search, date range; paginated |
 | GET | `/settings/logs/stats` | U | Counts by level and category |
 | DELETE | `/settings/logs` | S | Clear all logs |
+
+## Kea DHCP
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/kea/prefixes` | U | Per-prefix lease usage snapshot for the Kea DHCP Leases page: `{summary:{prefixes, sites, sites_with_leases, total_addresses, active_leases, mikrotik_leases, utilization, last_synced_at}, prefixes:[{prefix, site_name, site_id, status, total_addresses, active_leases, mikrotik_leases, utilization, last_synced_at, …}]}` |
 
 ## Other
 
