@@ -1,0 +1,169 @@
+# Data Model
+
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `023`; latest adds `romon_peers`). Startup also runs `create_all`, which creates missing tables but never alters existing ones, so run `alembic upgrade head` after upgrades.
+
+Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
+
+## devices
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id, uuid | serial, uuid | |
+| connection_mode | varchar(20) | `direct` or `agent` |
+| host, api_port, api_ssl, api_ssl_verify | | Direct mode; `api_port` default 8728, `api_ssl_verify` default true |
+| api_user, api_password | | `api_password` encrypted |
+| ssh_port, ssh_user, ssh_password | | `ssh_port` default 22; `ssh_password` encrypted. Fall back to API credentials when unset. The API's `terminal_enabled` response field is computed: true for agent devices or when `ssh_password` is set |
+| device_token | varchar, unique | 64-hex token issued on adoption of agent devices |
+| mqtt_client_id, org_id, adopted_at | | Agent mode; `org_id` default `default` |
+| identity, board, serial, version, architecture | | Discovered from the router |
+| name, location, tags (text[]), group, notes | | `group` is deprecated in favour of sites |
+| site_id | FK sites, SET NULL | |
+| snmp_enabled, snmp_use_custom, snmp_version, snmp_community, snmp_port | | `snmp_community` encrypted; when `snmp_use_custom` is false, global settings apply |
+| staging_enabled | bool, default true | |
+| staging_require_different_approver | bool, default false | |
+| netbox_id (unique), device_role | | NetBox import |
+| status | varchar(20) | `online`, `offline`, `unknown` |
+| last_seen | timestamp | Reset by heartbeats and successful checks |
+| agent_metrics | jsonb | Last heartbeat payload |
+| created_at, updated_at | | |
+
+Relationships: `backups` and `staged_changes` cascade on delete; `site`.
+
+## sites
+
+`id`, `name` (unique), `description`, `location`, `created_at`, `updated_at`.
+
+## enrollment_keys
+
+`id`, `key` (`enroll_<32 hex>`, unique), `org_id`, `description`, `uses`, `max_uses` (null = unlimited), `created_at`, `expires_at` (null = never; the API does not currently set it).
+
+## pending_devices
+
+| Column | Notes |
+|--------|-------|
+| serial (unique), enrollment_key, org_id | |
+| source | `agent` or `netbox` |
+| board, version, identity, architecture | |
+| payload | jsonb; container agents set `connection_type="websocket"` |
+| netbox_id (unique), netbox_url, ip_address, platform, netbox_site_name, netbox_location, device_role | NetBox import |
+| first_seen, last_seen | |
+
+## device_commands
+
+Command queue for MQTT agents (and the fallback for container agents that are not connected).
+
+| Column | Notes |
+|--------|-------|
+| command_id | uuid string, unique |
+| device_id | int, no FK |
+| serial | target |
+| command_type | `fetch`, `cli`, `exec`, … |
+| command | path or CLI text |
+| status | `pending`, `delivered`, `running`, `completed`, `failed`, `timeout` |
+| output, error, exit_code | |
+| timeout_seconds | default 30 |
+| user_id | requester |
+| created_at, delivered_at, completed_at | |
+
+Rows are never pruned automatically.
+
+## staged_changes
+
+| Column | Notes |
+|--------|-------|
+| id, uuid | |
+| device_id | FK devices, CASCADE |
+| created_by_id | FK users, SET NULL |
+| resource | e.g. `/interface/vlan` |
+| action | `add`, `set`, `remove`, `enable`, `disable` |
+| resource_item_id | RouterOS `.id` for set/remove/enable/disable |
+| data | jsonb |
+| original_state | jsonb snapshot at staging time (conflict detection is not yet implemented) |
+| status | `pending`, `approved`, `rejected`, `executed`, `failed` |
+| priority | int, lower runs first |
+| reviewed_by_id, reviewed_at, review_comment | |
+| executed_at, execution_result (jsonb) | |
+| description | human-readable, e.g. "Add VLAN 100 on ether1" |
+| created_at, updated_at | timestamptz |
+
+Index on `(device_id, status)`.
+
+## device_backups
+
+`id`, `device_id` (CASCADE), `config` (text, full `/export`), `version`, `size_bytes`, `git_pushed`, `git_commit_sha`, `created_at`.
+
+## credential_sets
+
+`id`, `name` (unique), `username`, `encrypted_password`, `credential_type` (`api` or `ssh`), `description`, `created_at`, `updated_at`.
+
+## romon_peers
+
+Cached result of the last RoMON discovery per gateway device.
+
+| Column | Notes |
+|--------|-------|
+| device_id | the gateway; FK devices, CASCADE |
+| address | peer MAC, 17 chars |
+| cost, hops, path, l2mtu | from `/tool/romon/discover` |
+| identity, version, board, uptime | |
+| is_active | "A" flag in the discover output |
+| linked_device_id | FK devices, SET NULL; matched by identity to a managed device |
+| discovered_at | |
+
+Unique on `(device_id, address)`. Each discovery deletes and re-inserts the gateway's peers.
+
+## users
+
+`id`, `uuid`, `username` (unique), `email` (unique), `password_hash` (bcrypt), `role` (`superuser`, `admin`, `viewer`), `is_active`, `permission_set_id` (FK), `password_changed_at`, `created_at`, `updated_at`.
+
+Tokens issued before `password_changed_at` are rejected by the REST auth dependency.
+
+## permission_sets
+
+`id`, `uuid`, `name` (unique), `description`, `actions` (jsonb list of strings), `created_at`, `updated_at`.
+
+Seeded sets: **Superuser** (all actions) and **CX Tech** (`bridge-ports:write`, `interfaces:write`).
+
+The action catalog lives in `backend/app/core/permissions.py`: one `<section>:write` action per RouterOS section (for example `vlans:write`, `bridge-ports:write`, `ip-firewall:write`, `vpn-wireguard:write`), plus `terminal`, `backup:create`, `backup:delete`, `backup:download`, `backup:github`, `system-reboot`, `device:edit`, `device:delete`. Which of these the backend actually checks is listed in [Security](security.md#what-is-enforced-server-side).
+
+## system_settings
+
+Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/settings.py`:
+
+| Key | Default | Notes |
+|-----|---------|-------|
+| `mqtt_public_host` | `""` | Broker address written into MQTT agent scripts |
+| `mqtt_public_port` | `1883` | |
+| `github_enabled`, `github_repo`, `github_token` | off | token encrypted |
+| `snmp_enabled`, `snmp_version`, `snmp_community`, `snmp_port` | off, `v2c`, `""`, `161` | community encrypted |
+| `health_check_interval` | `5` | minutes, SNMP cycle |
+| `agent_timeout_threshold` | `2` | minutes without heartbeat before offline |
+| `system_log_retention_days` | `7` | read by the health scheduler |
+| `netbox_enabled`, `netbox_url`, `netbox_token` | off | token encrypted |
+| `netbox_status_filter` | `active` | comma-separated |
+| `netbox_platform_filter` | `""` | |
+| `netbox_sync_interval` | `30` | minutes |
+| `netbox_default_api_credential_id`, `netbox_default_ssh_credential_id` | `""` | |
+| `netbox_default_snmp_enabled` | `false` | |
+| `netbox_default_terminal_enabled` | `true` | |
+| `visible_menus` | `""` | JSON list; empty = all menus visible |
+
+## system_logs
+
+`id`, `level` (`debug`…`critical`), `category`, `message`, `details` (jsonb), `device_id` (SET NULL), `user_id` (SET NULL), `created_at`. Indexed on `created_at`, `(level, created_at)`, `(category, created_at)`, `(device_id, created_at)`.
+
+Categories: `health_check`, `connection`, `command`, `agent`, `auth`, `device`, `backup`, `enrollment`, `settings`, `user`, `staging`, `netbox`, `romon`.
+
+## audit_logs
+
+Defined (`device_id`, `user_id`, `action`, `detail`, `ip_address`) but not written by any code path; `system_logs` is the audit trail in practice.
+
+## Roles
+
+| Role | Capabilities |
+|------|--------------|
+| superuser | Everything: users, permission sets, settings, staging approval and execution, system operations |
+| admin | Devices, commands, resource writes, reboot/shutdown, settings, enrollment, credentials |
+| viewer | Read-only, unless a permission set grants specific actions |
+
+A permission set augments a role. A viewer with **CX Tech** can edit PVIDs and interface comments; in the UI those edits are routed through staging for superuser approval.

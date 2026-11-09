@@ -34,7 +34,7 @@ After running this command, you must physically power cycle the router or press 
 ## Features
 
 - **Persistent WebSocket connection** - Real-time bidirectional communication
-- **Auto-reconnect** - Survives network interruptions with exponential backoff
+- **Auto-reconnect** - Reconnects one second after a dropped connection; stale connections are detected with a 120-second read deadline
 - **RouterOS API integration** - Command execution and data fetching via local API
 - **Minimal footprint** - ~5MB binary, ~7MB Docker image, low memory usage
 - **Device enrollment** - Automatic registration with enrollment key
