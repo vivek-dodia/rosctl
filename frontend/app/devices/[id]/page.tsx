@@ -128,6 +128,7 @@ const SystemOverviewSection = lazy(() => import("@/components/sections/system-ov
 const BackupsSection = lazy(() => import("@/components/sections/backups-section").then(m => ({ default: m.BackupsSection })))
 const MacTraceSection = lazy(() => import("@/components/sections/flows/mac-trace-section").then(m => ({ default: m.MacTraceSection })))
 const RomonSection = lazy(() => import("@/components/sections/romon-section").then(m => ({ default: m.RomonSection })))
+const DhcpClientsSection = lazy(() => import("@/components/sections/dhcp-clients-section").then(m => ({ default: m.DhcpClientsSection })))
 
 function SectionLoader() {
   return (
@@ -342,6 +343,8 @@ export default function DevicePage() {
         return <NeighborsSection deviceId={device.id} refreshKey={refreshKey} deviceInfo={{ identity: device.identity, board: device.board, version: device.version }} />
       case "romon":
         return <RomonSection deviceId={device.id} refreshKey={refreshKey} />
+      case "dhcp-clients":
+        return <DhcpClientsSection deviceId={device.id} refreshKey={refreshKey} />
       case "wireless":
         return <WirelessSection deviceId={device.id} refreshKey={refreshKey} />
       case "bridge":

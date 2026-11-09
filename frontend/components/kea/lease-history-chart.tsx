@@ -25,6 +25,10 @@ export function loadRange(): KeaHistoryRange {
   return "24h"
 }
 
+export function saveRange(range: KeaHistoryRange): void {
+  try { localStorage.setItem(RANGE_STORAGE_KEY, range) } catch { /* ignore */ }
+}
+
 function tickFormatter(range: KeaHistoryRange) {
   return (value: string) => {
     const d = new Date(value)
@@ -90,7 +94,7 @@ export function LeaseHistoryChart({ title, load, syncIntervalMinutes }: {
 
   const changeRange = (r: KeaHistoryRange) => {
     setRange(r)
-    try { localStorage.setItem(RANGE_STORAGE_KEY, r) } catch { /* ignore */ }
+    saveRange(r)
   }
 
   const points = data?.points ?? []

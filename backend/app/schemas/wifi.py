@@ -68,6 +68,33 @@ class WifiClient(BaseModel):
     packets: str | None = None
     comment: str | None = None
 
+    # From the client's Kea lease, when one exists (community WiFi: the AP does not run DHCP)
+    ip_address: str | None = None
+    hostname: str | None = None
+    vendor: str | None = None
+    vendor_class: str | None = None  # mikrotik | known | randomized | unknown
+    circuit_id: str | None = None    # option 82 relay port the client was seen on
+    lease_id: int | None = None
+    lease_device_id: int | None = None  # the client is itself an adopted rosctl device (a CPE)
+    lease_device_name: str | None = None
+
+
+class WifiHistoryPoint(BaseModel):
+    t: datetime
+    clients: int
+    authorized: int
+    clients_2g: int | None
+    clients_5g: int | None
+    clients_6g: int | None
+
+
+class WifiHistoryResponse(BaseModel):
+    range: str
+    bucket_seconds: int
+    since: datetime
+    first_sample_at: datetime | None
+    points: list[WifiHistoryPoint]
+
 
 class WifiUplink(BaseModel):
     interface: str | None = None

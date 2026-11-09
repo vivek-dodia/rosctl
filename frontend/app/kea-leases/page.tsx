@@ -223,6 +223,10 @@ export default function KeaLeasesPage() {
                     Sync now
                   </Button>
                 )}
+                <Button variant="outline" size="sm" onClick={() => router.push("/kea-leases/relays")} title="DHCP relays and switch ports from option 82">
+                  <Network className="h-4 w-4 mr-2" />
+                  Relays
+                </Button>
                 <Button variant="outline" size="sm" onClick={handleExport} disabled={!data || visible.length === 0} title="Download the current view as CSV">
                   <Download className="h-4 w-4 mr-2" />
                   CSV

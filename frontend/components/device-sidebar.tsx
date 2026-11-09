@@ -90,7 +90,7 @@ export const MENU_CATEGORIES: { name: string; menuIds: string[] }[] = [
   },
   {
     name: "Utilities",
-    menuIds: ["neighbors", "romon", "backups", "terminal"],
+    menuIds: ["neighbors", "romon", "dhcp-clients", "backups", "terminal"],
   },
 ]
 
@@ -286,6 +286,7 @@ export const navItems: NavItem[] = [
   { icon: Gauge, label: "Queues", id: "queues" },
   { icon: Users, label: "User Manager", id: "user-manager" },
   { icon: Waypoints, label: "RoMON", id: "romon" },
+  { icon: Network, label: "DHCP clients", id: "dhcp-clients" },
   { icon: MapPin, label: "Neighbors", id: "neighbors" },
   { icon: Archive, label: "Backups", id: "backups" },
   { icon: Terminal, label: "Terminal", id: "terminal" },
@@ -351,6 +352,7 @@ export function DeviceSidebar({ activeSection, onSectionChange, terminalEnabled 
     "user-manager",
     "neighbors",
     "romon",
+    "dhcp-clients",
     "tools",
     // Switch submenu
     "switch-overview",

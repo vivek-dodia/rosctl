@@ -171,6 +171,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
                 <TableHead>Hostname</TableHead>
                 <TableHead>Vendor</TableHead>
                 <TableHead title="DHCP option 82 (relay agent information): the switch port the client was seen on, and the relay's identity">Relay port</TableHead>
+                <TableHead title="Access point this client was last seen on (WiFi collector)">Access point</TableHead>
                 {showPrefix && <TableHead>Prefix</TableHead>}
                 <TableHead>First seen</TableHead>
                 <TableHead>Last seen</TableHead>
@@ -207,6 +208,21 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
                       </div>
                     ) : (
                       <span className="text-xs text-muted-foreground" title="No option 82 on this lease (relay not sending it, or store-extended-info off)">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {l.ap_device_id ? (
+                      <div className="min-w-0" title={l.ap_seen_at ? `Seen on this AP ${formatDistanceToNow(new Date(l.ap_seen_at), { addSuffix: true })}${l.ap_ssid ? ` · ${l.ap_ssid}` : ""}` : undefined}>
+                        <Link href={`/devices/${l.ap_device_id}`} className="text-xs hover:underline whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {l.ap_device_name || `device ${l.ap_device_id}`}
+                        </Link>
+                        <div className="text-[11px] text-muted-foreground truncate max-w-[160px]">
+                          {l.ap_interface}{l.ap_signal != null ? ` · ${l.ap_signal} dBm` : ""}
+                          {l.ap_seen_at && l.active && Date.now() - new Date(l.ap_seen_at).getTime() > 30 * 60 * 1000 && " · not seen recently"}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground" title="Not seen on any managed access point (wired, or the AP is not in rosctl)">—</span>
                     )}
                   </TableCell>
                   {showPrefix && (

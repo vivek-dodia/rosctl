@@ -1,6 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { ApClientsChart } from "@/components/simple-view/ap-clients-chart"
 import {
   Loader2, Wifi, WifiOff, Globe, Users, Cpu, Activity, Lock, Unlock, Shield,
   ArrowUpCircle, Terminal as TerminalIcon, SlidersHorizontal, Thermometer, Clock,
@@ -440,19 +442,32 @@ export function ApDashboard({ device, refreshKey, onOpenAdvanced }: ApDashboardP
           ) : (
             <div className="flex flex-col">
               {sortedClients.map((c: WifiClient, idx) => {
+                // Kea lease (community WiFi: the AP runs no DHCP) first, the AP's own lease table second
                 const lease = leaseByMac.get(normMac(c.mac_address))
+                const name = c.hostname || lease?.host_name
+                const ip = c.ip_address || lease?.address
                 return (
                   <div key={`${c.mac_address}-${idx}`} className="flex items-center justify-between gap-4 py-2.5 border-b border-border last:border-0">
                     <div className="flex items-center gap-3 min-w-0">
                       <SignalBars signal={c.signal} />
                       <div className="min-w-0">
-                        <div className="text-sm text-foreground truncate">
-                          {lease?.host_name || (c.mac_address ? <MacAddress mac={c.mac_address} className="text-sm" /> : "Unknown device")}
+                        <div className="text-sm text-foreground truncate flex items-center gap-2">
+                          {c.lease_device_id ? (
+                            <Link href={`/devices/${c.lease_device_id}`} className="hover:underline" title="This client is a device managed by rosctl">
+                              {c.lease_device_name || name || c.mac_address}
+                            </Link>
+                          ) : (
+                            name || (c.mac_address ? <MacAddress mac={c.mac_address} className="text-sm" /> : "Unknown device")
+                          )}
+                          {c.vendor_class === "mikrotik" && <span className="text-[10px] px-1 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 font-medium">CPE</span>}
+                          {c.vendor_class === "randomized" && <span className="text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground" title="Privacy (randomized) MAC — vendor unknowable">private MAC</span>}
                         </div>
                         <div className="text-xs text-muted-foreground truncate">
-                          {lease?.host_name && c.mac_address && <span className="font-mono">{c.mac_address} · </span>}
-                          {lease?.address && <span className="font-mono">{lease.address} · </span>}
+                          {name && c.mac_address && <span className="font-mono">{c.mac_address} · </span>}
+                          {ip && <span className="font-mono">{ip} · </span>}
+                          {c.vendor && !c.lease_device_id && <span>{c.vendor} · </span>}
                           {bandShort(c.band)}{c.interface ? ` · ${c.interface}` : ""}
+                          {c.circuit_id && <span title="DHCP option 82: relay port"> · port {c.circuit_id}</span>}
                         </div>
                       </div>
                     </div>
@@ -482,6 +497,9 @@ export function ApDashboard({ device, refreshKey, onOpenAdvanced }: ApDashboardP
           </div>
         </Card>
       </div>
+
+      {/* Connected devices over time (WiFi collector samples, every few minutes while online) */}
+      <ApClientsChart deviceId={device.id} />
     </div>
   )
 }
