@@ -32,6 +32,13 @@ class KeaPrefix(Base):
 
     # Usage snapshot
     total_addresses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # usable hosts in the prefix
+    # Matching Kea subnet (by CIDR) and what Kea itself reports for it. pool_size is the number of
+    # addresses in the subnet's configured pools — the real ceiling for utilization, since Kea
+    # never hands out addresses outside its pools (e.g. .41-.250 = 210 of a /24's 254 hosts).
+    kea_subnet_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pool_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    assigned_addresses: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Kea statistic
+    declined_addresses: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Kea statistic
     active_leases: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     mikrotik_leases: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # vendor OUI = MikroTik (likely CPEs)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

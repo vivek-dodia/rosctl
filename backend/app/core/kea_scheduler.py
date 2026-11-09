@@ -20,18 +20,21 @@ import ipaddress
 import logging
 import re
 import time
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.database import async_session_maker
 from app.models import Device, PendingDevice
+from app.models.kea_lease import KeaLeaseRecord, KeaPrefixSample
 from app.models.kea_prefix import KeaPrefix
 from app.models.site import Site
-from app.core.kea_client import KeaClient, KeaLease
-from app.core.mac_vendor import lookup_vendor
+from app.core.kea_client import KeaClient, KeaLease, KeaSubnet, KeaSubnetStats
+from app.core.mac_vendor import VENDOR_CLASS_MIKROTIK, classify_mac, lookup_vendor
 from app.core.netbox_client import NetBoxClient, NetBoxPrefix
-from app.core.netbox_scheduler import get_setting_value
+from app.core.netbox_scheduler import get_setting_value, set_setting_value
 from app.core.security import decrypt_credential
 from app.core.system_logger import system_logger
 
@@ -39,6 +42,27 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_SYNC_INTERVAL = 15  # minutes
 DEFAULT_NETBOX_ROLE = "Access Point"  # NetBox role whose devices are DHCP-addressed
+HISTORY_RETENTION_DAYS = 90  # per-prefix samples and inactive lease rows older than this are purged
+LEASE_UPSERT_BATCH = 500
+
+# Sync health, persisted as system settings so the Kea page can show a stale/failed snapshot
+# instead of a quiet network (the scheduler object itself does not survive a restart)
+SETTING_LAST_SUCCESS = "kea_last_success_at"
+SETTING_LAST_FAILURE = "kea_last_failure_at"
+SETTING_LAST_ERROR = "kea_last_error"
+
+# Pool capacity alerting (percent of the Kea pool, or of the prefix when Kea has no subnet)
+CAPACITY_WARN_PCT = 80
+CAPACITY_CRITICAL_PCT = 90
+
+# Infrastructure that lands in a customer pool is misprovisioned. Besides adopted / NetBox MACs,
+# AP-style hostnames are flagged: the configured kea_ap_hostname_pattern when set, else this
+# heuristic ("ap", "ap01", "fl1.ap01", "ap-2" as a hostname label; not "apple-tv").
+DEFAULT_AP_HOSTNAME_HEURISTIC = r"(^|[.\-_])ap\d{0,3}([.\-_]|$)"
+MISPLACED_REASON_ADOPTED = "adopted_device"
+MISPLACED_REASON_NETBOX = "netbox_device"
+MISPLACED_REASON_AP_HOSTNAME = "ap_hostname"
+MAX_MISPLACED_LOGS_PER_SYNC = 20
 
 ROLE_LABELS = {"ap": "Access Point", "cpe": "CPE"}
 
@@ -141,6 +165,10 @@ def _lease_payload(lease: KeaLease, role: str | None = None) -> dict:
         "valid_lft": lease.valid_lft,
         "ip_source": "kea",
     }
+    if lease.circuit_id or lease.remote_id:
+        # Option 82: which relay port the device sits behind — handy when adopting from the enrollment page
+        payload["circuit_id"] = lease.circuit_id
+        payload["remote_id"] = lease.remote_id
     if role:
         payload["role"] = role
     return payload
@@ -154,8 +182,138 @@ def usable_addresses(network: ipaddress.IPv4Network | ipaddress.IPv6Network) -> 
 
 
 def _is_mikrotik(mac: str) -> bool:
-    vendor = (lookup_vendor(mac) or "").lower()
-    return "mikrotik" in vendor or "routerboard" in vendor
+    return classify_mac(mac)[1] == VENDOR_CLASS_MIKROTIK
+
+
+def _epoch_to_dt(value: int | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromtimestamp(int(value), tz=timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def utilization_pct(active: int, capacity: int | None) -> float:
+    return round(active / capacity * 100, 1) if capacity and capacity > 0 else 0.0
+
+
+def prefix_capacity(row: KeaPrefix) -> int:
+    """What Kea can hand out: the pool size when the prefix has a Kea subnet, else the prefix size."""
+    return row.pool_size if row.pool_size is not None else row.total_addresses
+
+
+def ap_hostname_pattern(configured: str) -> re.Pattern:
+    """The AP hostname regex used to spot access points inside customer pools."""
+    return _compile(configured) or re.compile(DEFAULT_AP_HOSTNAME_HEURISTIC, re.IGNORECASE)
+
+
+def misplaced_reason_for(hostname: str | None, device_id: int | None, pending_source: str | None, ap_re: re.Pattern) -> str | None:
+    """Why a lease inside a CGNAT pool looks like infrastructure, or None when it looks like a customer."""
+    if device_id is not None:
+        return MISPLACED_REASON_ADOPTED
+    if pending_source == "netbox":
+        return MISPLACED_REASON_NETBOX
+    if hostname and ap_re.search(hostname):
+        return MISPLACED_REASON_AP_HOSTNAME
+    return None
+
+
+@dataclass
+class MisplacedLease:
+    lease_id: int
+    mac: str
+    ip_address: str
+    hostname: str | None
+    prefix_id: int
+    prefix: str
+    site_name: str | None
+    reason: str
+    device_id: int | None
+
+
+async def find_misplaced_leases(session, ap_re: re.Pattern) -> list[MisplacedLease]:
+    """Active leases attributed to a CGNAT prefix whose MAC or hostname says 'infrastructure'."""
+    pending_source = (
+        select(PendingDevice.source)
+        .where(PendingDevice.mac_address == KeaLeaseRecord.mac)
+        .order_by(PendingDevice.id)
+        .limit(1)
+        .correlate(KeaLeaseRecord)
+        .scalar_subquery()
+    )
+    rows = (await session.execute(
+        select(
+            KeaLeaseRecord.id, KeaLeaseRecord.mac, KeaLeaseRecord.ip_address, KeaLeaseRecord.hostname,
+            KeaLeaseRecord.prefix_id, KeaPrefix.prefix, KeaPrefix.site_name, KeaLeaseRecord.device_id, pending_source,
+        )
+        .join(KeaPrefix, KeaPrefix.id == KeaLeaseRecord.prefix_id)
+        .where(KeaLeaseRecord.active.is_(True))
+        .order_by(KeaPrefix.site_name, KeaPrefix.prefix, KeaLeaseRecord.ip_address)
+    )).all()
+    found: list[MisplacedLease] = []
+    for lease_id, mac, ip, hostname, prefix_id, prefix, site_name, device_id, source in rows:
+        reason = misplaced_reason_for(hostname, device_id, source, ap_re)
+        if reason:
+            found.append(MisplacedLease(lease_id, mac, ip, hostname, prefix_id, prefix, site_name, reason, device_id))
+    return found
+
+
+ParsedPrefix = tuple[NetBoxPrefix, ipaddress.IPv4Network]
+
+
+def parse_prefixes(netbox_prefixes: list[NetBoxPrefix]) -> list[ParsedPrefix]:
+    """
+    Parse NetBox prefixes for lease attribution, longest prefix first (then NetBox id) so the
+    first match for an address is its most specific prefix. IPv4 only: leases come from
+    ``lease4-*``, and an IPv6 prefix's size would overflow the integer column.
+    """
+    parsed: list[ParsedPrefix] = []
+    seen_cidrs: set[str] = set()
+    for nb in netbox_prefixes:
+        try:
+            network = ipaddress.ip_network(nb.prefix, strict=False)
+        except ValueError:
+            logger.warning(f"Kea: skipping unparsable NetBox prefix {nb.prefix!r}")
+            continue
+        if network.version != 4:
+            logger.warning(f"Kea: skipping non-IPv4 prefix {nb.prefix} (only IPv4 leases are read)")
+            continue
+        cidr = str(network)
+        if cidr in seen_cidrs:
+            # Same CIDR twice (e.g. two VRFs): only the first measured row gets the leases
+            logger.warning(f"Kea: duplicate NetBox prefix {cidr} (id {nb.id}); leases are attributed to the first one")
+        seen_cidrs.add(cidr)
+        parsed.append((nb, network))
+    parsed.sort(key=lambda item: (-item[1].prefixlen, item[0].id))
+    return parsed
+
+
+def attribute_leases(parsed: list[ParsedPrefix], live: list[KeaLease]) -> tuple[dict[int, int], dict[int, int], dict[str, int]]:
+    """
+    Count active leases per NetBox prefix id, each lease attributed to its longest-matching
+    prefix only (a lease in 100.65.55.0/24 never also counts in 100.65.0.0/16).
+
+    Returns (active by prefix id, MikroTik by prefix id, {lease IP: prefix id}).
+    """
+    active_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
+    mikrotik_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
+    lease_netbox_id: dict[str, int] = {}
+    for lease in live:
+        try:
+            addr = ipaddress.ip_address(lease.ip_address)
+        except ValueError:
+            continue
+        if addr.version != 4:
+            continue
+        for nb, network in parsed:  # first hit is the longest match
+            if addr in network:
+                active_by_id[nb.id] += 1
+                lease_netbox_id[lease.ip_address] = nb.id
+                if _is_mikrotik(lease.hw_address):
+                    mikrotik_by_id[nb.id] += 1
+                break
+    return active_by_id, mikrotik_by_id, lease_netbox_id
 
 
 def _role_matches(device_role: str | None, wanted: str) -> bool:
@@ -175,6 +333,8 @@ class KeaScheduler:
         self._last_sync: datetime | None = None
         # Serialises the scheduled loop and "Fetch Now" so two syncs cannot insert the same pending row
         self._sync_lock = asyncio.Lock()
+        # MACs already reported as misplaced (per process) so each one is logged once, not every sync
+        self._reported_misplaced: set[str] = set()
 
     async def start(self):
         if self._running:
@@ -217,7 +377,29 @@ class KeaScheduler:
     async def sync_now(self) -> dict:
         """Fetch leases, correlate with NetBox, discover by pattern. Returns counts like the NetBox sync."""
         async with self._sync_lock:
-            return await self._sync()
+            result = await self._sync()
+            # Only runs that actually tried to talk to Kea count as success/failure; "not enabled"
+            # and "not configured" are neither.
+            if result.get("attempted"):
+                # The stored error is shown to every user of the Kea page, so unexpected exceptions
+                # are recorded generically; admins still get the detail in the Fetch Now response and the log.
+                await self._record_sync_state(result["success"], result.get("public_message") or result.get("message", ""))
+            return result
+
+    async def _record_sync_state(self, success: bool, message: str) -> None:
+        """Persist the outcome in its own session so a rolled-back sync still records its failure."""
+        try:
+            async with async_session_maker() as session:
+                now_iso = datetime.now(timezone.utc).isoformat()
+                if success:
+                    await set_setting_value(session, SETTING_LAST_SUCCESS, now_iso)
+                    await set_setting_value(session, SETTING_LAST_ERROR, "")
+                else:
+                    await set_setting_value(session, SETTING_LAST_FAILURE, now_iso)
+                    await set_setting_value(session, SETTING_LAST_ERROR, message[:500])
+                await session.commit()
+        except Exception:  # noqa: BLE001 - never let bookkeeping mask the sync result
+            logger.exception("Kea: could not record sync state")
 
     async def _sync(self) -> dict:
         result = {
@@ -235,13 +417,17 @@ class KeaScheduler:
                 if not url:
                     result["message"] = "Kea Control Agent URL not configured"
                     return result
+                # From here on the sync is a real attempt: a blocked URL or an undecryptable
+                # password must surface as a failure on the page, not as silence
+                result["attempted"] = True
                 kea_user = await get_setting_value(session, "kea_username", "")
                 kea_pass_enc = await get_setting_value(session, "kea_password", "")
                 kea_pass = decrypt_credential(kea_pass_enc) if kea_pass_enc else ""
 
                 match_netbox = await get_setting_value(session, "kea_match_netbox", "true") == "true"
                 netbox_role = await get_setting_value(session, "kea_netbox_role", DEFAULT_NETBOX_ROLE)
-                ap_re = _compile(await get_setting_value(session, "kea_ap_hostname_pattern", ""))
+                ap_pattern_raw = await get_setting_value(session, "kea_ap_hostname_pattern", "")
+                ap_re = _compile(ap_pattern_raw)
                 cpe_re = _compile(await get_setting_value(session, "kea_cpe_hostname_pattern", ""))
                 if match_netbox and not netbox_role.strip():
                     logger.warning("Kea: NetBox matching is enabled but kea_netbox_role is empty; skipping NetBox correlation")
@@ -299,7 +485,8 @@ class KeaScheduler:
                 # Restrict the fetch to the configured subnet IDs server-side when prefix usage is
                 # not being measured (prefix usage needs every lease, so then fetch all).
                 fetch_subnets = subnet_ids if (subnet_ids and not netbox_prefixes) else None
-                leases = await KeaClient(url, kea_user or None, kea_pass or None).fetch_leases(fetch_subnets)
+                kea = KeaClient(url, kea_user or None, kea_pass or None)
+                leases = await kea.fetch_leases(fetch_subnets)
                 if leases is None:
                     result["message"] = "Could not fetch leases from Kea (unreachable, or lease_cmds hook not loaded) — see backend log"
                     await system_logger.error(category="kea", message="Kea sync failed: could not fetch leases", details={"url": url})
@@ -459,9 +646,35 @@ class KeaScheduler:
                             )
                         )
 
-                # ---------------- 3. Per-prefix usage snapshot ----------------
+                # ---------------- 3. Per-prefix usage snapshot + history ----------------
+                lease_prefix: dict[str, int] = {}  # lease IP → kea_prefixes.id (longest match)
                 if netbox_prefixes:
-                    result["prefixes"] = await self._update_prefix_usage(session, netbox_prefixes, live, now)
+                    # Pool sizes and Kea's own counters are best effort: a failure keeps the
+                    # previous values on the rows rather than failing the sync.
+                    kea_subnets = await kea.fetch_subnets()
+                    kea_stats = await kea.fetch_subnet_stats() if kea_subnets is not None else None
+                    result["prefixes"], lease_prefix = await self._update_prefix_usage(
+                        session, netbox_prefixes, live, now, kea_subnets, kea_stats,
+                    )
+
+                # ---------------- 4. Lease table (MACs, vendors, first/last seen) ----------------
+                result["leases"] = await self._update_lease_table(session, live, lease_prefix, now, fetch_subnets)
+
+                # ---------------- 5. Infrastructure inside customer pools ----------------
+                if netbox_prefixes:
+                    await session.flush()
+                    misplaced = await find_misplaced_leases(session, ap_hostname_pattern(ap_pattern_raw))
+                    result["misplaced"] = len(misplaced)
+                    new_misplaced = [m for m in misplaced if m.mac not in self._reported_misplaced]
+                    for m in new_misplaced[:MAX_MISPLACED_LOGS_PER_SYNC]:
+                        await system_logger.warning(
+                            category="kea",
+                            message=f"Infrastructure lease inside customer pool {m.prefix}: {m.hostname or m.mac} at {m.ip_address} ({m.reason})",
+                            details={"mac": m.mac, "ip": m.ip_address, "hostname": m.hostname, "prefix": m.prefix,
+                                     "site": m.site_name, "reason": m.reason},
+                            device_id=m.device_id,
+                        )
+                    self._reported_misplaced.update(m.mac for m in misplaced)
 
                 await session.commit()
                 self._last_sync = now
@@ -484,14 +697,27 @@ class KeaScheduler:
         except Exception as e:  # noqa: BLE001
             logger.exception("Kea sync failed")
             result["message"] = f"Sync failed: {e}"
+            result["public_message"] = f"Sync failed with an unexpected error ({type(e).__name__}) — see the backend log"
             await system_logger.error(category="kea", message="Kea sync failed", details={"error": str(e)})
             return result
 
 
     async def _update_prefix_usage(
-        self, session, netbox_prefixes: list[NetBoxPrefix], live: list[KeaLease], now: datetime
-    ) -> int:
-        """Upsert one KeaPrefix row per NetBox prefix with lease counts from the active lease list."""
+        self,
+        session,
+        netbox_prefixes: list[NetBoxPrefix],
+        live: list[KeaLease],
+        now: datetime,
+        kea_subnets: list[KeaSubnet] | None,
+        kea_stats: dict[int, KeaSubnetStats] | None,
+    ) -> tuple[int, dict[str, int]]:
+        """
+        Upsert one KeaPrefix row per NetBox prefix with lease counts from the active lease list,
+        attach the matching Kea subnet (pool size, counters) and record one history sample per prefix.
+
+        Returns (prefix count, {lease IP: kea_prefixes.id}) so the lease table can carry the
+        same longest-match attribution.
+        """
         existing = {
             p.netbox_prefix_id: p
             for p in (await session.execute(select(KeaPrefix))).scalars().all()
@@ -501,53 +727,22 @@ class KeaScheduler:
             for s in (await session.execute(select(Site))).scalars().all()
         }
 
-        # Parse prefixes, longest first, so each lease is attributed to its most specific
-        # prefix only (a lease in 100.65.55.0/24 must not also count in 100.65.0.0/16 or /10).
-        # IPv4 only: leases come from lease4-*, and an IPv6 prefix's size overflows the
-        # integer column and would abort the whole sync transaction.
-        parsed: list[tuple[NetBoxPrefix, ipaddress.IPv4Network]] = []
-        seen_cidrs: set[str] = set()
-        for nb in netbox_prefixes:
-            try:
-                network = ipaddress.ip_network(nb.prefix, strict=False)
-            except ValueError:
-                logger.warning(f"Kea: skipping unparsable NetBox prefix {nb.prefix!r}")
-                continue
-            if network.version != 4:
-                logger.warning(f"Kea: skipping non-IPv4 prefix {nb.prefix} (only IPv4 leases are read)")
-                continue
-            cidr = str(network)
-            if cidr in seen_cidrs:
-                # Same CIDR twice (e.g. two VRFs): only the first measured row gets the leases
-                logger.warning(f"Kea: duplicate NetBox prefix {cidr} (id {nb.id}); leases are attributed to the first one")
-            seen_cidrs.add(cidr)
-            parsed.append((nb, network))
-        # Deterministic: longest prefix first, then NetBox id
-        parsed.sort(key=lambda item: (-item[1].prefixlen, item[0].id))
+        parsed = parse_prefixes(netbox_prefixes)
+        active_by_id, mikrotik_by_id, lease_netbox_id = attribute_leases(parsed, live)
 
-        active_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
-        mikrotik_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
-        for lease in live:
-            try:
-                addr = ipaddress.ip_address(lease.ip_address)
-            except ValueError:
-                continue
-            if addr.version != 4:
-                continue
-            for nb, network in parsed:  # first hit is the longest match
-                if addr in network:
-                    active_by_id[nb.id] += 1
-                    if _is_mikrotik(lease.hw_address):
-                        mikrotik_by_id[nb.id] += 1
-                    break
+        # Kea subnets by CIDR: the pool size is the real utilization ceiling
+        subnets_by_cidr = {s.cidr: s for s in kea_subnets} if kea_subnets is not None else None
 
         seen: set[int] = set()
+        rows_by_netbox_id: dict[int, KeaPrefix] = {}
         for nb, network in parsed:
             seen.add(nb.id)
             row = existing.get(nb.id)
             if row is None:
                 row = KeaPrefix(netbox_prefix_id=nb.id, prefix=nb.prefix)
                 session.add(row)
+            rows_by_netbox_id[nb.id] = row
+            previous_pct = utilization_pct(row.active_leases, prefix_capacity(row)) if row.id is not None else 0.0
             row.prefix = nb.prefix
             row.site_name = nb.site_name
             row.site_id = sites_by_name.get((nb.site_name or "").lower())
@@ -560,12 +755,136 @@ class KeaScheduler:
             row.active_leases = active_by_id[nb.id]
             row.mikrotik_leases = mikrotik_by_id[nb.id]
             row.last_synced_at = now
+            if subnets_by_cidr is not None:  # config read succeeded: refresh (or clear) the Kea link
+                subnet = subnets_by_cidr.get(str(network))
+                row.kea_subnet_id = subnet.id if subnet else None
+                row.pool_size = subnet.pool_size if subnet else None
+                stats = (kea_stats or {}).get(subnet.id) if subnet else None
+                if kea_stats is not None:
+                    row.assigned_addresses = stats.assigned_addresses if stats else None
+                    row.declined_addresses = stats.declined_addresses if stats else None
+
+            # Capacity alerts: log once when a pool crosses the warning line, and once when it recovers
+            if not row.is_container:
+                current_pct = utilization_pct(row.active_leases, prefix_capacity(row))
+                label = f"{row.prefix}" + (f" ({row.site_name})" if row.site_name else "")
+                if previous_pct < CAPACITY_WARN_PCT <= current_pct:
+                    level = "critical" if current_pct >= CAPACITY_CRITICAL_PCT else "warning"
+                    await system_logger.warning(
+                        category="kea",
+                        message=f"DHCP pool {label} is {current_pct}% full ({row.active_leases}/{prefix_capacity(row)}) — {level}",
+                        details={"prefix": row.prefix, "site": row.site_name, "utilization": current_pct,
+                                 "active_leases": row.active_leases, "capacity": prefix_capacity(row), "level": level},
+                    )
+                elif previous_pct >= CAPACITY_WARN_PCT > current_pct:
+                    await system_logger.info(
+                        category="kea",
+                        message=f"DHCP pool {label} back under {CAPACITY_WARN_PCT}% ({current_pct}%)",
+                        details={"prefix": row.prefix, "site": row.site_name, "utilization": current_pct},
+                    )
 
         # Prefixes that lost the role or were deleted in NetBox disappear from the page
         stale = [pid for pid in existing if pid not in seen]
         if stale:
             await session.execute(delete(KeaPrefix).where(KeaPrefix.netbox_prefix_id.in_(stale)))
-        return len(seen)
+
+        # History: one sample per prefix per sync, purged after the retention window
+        await session.flush()  # new rows need their ids
+        session.add_all(
+            KeaPrefixSample(
+                prefix_id=row.id,
+                sampled_at=now,
+                active_leases=row.active_leases,
+                mikrotik_leases=row.mikrotik_leases,
+                assigned_addresses=row.assigned_addresses,
+                pool_size=row.pool_size,
+            )
+            for row in rows_by_netbox_id.values()
+        )
+        await session.execute(
+            delete(KeaPrefixSample).where(KeaPrefixSample.sampled_at < now - timedelta(days=HISTORY_RETENTION_DAYS))
+        )
+
+        lease_prefix = {ip: rows_by_netbox_id[nb_id].id for ip, nb_id in lease_netbox_id.items()}
+        return len(seen), lease_prefix
+
+    async def _update_lease_table(
+        self,
+        session,
+        live: list[KeaLease],
+        lease_prefix: dict[str, int],
+        now: datetime,
+        scope_subnet_ids: set[int] | None,
+    ) -> int:
+        """
+        Upsert every active lease into ``kea_leases`` (keyed by MAC + IP), then mark the rows
+        that were not in this fetch inactive. When the fetch was restricted to some subnets,
+        only rows in those subnets can be deactivated — the others were simply not read.
+        """
+        # An empty list is a genuine "Kea has no leases" (fetch failures return None and never get
+        # here), so fall through: the scoped deactivation below is the correct outcome either way.
+        adopted_by_mac = {
+            mac: device_id
+            for device_id, mac in (await session.execute(
+                select(Device.id, Device.mac_address).where(Device.mac_address.isnot(None))
+            )).all()
+        }
+
+        values = []
+        for lease in live:
+            vendor, vendor_class = classify_mac(lease.hw_address)
+            cltt = _epoch_to_dt(lease.cltt)
+            values.append({
+                "mac": lease.hw_address,
+                "ip_address": lease.ip_address,
+                "hostname": lease.hostname,
+                "kea_subnet_id": lease.subnet_id,
+                "prefix_id": lease_prefix.get(lease.ip_address),
+                "vendor": vendor,
+                "vendor_class": vendor_class,
+                "circuit_id": lease.circuit_id,
+                "remote_id": lease.remote_id,
+                "relay_info": lease.relay_info,
+                "state": lease.state,
+                "cltt": cltt,
+                "expires_at": (cltt + timedelta(seconds=lease.valid_lft)) if cltt and lease.valid_lft else None,
+                "first_seen": now,
+                "last_seen": now,
+                "active": True,
+                "device_id": adopted_by_mac.get(lease.hw_address),
+            })
+
+        for start in range(0, len(values), LEASE_UPSERT_BATCH):
+            batch = values[start:start + LEASE_UPSERT_BATCH]
+            stmt = pg_insert(KeaLeaseRecord).values(batch)
+            refresh = {
+                col: getattr(stmt.excluded, col)
+                for col in ("hostname", "kea_subnet_id", "prefix_id", "vendor", "vendor_class",
+                            "circuit_id", "remote_id", "relay_info",
+                            "state", "cltt", "expires_at", "last_seen", "active", "device_id")
+            }
+            # first_seen stays at the first sighting while the lease is continuously present, but a
+            # lease that had gone inactive and comes back is a new sighting (counts as churn again)
+            refresh["first_seen"] = case(
+                (KeaLeaseRecord.active.is_(False), stmt.excluded.first_seen),
+                else_=KeaLeaseRecord.first_seen,
+            )
+            await session.execute(stmt.on_conflict_do_update(constraint="uq_kea_leases_mac_ip", set_=refresh))
+
+        deactivate = update(KeaLeaseRecord).where(KeaLeaseRecord.active.is_(True), KeaLeaseRecord.last_seen < now)
+        if scope_subnet_ids:
+            # Only rows in the fetched subnets can be judged; rows without a subnet id (older Kea
+            # replies) are left as they are rather than guessed at.
+            deactivate = deactivate.where(KeaLeaseRecord.kea_subnet_id.in_(list(scope_subnet_ids)))
+        await session.execute(deactivate.values(active=False))
+
+        await session.execute(
+            delete(KeaLeaseRecord).where(
+                KeaLeaseRecord.active.is_(False),
+                KeaLeaseRecord.last_seen < now - timedelta(days=HISTORY_RETENTION_DAYS),
+            )
+        )
+        return len(values)
 
 
 kea_scheduler = KeaScheduler()
