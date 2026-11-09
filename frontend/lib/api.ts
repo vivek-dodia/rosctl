@@ -400,6 +400,21 @@ class ApiClient {
     });
   }
 
+  // Bulk adopt / reject: each device is handled independently server-side, see results[]
+  async adoptDevicesBulk(serials: string[]): Promise<BulkActionResponse> {
+    return this.request<BulkActionResponse>("/enrollment/adopt-bulk", {
+      method: "POST",
+      body: JSON.stringify({ serials }),
+    });
+  }
+
+  async rejectDevicesBulk(serials: string[]): Promise<BulkActionResponse> {
+    return this.request<BulkActionResponse>("/enrollment/reject-bulk", {
+      method: "POST",
+      body: JSON.stringify({ serials }),
+    });
+  }
+
   // Settings
   async getPublicSettings(): Promise<PublicSettings> {
     return this.request<PublicSettings>("/settings/public");
@@ -836,7 +851,8 @@ export interface Device {
   architecture: string | null;
   device_role: string | null;           // raw NetBox role name
   role: string | null;                  // normalized: router | switch | ap | cpe | other
-  role_source: "manual" | "netbox" | "inferred" | null;
+  role_source: "manual" | "netbox" | "kea" | "inferred" | null;
+  mac_address: string | null;           // management MAC (Kea lease) when known
   status: "online" | "offline" | "unknown";
   last_seen: string | null;
   created_at: string;
@@ -1162,6 +1178,20 @@ export interface AdoptedDevice {
   connection_mode: string;
   status: string;
   org_id: string;
+}
+
+export interface BulkActionResult {
+  serial: string;
+  success: boolean;
+  device_id: number | null;
+  name: string | null;
+  error: string | null;
+}
+
+export interface BulkActionResponse {
+  succeeded: number;
+  failed: number;
+  results: BulkActionResult[];
 }
 
 // Settings types

@@ -246,30 +246,22 @@ async def _get_or_create_site(db: AsyncSession, site_name: str) -> Site | None:
     return site
 
 
-@router.post("/adopt/{serial}", response_model=DeviceResponse)
-async def adopt_device(
-    serial: str,
-    data: AdoptDeviceRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
-):
-    """Adopt a pending device, creating it as a managed device."""
-    # Find pending device
-    result = await db.execute(
-        select(PendingDevice).where(PendingDevice.serial == serial)
-    )
-    pending = result.scalar_one_or_none()
-    if not pending:
-        raise HTTPException(status_code=404, detail="Pending device not found")
+async def _adopt_pending(db: AsyncSession, pending: PendingDevice, name: str | None, user_id: int | None) -> Device:
+    """
+    Turn a pending device into a managed device and commit.
 
-    # NetBox and Kea imports become direct-mode devices; everything else is an agent
+    Shared by the single and bulk adopt endpoints. NetBox and Kea imports become
+    direct-mode devices; everything else is an agent. Takes the acting user's id rather
+    than the ORM object: a rollback earlier in a bulk run expires session objects, and
+    touching an expired attribute from async code raises.
+    """
     is_direct_import = pending.source in ("netbox", "kea")
+    source = pending.source
 
     if is_direct_import:
-        device = await _adopt_direct_device(db, pending, data.name)
+        device = await _adopt_direct_device(db, pending, name)
     else:
-        # Agent device: create as agent mode
-        device = await _adopt_agent_device(db, pending, data.name)
+        device = await _adopt_agent_device(db, pending, name)
 
     # Remove from pending
     await db.delete(pending)
@@ -282,7 +274,7 @@ async def adopt_device(
         "name": device.name,
         "board": device.board,
         "version": device.version,
-        "source": pending.source,
+        "source": source,
         "connection_mode": device.connection_mode,
     }
     if is_direct_import:
@@ -296,11 +288,30 @@ async def adopt_device(
 
     await system_logger.info(
         category="enrollment",
-        message=f"Device adoption complete: {device.name or device.serial} ({pending.source}, {device.connection_mode})",
+        message=f"Device adoption complete: {device.name or device.serial} ({source}, {device.connection_mode})",
         details=details,
         device_id=device.id,
-        user_id=current_user.id if current_user else None,
+        user_id=user_id,
     )
+    return device
+
+
+@router.post("/adopt/{serial}", response_model=DeviceResponse)
+async def adopt_device(
+    serial: str,
+    data: AdoptDeviceRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Adopt a pending device, creating it as a managed device."""
+    result = await db.execute(
+        select(PendingDevice).where(PendingDevice.serial == serial)
+    )
+    pending = result.scalar_one_or_none()
+    if not pending:
+        raise HTTPException(status_code=404, detail="Pending device not found")
+
+    device = await _adopt_pending(db, pending, data.name, current_user.id if current_user else None)
 
     return DeviceResponse(
         id=device.id,
@@ -327,6 +338,15 @@ async def _adopt_direct_device(db: AsyncSession, pending: PendingDevice, name: s
     source = pending.source  # "netbox" | "kea"
     source_label = "NetBox" if source == "netbox" else "Kea"
     device_label = pending.identity or pending.serial
+
+    # A direct-mode device without an address can never be reached; for DHCP-addressed
+    # access points the Kea sync fills this in once a matching lease exists.
+    if not pending.ip_address:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{device_label} has no IP address yet (no primary IP in {source_label}"
+                   + (" and no matching Kea lease" if source == "netbox" else "") + ")",
+        )
 
     # Per-source default settings
     api_credential_id = await _get_setting(db, f"{source}_default_api_credential_id", "")
@@ -657,6 +677,106 @@ async def reject_device(
     )
 
     return {"message": f"Device {serial} rejected and removed"}
+
+
+# ============== Bulk adopt / reject ==============
+
+class BulkSerialsRequest(BaseModel):
+    serials: list[str]
+
+
+class BulkActionResult(BaseModel):
+    serial: str
+    success: bool
+    device_id: int | None = None
+    name: str | None = None
+    error: str | None = None
+
+
+class BulkActionResponse(BaseModel):
+    succeeded: int
+    failed: int
+    results: list[BulkActionResult]
+
+
+MAX_BULK = 200
+
+
+@router.post("/adopt-bulk", response_model=BulkActionResponse)
+async def adopt_devices_bulk(
+    data: BulkSerialsRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """
+    Adopt several pending devices. Each device is committed on its own, so one failure
+    (unreachable, no address, bad credentials) does not undo the others. Names default
+    to the device identity, as in the single adopt.
+    """
+    serials = list(dict.fromkeys(s.strip() for s in data.serials if s and s.strip()))[:MAX_BULK]
+    user_id = current_user.id if current_user else None  # read before any rollback can expire the object
+    results: list[BulkActionResult] = []
+
+    for serial in serials:
+        pending = (await db.execute(
+            select(PendingDevice).where(PendingDevice.serial == serial)
+        )).scalar_one_or_none()
+        if not pending:
+            results.append(BulkActionResult(serial=serial, success=False, error="Pending device not found"))
+            continue
+        try:
+            device = await _adopt_pending(db, pending, None, user_id)
+            results.append(BulkActionResult(serial=serial, success=True, device_id=device.id, name=device.name))
+        except HTTPException as e:
+            await db.rollback()
+            results.append(BulkActionResult(serial=serial, success=False, error=str(e.detail)))
+        except Exception as e:  # noqa: BLE001 - keep going with the rest of the batch
+            await db.rollback()
+            logger.exception(f"Bulk adopt failed for {serial}")
+            results.append(BulkActionResult(serial=serial, success=False, error=f"{type(e).__name__}: {e}"))
+
+    succeeded = sum(1 for r in results if r.success)
+    await system_logger.info(
+        category="enrollment",
+        message=f"Bulk adoption: {succeeded} adopted, {len(results) - succeeded} failed",
+        details={"requested": len(serials), "failed": [r.serial for r in results if not r.success]},
+        user_id=user_id,
+    )
+    return BulkActionResponse(succeeded=succeeded, failed=len(results) - succeeded, results=results)
+
+
+@router.post("/reject-bulk", response_model=BulkActionResponse)
+async def reject_devices_bulk(
+    data: BulkSerialsRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Reject and remove several pending devices."""
+    serials = list(dict.fromkeys(s.strip() for s in data.serials if s and s.strip()))[:MAX_BULK]
+    user_id = current_user.id if current_user else None
+    rows = (await db.execute(
+        select(PendingDevice).where(PendingDevice.serial.in_(serials))
+    )).scalars().all()
+    found = {p.serial: p for p in rows}
+
+    results: list[BulkActionResult] = []
+    for serial in serials:
+        pending = found.get(serial)
+        if not pending:
+            results.append(BulkActionResult(serial=serial, success=False, error="Pending device not found"))
+            continue
+        await db.delete(pending)
+        results.append(BulkActionResult(serial=serial, success=True, name=pending.identity))
+    await db.commit()
+
+    succeeded = sum(1 for r in results if r.success)
+    await system_logger.info(
+        category="enrollment",
+        message=f"Bulk reject: {succeeded} removed, {len(results) - succeeded} not found",
+        details={"serials": [r.serial for r in results if r.success]},
+        user_id=user_id,
+    )
+    return BulkActionResponse(succeeded=succeeded, failed=len(results) - succeeded, results=results)
 
 
 # ============== Validation Endpoint (for agents) ==============
