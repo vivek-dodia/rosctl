@@ -46,3 +46,6 @@ docker-compose.override.yml
 # Keep examples
 !.env.example
 frontend/tsconfig.tsbuildinfo
+
+# Claude Code local config
+.claude/
