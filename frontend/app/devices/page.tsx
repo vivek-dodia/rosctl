@@ -1,22 +1,42 @@
 "use client"
 
 import { Suspense, useEffect, useState, useCallback, useRef, useMemo } from "react"
-import { effectiveRole } from "@/lib/device-roles"
 import { useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
-import { DevicesTable, ColumnId, DEFAULT_VISIBLE_COLUMNS } from "@/components/devices-table"
+import { DevicesTable, ColumnId, DEFAULT_VISIBLE_COLUMNS, DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/components/devices-table"
 import { DevicesToolbar } from "@/components/devices-toolbar"
-import { api, Device, Site } from "@/lib/api"
+import { api, Device, DeviceSortKey, Site } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { Loader2, RefreshCw } from "lucide-react"
 
 const COLUMNS_STORAGE_KEY = "rosctl_devices_columns"
+const VIEW_STORAGE_KEY = "rosctl_devices_view" // page size + sort, per browser
+
+function loadView(): { pageSize: number; sortKey: DeviceSortKey; sortDir: "asc" | "desc" } {
+  const fallback = { pageSize: DEFAULT_PAGE_SIZE, sortKey: "name" as DeviceSortKey, sortDir: "asc" as const }
+  if (typeof window === "undefined") return fallback
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY) || "null")
+    if (!saved) return fallback
+    return {
+      pageSize: (PAGE_SIZES as readonly number[]).includes(saved.pageSize) ? saved.pageSize : fallback.pageSize,
+      sortKey: typeof saved.sortKey === "string" ? saved.sortKey : fallback.sortKey,
+      sortDir: saved.sortDir === "desc" ? "desc" : "asc",
+    }
+  } catch {
+    return fallback
+  }
+}
 
 function DevicesContent() {
   const { isAuthenticated } = useAuth()
   const searchParams = useSearchParams()
   const [devices, setDevices] = useState<Device[]>([])
+  const [total, setTotal] = useState(0)
+  const [roleCounts, setRoleCounts] = useState<Record<string, number>>({})
+  const [page, setPage] = useState(0)
+  const [view, setView] = useState(loadView)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isCheckingStatus, setIsCheckingStatus] = useState(false)
@@ -60,22 +80,40 @@ function DevicesContent() {
     return () => clearTimeout(handle)
   }, [searchQuery])
 
+  // Any filter or sort change goes back to the first page
+  useEffect(() => { setPage(0) }, [statusFilter, siteFilter, debouncedSearch, roleFilter, view.sortKey, view.sortDir, view.pageSize])
+
+  const updateView = useCallback((patch: Partial<typeof view>) => {
+    setView((prev) => {
+      const next = { ...prev, ...patch }
+      try { localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+  }, [])
+
   const fetchDevices = useCallback(async (showLoading = true) => {
     try {
       if (showLoading) setLoading(true)
       setError(null)
       const result = await api.getDevices({
+        skip: page * view.pageSize,
+        limit: view.pageSize,
         status_filter: statusFilter !== "all" ? statusFilter : undefined,
         site_id: siteFilter ?? undefined,
         search: debouncedSearch || undefined,
+        role: roleFilter !== "all" ? roleFilter : undefined,
+        sort: view.sortKey,
+        order: view.sortDir,
       })
       setDevices(result.devices)
+      setTotal(result.total)
+      setRoleCounts(result.role_counts ?? {})
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch devices")
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, siteFilter, debouncedSearch])
+  }, [page, view.pageSize, view.sortKey, view.sortDir, statusFilter, siteFilter, debouncedSearch, roleFilter])
 
   const fetchSites = useCallback(async () => {
     try {
@@ -114,21 +152,15 @@ function DevicesContent() {
     }
   }, [])
 
-  // Get unique roles from devices for filter dropdown
+  // Roles for the dropdown come from the server's counts over the current view (not just this page);
+  // "unassigned" last so a dashboard drill-down to ?role=unassigned stays visible and re-selectable
   const uniqueRoles = useMemo(() => {
-    const roles = devices.map(d => effectiveRole(d)).filter(Boolean) as string[]
-    const unique = Array.from(new Set(roles)).sort()
-    // Expose the pseudo-role so a dashboard drill-down to ?role=unassigned is visible and re-selectable
-    if (devices.some(d => effectiveRole(d) === null)) unique.push("unassigned")
-    return unique
-  }, [devices])
-
-  // Filter devices by role (client-side)
-  const filteredDevices = useMemo(() => {
-    if (roleFilter === "all") return devices
-    if (roleFilter === "unassigned") return devices.filter(d => effectiveRole(d) === null)
-    return devices.filter(d => effectiveRole(d) === roleFilter.toLowerCase())
-  }, [devices, roleFilter])
+    const roles = Object.keys(roleCounts).filter((r) => r !== "unassigned").sort()
+    if (roleCounts.unassigned) roles.push("unassigned")
+    if (roleFilter !== "all" && !roles.includes(roleFilter)) roles.push(roleFilter)
+    return roles
+  }, [roleCounts, roleFilter])
+  const viewTotal = useMemo(() => Object.values(roleCounts).reduce((a, b) => a + b, 0), [roleCounts])
 
   // Format relative time for last status check
   const formatRelativeTime = useCallback((date: Date) => {
@@ -220,7 +252,7 @@ function DevicesContent() {
                   </div>
                 </div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  {filteredDevices.length}{roleFilter !== "all" ? ` of ${devices.length}` : ""} device{filteredDevices.length !== 1 ? "s" : ""} managed
+                  {total.toLocaleString()}{roleFilter !== "all" && viewTotal !== total ? ` of ${viewTotal.toLocaleString()}` : ""} device{total !== 1 ? "s" : ""} managed
                   {lastStatusCheck && (
                     <span className="text-muted-foreground/60"> · Updated {formatRelativeTime(lastStatusCheck)}</span>
                   )}
@@ -262,14 +294,22 @@ function DevicesContent() {
               </div>
             ) : devices.length === 0 ? (
               <div className="bg-card rounded-lg p-12 text-center">
-                <p className="text-muted-foreground mb-2">No devices found</p>
+                <p className="text-muted-foreground mb-2">{total === 0 && viewTotal === 0 && !debouncedSearch ? "No devices found" : "No devices match these filters"}</p>
                 <p className="text-sm text-muted-foreground">
-                  Click "Add Device" to add your first RouterOS device
+                  {total === 0 && viewTotal === 0 && !debouncedSearch ? 'Click "Add Device" to add your first RouterOS device' : "Clear the search or filters to see more."}
                 </p>
               </div>
             ) : (
               <DevicesTable
-                devices={filteredDevices}
+                devices={devices}
+                total={total}
+                page={page}
+                pageSize={view.pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => updateView({ pageSize: size })}
+                sortKey={view.sortKey}
+                sortDir={view.sortDir}
+                onSortChange={(key, dir) => updateView({ sortKey: key, sortDir: dir })}
                 selectedDevices={selectedDevices}
                 onSelectionChange={setSelectedDevices}
                 visibleColumns={visibleColumns}

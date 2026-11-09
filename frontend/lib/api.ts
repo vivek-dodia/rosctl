@@ -150,6 +150,9 @@ class ApiClient {
     group?: string;
     site_id?: number;
     search?: string;
+    role?: string;            // router | switch | ap | cpe | other | unassigned
+    sort?: DeviceSortKey;
+    order?: "asc" | "desc";
   }): Promise<DeviceList> {
     const searchParams = new URLSearchParams();
     if (params?.skip) searchParams.set("skip", params.skip.toString());
@@ -158,6 +161,9 @@ class ApiClient {
     if (params?.group) searchParams.set("group", params.group);
     if (params?.site_id !== undefined) searchParams.set("site_id", params.site_id.toString());
     if (params?.search) searchParams.set("search", params.search);
+    if (params?.role) searchParams.set("role", params.role);
+    if (params?.sort) searchParams.set("sort", params.sort);
+    if (params?.order) searchParams.set("order", params.order);
 
     const query = searchParams.toString();
     return this.request<DeviceList>(`/devices${query ? `?${query}` : ""}`);
@@ -934,9 +940,12 @@ export interface Device {
   snmp_community_set: boolean;
 }
 
+export type DeviceSortKey = "name" | "host" | "status" | "last_seen" | "created_at" | "role" | "board" | "version" | "site" | "location";
+
 export interface DeviceList {
-  devices: Device[];
-  total: number;
+  devices: Device[];              // one page
+  total: number;                  // across all pages for the current filters
+  role_counts: Record<string, number>; // role → count ignoring the role filter ("unassigned" for none)
 }
 
 export interface DeviceCreate {

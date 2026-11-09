@@ -164,7 +164,7 @@ frontend/
 │   ├── login/                   dashboard/        sites/        enrollment/
 │   ├── kea-leases/              # Kea DHCP: per-site CGNAT prefix usage; [id]/ prefix, site/[name]/ site, relays/ switch ports
 │   ├── devices/
-│   │   ├── page.tsx             # Device list (paginated table, 15s status polling)
+│   │   ├── page.tsx             # Device list (server-side paging/sorting/role filter, 15s status polling)
 │   │   └── [id]/
 │   │       ├── page.tsx         # Device workspace: sidebar + one lazy-loaded section
 │   │       ├── staging/         # Staged-change review queue
