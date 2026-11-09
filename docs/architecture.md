@@ -70,6 +70,7 @@ backend/app/
 │   ├── staging.py       # Change review workflow
 │   ├── terminal.py      # SSH terminal WebSocket (direct mode)
 │   ├── romon.py         # RoMON discovery and RoMON terminal WebSocket
+│   ├── wifi.py          # One-call WiFi summary (wifi/wireless detection, monitor, clients, uplink)
 │   ├── backups.py       credentials.py  sites.py       firmware.py
 │   ├── enrollment.py    # Enrollment keys, pending devices, adoption
 │   ├── agent.py         # MQTT-agent HTTP endpoints and container-agent WebSocket
@@ -84,6 +85,7 @@ backend/app/
 │   ├── netbox_client.py     netbox_scheduler.py
 │   ├── github.py            mac_vendor.py
 │   ├── permissions.py       # Catalog of permission-set action strings
+│   ├── device_roles.py      # Normalized device role: board inference, NetBox mapping, startup backfill
 │   ├── rate_limiter.py      security.py
 │   └── system_logger.py     # Batched writes to system_logs
 ├── models/              # SQLAlchemy models (see Data Model)
@@ -98,11 +100,12 @@ There is no separate services layer. Route handlers in `api/` call the RouterOS 
 
 1. `Base.metadata.create_all` — creates missing tables. It does **not** add columns to existing tables, so Alembic migrations are still required after upgrades.
 2. Create the default `admin` superuser if no users exist (password from `ADMIN_PASSWORD`, otherwise random and printed to the log).
-3. Register MQTT handlers and start the MQTT client.
-4. Start the health scheduler.
-5. Start the NetBox scheduler.
-6. Load the OUI database (downloaded from IEEE if missing).
-7. Start the WebSocket rate-limiter cleanup task.
+3. Backfill `devices.role` for devices that have a board name but no role yet (idempotent; see [Data Model → Device roles](data-model.md#device-roles-devicesrole)).
+4. Register MQTT handlers and start the MQTT client.
+5. Start the health scheduler.
+6. Start the NetBox scheduler.
+7. Load the OUI database (downloaded from IEEE if missing).
+8. Start the WebSocket rate-limiter cleanup task.
 
 ### Middleware
 
@@ -161,6 +164,7 @@ frontend/
 ├── components/
 │   ├── sections/                # ~110 device sections, one per RouterOS menu
 │   ├── sections/flows/          # MAC trace
+│   ├── simple-view/             # Role dashboards for the Simple view (ap-dashboard.tsx)
 │   ├── forms/                   # VLAN, bridge, bridge-port forms (staging-aware)
 │   ├── terminal.tsx             # xterm.js SSH terminal
 │   ├── device-sidebar.tsx       # Section tree (separate lists for direct and agent mode)
@@ -173,8 +177,13 @@ frontend/
 ├── hooks/use-auto-refresh.ts    # Polling used by nearly every section
 └── lib/
     ├── api.ts                   # Singleton API client (REST + WebSocket URL helpers)
-    └── api-cache.ts             # TTL cache with request de-duplication
+    ├── api-cache.ts             # TTL cache with request de-duplication
+    └── device-roles.ts          # Role labels, which roles get the Simple view, per-device view-mode persistence
 ```
+
+### Simple and Advanced device views
+
+`devices/[id]/page.tsx` renders one of two layouts. **Advanced** is the sidebar plus one lazy-loaded section. **Simple** drops the sidebar and renders a role dashboard — currently `components/simple-view/ap-dashboard.tsx` for access points and CPEs: status hero, tiles (clients, radios, uplink, load), WiFi networks grouped by SSID, connected devices joined with the device's own DHCP leases, health. Devices whose `role` is `ap` or `cpe` open in Simple by default; the toggle in the header persists the choice per device in `localStorage` (`rosctl_view_mode_<id>`). Every "Details" link switches to Advanced at the matching section. The dashboard polls `GET /devices/{id}/wifi` plus `/system/resource`, `/ip/dhcp-server/lease` and `/system/health` through the normal `/command` path every 10 s.
 
 ### Data flow in the device workspace
 

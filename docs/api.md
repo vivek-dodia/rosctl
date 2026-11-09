@@ -52,17 +52,18 @@ There is no self-service password change and no refresh token; tokens expire aft
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | GET | `/devices` | U | List; `skip`, `limit`, `status_filter`, `group`, `site_id`, `search` |
-| POST | `/devices` | A (10/min) | Create direct-mode device; may reference credential sets. Fetches identity/version/board |
-| GET | `/devices/dashboard` | U | Counts, mode breakdown, firmware-outdated list |
+| POST | `/devices` | A (10/min) | Create direct-mode device; may reference credential sets and set `role`. Fetches identity/version/board and infers the role when not given |
+| GET | `/devices/dashboard` | U | Counts, mode breakdown, firmware-outdated list. `?role=router\|switch\|ap\|cpe\|other\|unassigned` scopes every figure; `role_counts` in the response is always fleet-wide |
 | GET | `/devices/status` | U | Statuses from the DB only (used for 15 s polling) |
 | POST | `/devices/status/check` | U | Live API check of every direct device |
 | GET | `/devices/{id}` | U | |
-| PUT | `/devices/{id}` | P(`device:edit`) | |
+| PUT | `/devices/{id}` | P(`device:edit`) | `role` sets a manual role (`role_source=manual`); `""` clears it and re-infers from the board |
 | DELETE | `/devices/{id}` | P(`device:delete`) (10/min) | |
 | POST | `/devices/{id}/test` | U (30/min) | Test connection, refresh identity/version/board |
 | POST | `/devices/{id}/command` | U (300/min) | Read-only command execution (see below) |
 | POST | `/devices/{id}/resource` | U (300/min) | CRUD on whitelisted resources (see below) |
 | GET | `/devices/{id}/interface/{name}/traffic` | U | rx/tx counters |
+| GET | `/devices/{id}/wifi` | U (300/min) | WiFi summary (see below) |
 | POST | `/devices/{id}/terminal` | A | Pseudo-CLI: converts CLI syntax to an API call. Agent devices use the command queue |
 | POST | `/devices/{id}/system/reboot` | A | |
 | POST | `/devices/{id}/system/shutdown` | A | |
@@ -106,6 +107,25 @@ Whitelisted resources (`WRITABLE_RESOURCES` in `api/devices.py`):
 Before writing, the backend verifies it is talking to the expected router: it reads `/system/routerboard` and compares the serial with the database, falling back to `/system/identity` for CHR/x86 devices without a routerboard. A mismatch aborts the operation. Every action is written to `system_logs` (category `device`).
 
 This endpoint does **not** consult the device's `staging_enabled` flag; routing writes through staging is done by the frontend.
+
+### `/wifi` (WiFi summary)
+
+`GET /devices/{id}/wifi` exists because the live radio state comes from `/interface/wifi/monitor`, which is not a `/print` and so cannot go through `/command`. In one API connection it detects the driver (`wifi` package on RouterOS 7 / `wifi-qcom`, or the legacy `wireless` driver), then reads interfaces, radios, `monitor once` per radio, the registration table and the uplink DHCP client, and returns:
+
+```json
+{
+  "success": true, "package": "wifi", "capsman_enabled": false, "monitor_available": true,
+  "radios":     [{"radio_mac": "...", "interface": "wifi1", "hw_type": "QCA6018", "bands": ["5ghz-ax:20mhz", "..."], "current_country": "United States", "max_peers": 512}],
+  "interfaces": [{"name": "wifi1", "ssid": "Community WiFi", "mode": "ap", "band": "5ghz-ax", "width": "20/40/80mhz",
+                  "security": {"authentication_types": [], "passphrase_set": true, "ft": false}, "client_isolation": true,
+                  "state": "running", "channel": "5885/ax/eeeC", "tx_power": 24, "registered_peers": 0, "authorized_peers": 0}],
+  "clients":    [{"interface": "wifi1", "ssid": "...", "mac_address": "...", "signal": -61, "tx_rate": "...", "rx_rate": "...", "uptime": "...", "band": "...", "authorized": true}],
+  "uplink":     {"interface": "ether1", "status": "bound", "address": "10.0.0.5/24", "gateway": "10.0.0.1", "dhcp_server": "10.0.0.2", "expires_after": "17h", "link_running": true},
+  "fetched_at": "..."
+}
+```
+
+Inline wifi configuration (`configuration.ssid`, `channel.band`, …) and named profiles are both resolved. The passphrase is never returned, only `passphrase_set`. Agent-mode devices are served through the agent fetch path without `monitor`, so `state`/`channel`/`tx_power` are null and `monitor_available` is false. Shares the `/command` rate-limit budget.
 
 ## Staging
 
