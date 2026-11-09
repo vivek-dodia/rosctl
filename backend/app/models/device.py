@@ -83,6 +83,7 @@ class Device(Base):
     # NetBox integration
     netbox_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
     device_role: Mapped[str | None] = mapped_column(String(100), nullable=True)  # Raw NetBox role name
+    netbox_status: Mapped[str | None] = mapped_column(String(30), nullable=True)  # active | planned | decommissioning | …
 
     # Normalized role driving UI behaviour: router | switch | ap | cpe | other
     # role_source: manual | netbox | kea | inferred (see app.core.device_roles)
