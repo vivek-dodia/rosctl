@@ -1,0 +1,2 @@
+# Test and development tooling (not installed in the image)
+pytest>=8.3
