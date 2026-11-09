@@ -1527,8 +1527,8 @@ export default function SettingsPage() {
                         </div>
                         <p className="text-xs text-muted-foreground">
                           Only active NetBox devices with the role below and no primary IP are looked up in Kea: the active
-                          lease whose hostname equals the NetBox device name supplies the IP for adoption, and the adopted
-                          device follows that lease when it moves. Other NetBox devices never trigger a Kea lookup, and Kea is
+                          lease whose hostname equals the NetBox device name (or that name plus a DNS suffix) supplies the IP
+                          for adoption, and the adopted device follows that lease when it moves. Other NetBox devices never trigger a Kea lookup, and Kea is
                           contacted only when something needs resolving.
                         </p>
                         {keaMatchNetbox && (

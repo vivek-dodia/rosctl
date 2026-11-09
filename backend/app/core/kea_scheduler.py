@@ -30,7 +30,7 @@ from app.models.kea_prefix import KeaPrefix
 from app.models.site import Site
 from app.core.kea_client import KeaClient, KeaLease
 from app.core.mac_vendor import lookup_vendor
-from app.core.netbox_client import NetBoxClient
+from app.core.netbox_client import NetBoxClient, NetBoxPrefix
 from app.core.netbox_scheduler import get_setting_value
 from app.core.security import decrypt_credential
 from app.core.system_logger import system_logger
@@ -488,7 +488,9 @@ class KeaScheduler:
             return result
 
 
-    async def _update_prefix_usage(self, session, netbox_prefixes, live: list[KeaLease], now: datetime) -> int:
+    async def _update_prefix_usage(
+        self, session, netbox_prefixes: list[NetBoxPrefix], live: list[KeaLease], now: datetime
+    ) -> int:
         """Upsert one KeaPrefix row per NetBox prefix with lease counts from the active lease list."""
         existing = {
             p.netbox_prefix_id: p
@@ -501,13 +503,27 @@ class KeaScheduler:
 
         # Parse prefixes, longest first, so each lease is attributed to its most specific
         # prefix only (a lease in 100.65.55.0/24 must not also count in 100.65.0.0/16 or /10).
-        parsed: list[tuple[object, ipaddress.IPv4Network | ipaddress.IPv6Network]] = []
+        # IPv4 only: leases come from lease4-*, and an IPv6 prefix's size overflows the
+        # integer column and would abort the whole sync transaction.
+        parsed: list[tuple[NetBoxPrefix, ipaddress.IPv4Network]] = []
+        seen_cidrs: set[str] = set()
         for nb in netbox_prefixes:
             try:
-                parsed.append((nb, ipaddress.ip_network(nb.prefix, strict=False)))
+                network = ipaddress.ip_network(nb.prefix, strict=False)
             except ValueError:
                 logger.warning(f"Kea: skipping unparsable NetBox prefix {nb.prefix!r}")
-        parsed.sort(key=lambda item: item[1].prefixlen, reverse=True)
+                continue
+            if network.version != 4:
+                logger.warning(f"Kea: skipping non-IPv4 prefix {nb.prefix} (only IPv4 leases are read)")
+                continue
+            cidr = str(network)
+            if cidr in seen_cidrs:
+                # Same CIDR twice (e.g. two VRFs): only the first measured row gets the leases
+                logger.warning(f"Kea: duplicate NetBox prefix {cidr} (id {nb.id}); leases are attributed to the first one")
+            seen_cidrs.add(cidr)
+            parsed.append((nb, network))
+        # Deterministic: longest prefix first, then NetBox id
+        parsed.sort(key=lambda item: (-item[1].prefixlen, item[0].id))
 
         active_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
         mikrotik_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
@@ -516,8 +532,10 @@ class KeaScheduler:
                 addr = ipaddress.ip_address(lease.ip_address)
             except ValueError:
                 continue
+            if addr.version != 4:
+                continue
             for nb, network in parsed:  # first hit is the longest match
-                if addr.version == network.version and addr in network:
+                if addr in network:
                     active_by_id[nb.id] += 1
                     if _is_mikrotik(lease.hw_address):
                         mikrotik_by_id[nb.id] += 1

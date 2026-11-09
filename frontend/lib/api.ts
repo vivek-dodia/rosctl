@@ -1354,6 +1354,7 @@ export interface KeaPrefixSummary {
   active_leases: number;
   mikrotik_leases: number;
   utilization: number;
+  unpooled_leases: number;    // leases inside a parent prefix that no leaf pool covers
   last_synced_at: string | null;
 }
 
@@ -1465,7 +1466,7 @@ export interface SiteListResponse {
 
 // System Log types
 export type LogLevel = "debug" | "info" | "warning" | "error" | "critical";
-export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user" | "staging" | "netbox" | "kea";
+export type LogCategory = "health_check" | "connection" | "command" | "agent" | "auth" | "device" | "backup" | "enrollment" | "settings" | "user" | "staging" | "netbox" | "kea" | "romon";
 
 export interface SystemLog {
   id: number;

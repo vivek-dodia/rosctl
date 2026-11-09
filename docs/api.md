@@ -179,8 +179,8 @@ Backups are manual; there is no schedule.
 | GET | `/enrollment/pending` | U | Paginated (`skip`, `limit` ≤ 200); `source=netbox\|kea\|agent`; `search` over identity, serial, IP, MAC, board, site. Rows carry `ip_source` (`kea` when the address came from a lease) |
 | POST | `/enrollment/adopt/{serial}` | A | NetBox or Kea → direct device using that source's `*_default_*` settings; agent → agent device with a new `device_token`. Imported devices without an `ip_address` are refused (400) |
 | DELETE | `/enrollment/reject/{serial}` | A | |
-| POST | `/enrollment/adopt-bulk` | A | `{serials:[…]}` (max 200). Each device is adopted and committed independently; response `{succeeded, failed, results:[{serial, success, device_id, name, error}]}` |
-| POST | `/enrollment/reject-bulk` | A | `{serials:[…]}`; same response shape |
+| POST | `/enrollment/adopt-bulk` | A | `{serials:[…]}` (max 50 — each adoption contacts the device). Each device is adopted and committed independently; response `{succeeded, failed, results:[{serial, success, device_id, name, error}]}` |
+| POST | `/enrollment/reject-bulk` | A | `{serials:[…]}` (max 200); same response shape |
 | POST | `/enrollment/validate` | — | Used by agents; increments `uses` |
 
 ## Agent endpoints (device → controller)
@@ -218,7 +218,7 @@ The last two helper endpoints and the heartbeat/response endpoints have no authe
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/kea/prefixes` | U | Per-prefix lease usage snapshot for the Kea DHCP Leases page: `{summary:{prefixes, sites, sites_with_leases, total_addresses, active_leases, mikrotik_leases, utilization, last_synced_at}, prefixes:[{prefix, site_name, site_id, status, total_addresses, active_leases, mikrotik_leases, utilization, last_synced_at, …}]}` |
+| GET | `/kea/prefixes` | U | Per-prefix lease usage snapshot for the Kea DHCP Leases page: `{summary:{prefixes, sites, sites_with_leases, total_addresses, active_leases, mikrotik_leases, utilization, unpooled_leases, last_synced_at}, prefixes:[{prefix, site_name, site_id, vlan, status, is_container, description, total_addresses, active_leases, mikrotik_leases, utilization, last_synced_at, …}]}`. Summary totals cover leaf pools only (`is_container = false`) |
 
 ## Other
 

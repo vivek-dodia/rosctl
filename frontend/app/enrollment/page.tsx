@@ -50,40 +50,59 @@ export default function EnrollmentPage() {
   const [pendingSource, setPendingSource] = useState<"all" | "netbox" | "kea" | "agent">("all")
   const [pendingSearch, setPendingSearch] = useState("")
   const [debouncedPendingSearch, setDebouncedPendingSearch] = useState("")
+  const [pendingLoading, setPendingLoading] = useState(false)
   useEffect(() => {
-    const handle = setTimeout(() => setDebouncedPendingSearch(pendingSearch.trim()), 300)
+    const handle = setTimeout(() => {
+      // Reset to page 0 together with the search term so a filter change issues one request, not two
+      setDebouncedPendingSearch(pendingSearch.trim())
+      setPendingPage(0)
+    }, 300)
     return () => clearTimeout(handle)
   }, [pendingSearch])
-  // Any filter change goes back to the first page
-  useEffect(() => { setPendingPage(0) }, [pendingSource, debouncedPendingSearch])
+  const changePendingSource = (s: "all" | "netbox" | "kea" | "agent") => {
+    setPendingSource(s)
+    setPendingPage(0)
+  }
 
   const fetchPending = useCallback(async () => {
-    const result = await api.getPendingDevices({
-      skip: pendingPage * PAGE_SIZE,
-      limit: PAGE_SIZE,
-      source: pendingSource,
-      search: debouncedPendingSearch || undefined,
-    })
-    setPendingDevices(result.devices)
-    setPendingTotal(result.total)
+    setPendingLoading(true)
+    try {
+      const result = await api.getPendingDevices({
+        skip: pendingPage * PAGE_SIZE,
+        limit: PAGE_SIZE,
+        source: pendingSource,
+        search: debouncedPendingSearch || undefined,
+      })
+      setPendingDevices(result.devices)
+      setPendingTotal(result.total)
+      // Rows can disappear between polls (adopted elsewhere, lease gone); keep the selection honest
+      const present = new Set(result.devices.map((d) => d.serial))
+      setSelectedSerials((prev) => new Set([...prev].filter((s) => present.has(s))))
+    } finally {
+      setPendingLoading(false)
+    }
   }, [pendingPage, pendingSource, debouncedPendingSearch])
 
+  // Keys load once with the page spinner; the pending list refetches on its own as filters/paging change
   const fetchData = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
-      const [keys] = await Promise.all([api.getEnrollmentKeys(), fetchPending()])
-      setEnrollmentKeys(keys)
+      setEnrollmentKeys(await api.getEnrollmentKeys())
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch data")
     } finally {
       setLoading(false)
     }
-  }, [fetchPending])
+  }, [])
 
   useEffect(() => {
     fetchData()
   }, [fetchData])
+
+  useEffect(() => {
+    fetchPending().catch((err) => setError(err instanceof Error ? err.message : "Failed to fetch pending devices"))
+  }, [fetchPending])
 
   useEffect(() => {
     // Poll pending devices every 15 seconds, pause when tab is hidden
@@ -411,6 +430,7 @@ export default function EnrollmentPage() {
                       <Server className="h-4 w-4 text-muted-foreground" />
                       <h2 className="font-medium">Pending Devices</h2>
                       <span className="text-sm text-muted-foreground">({pendingTotal})</span>
+                      {pendingLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
                     </div>
                     {/* Source filter */}
                     <div className="flex items-center p-0.5 bg-secondary rounded-lg text-xs">
@@ -418,7 +438,7 @@ export default function EnrollmentPage() {
                         <button
                           key={s}
                           type="button"
-                          onClick={() => setPendingSource(s)}
+                          onClick={() => changePendingSource(s)}
                           className={`px-2.5 py-1 rounded-md transition-colors ${
                             pendingSource === s ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                           }`}
