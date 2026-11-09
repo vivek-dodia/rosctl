@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `026`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`). Startup also runs `create_all`, which creates missing tables but never alters existing ones, so run `alembic upgrade head` after upgrades.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `027`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`). Startup also runs `create_all`, which creates missing tables but never alters existing ones, so run `alembic upgrade head` after upgrades.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 

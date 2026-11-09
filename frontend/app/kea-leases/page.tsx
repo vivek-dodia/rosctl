@@ -291,7 +291,12 @@ export default function KeaLeasesPage() {
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                   <Tile icon={Building2} label="Sites with CGNAT pools" value={String(summary.sites)} sub={`${summary.sites_with_leases} with active leases`} />
                   <Tile icon={Network} label="Pools" value={String(summary.prefixes)} sub={`${summary.total_addresses.toLocaleString()} usable addresses`} />
-                  <Tile icon={Users} label="Active leases" value={summary.active_leases.toLocaleString()} sub={`${summary.utilization.toFixed(1)}% of pool space`} />
+                  <Tile
+                    icon={Users}
+                    label="Active leases"
+                    value={summary.active_leases.toLocaleString()}
+                    sub={`${summary.utilization.toFixed(1)}% of pool space${summary.unpooled_leases > 0 ? ` · ${summary.unpooled_leases} outside any pool` : ""}`}
+                  />
                   <Tile icon={RouterIcon} label="MikroTik leases" value={summary.mikrotik_leases.toLocaleString()} sub="by vendor OUI — likely CPEs" />
                 </div>
 

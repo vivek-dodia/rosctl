@@ -15,6 +15,10 @@ from app.models import SystemSettings, User, SystemLog
 from app.api.deps import get_current_user, require_admin, get_current_superuser
 from app.core.security import encrypt_credential, decrypt_credential
 from app.core.system_logger import system_logger
+from app.core.netbox_client import NetBoxClient
+from app.core.netbox_scheduler import netbox_scheduler
+from app.core.kea_client import KeaClient
+from app.core.kea_scheduler import kea_scheduler
 
 router = APIRouter()
 
@@ -444,8 +448,6 @@ async def test_netbox_connection(
     current_user: User = Depends(require_admin),
 ):
     """Test NetBox connection with current settings."""
-    from app.core.netbox_client import NetBoxClient
-
     netbox_url = await get_setting(db, "netbox_url", "")
     netbox_token_encrypted = await get_setting(db, "netbox_token", "")
 
@@ -483,8 +485,6 @@ async def fetch_netbox_devices(
     current_user: User = Depends(require_admin),
 ):
     """Manually trigger a NetBox device sync."""
-    from app.core.netbox_scheduler import netbox_scheduler
-
     result = await netbox_scheduler.sync_now()
 
     return NetBoxFetchResponse(
@@ -516,8 +516,6 @@ async def list_netbox_device_roles(
     current_user: User = Depends(require_admin),
 ):
     """List device roles defined in NetBox (used to pick the exact role for the Kea match)."""
-    from app.core.netbox_client import NetBoxClient
-
     netbox_url = await get_setting(db, "netbox_url", "")
     netbox_token_encrypted = await get_setting(db, "netbox_token", "")
     if not netbox_url or not netbox_token_encrypted:
@@ -543,8 +541,6 @@ async def list_netbox_prefix_roles(
     current_user: User = Depends(require_admin),
 ):
     """List IPAM prefix roles defined in NetBox (used to pick the CGNAT prefix role for the Kea leases page)."""
-    from app.core.netbox_client import NetBoxClient
-
     netbox_url = await get_setting(db, "netbox_url", "")
     netbox_token_encrypted = await get_setting(db, "netbox_token", "")
     if not netbox_url or not netbox_token_encrypted:
@@ -587,8 +583,6 @@ async def test_kea_connection(
     current_user: User = Depends(require_admin),
 ):
     """Test the Kea Control Agent connection with current settings."""
-    from app.core.kea_client import KeaClient
-
     kea_url = await get_setting(db, "kea_url", "")
     if not kea_url:
         return KeaTestResponse(success=False, message="Kea Control Agent URL not configured")
@@ -602,7 +596,8 @@ async def test_kea_connection(
             password=decrypt_credential(kea_pass_enc) if kea_pass_enc else None,
         )
     except Exception as e:  # SSRF validation or undecryptable password
-        return KeaTestResponse(success=False, message=str(e))
+        msg = str(e) or "The stored Kea password cannot be decrypted (SECRET_KEY changed). Re-enter the password and save."
+        return KeaTestResponse(success=False, message=msg)
     result = await client.test_connection()
     return KeaTestResponse(success=result.success, message=result.message, version=result.version)
 
@@ -613,8 +608,6 @@ async def fetch_kea_leases(
     current_user: User = Depends(require_admin),
 ):
     """Manually trigger a Kea lease sync."""
-    from app.core.kea_scheduler import kea_scheduler
-
     result = await kea_scheduler.sync_now()
     return KeaFetchResponse(
         success=result.get("success", False),
@@ -631,7 +624,7 @@ async def fetch_kea_leases(
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 LogCategory = Literal[
     "health_check", "connection", "command", "agent", "auth",
-    "device", "backup", "enrollment", "settings", "user", "staging", "netbox", "kea",
+    "device", "backup", "enrollment", "settings", "user", "staging", "netbox", "kea", "romon",
 ]
 
 

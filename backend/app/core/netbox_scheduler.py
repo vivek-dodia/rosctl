@@ -195,10 +195,17 @@ class NetBoxScheduler:
                             changed = True
                         # Only take NetBox's address when it has one; DHCP-addressed devices
                         # (access points) get their IP from the Kea sync and must keep it.
+                        payload_ip_source = (pending.payload or {}).get("ip_source")
                         if device.primary_ip and pending.ip_address != device.primary_ip:
                             pending.ip_address = device.primary_ip
                             # NetBox now owns the address; stop the Kea sync from re-resolving it
                             pending.payload = {**(pending.payload or {}), "ip_source": "netbox"}
+                            changed = True
+                        elif not device.primary_ip and pending.ip_address and payload_ip_source == "netbox":
+                            # NetBox removed the primary IP it had given us; drop the stale address
+                            # (Kea-supplied addresses are left alone and keep following the lease)
+                            pending.ip_address = None
+                            pending.payload = {k: v for k, v in (pending.payload or {}).items() if k != "ip_source"}
                             changed = True
                         if pending.netbox_site_name != device.site_name:
                             pending.netbox_site_name = device.site_name

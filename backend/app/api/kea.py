@@ -32,6 +32,7 @@ class KeaPrefixResponse(BaseModel):
 
 
 class KeaPrefixSummary(BaseModel):
+    """Totals over the leaf pools only; parent/container prefixes are excluded."""
     prefixes: int
     sites: int
     sites_with_leases: int
@@ -39,6 +40,7 @@ class KeaPrefixSummary(BaseModel):
     active_leases: int
     mikrotik_leases: int
     utilization: float
+    unpooled_leases: int  # active leases that fall only inside a parent prefix (no leaf pool covers them)
     last_synced_at: datetime | None
 
 
@@ -86,10 +88,11 @@ async def list_kea_prefixes(db: DB, current_user: CurrentUser):
 
     # Totals cover the leaf pools only; container/parent prefixes would double count the address space
     leaves = [r for r in rows if not r.is_container]
+    parents = [r for r in rows if r.is_container]
     site_names = {r.site_name for r in leaves if r.site_name}
     sites_with_leases = {r.site_name for r in leaves if r.site_name and r.active_leases > 0}
     total_addresses = sum(r.total_addresses for r in leaves)
-    active = sum(r.active_leases for r in rows)  # every lease is counted exactly once (longest match)
+    active = sum(r.active_leases for r in leaves)  # each lease is attributed once (longest match)
     synced = [r.last_synced_at for r in rows if r.last_synced_at]
 
     return KeaPrefixesResponse(
@@ -99,8 +102,9 @@ async def list_kea_prefixes(db: DB, current_user: CurrentUser):
             sites_with_leases=len(sites_with_leases),
             total_addresses=total_addresses,
             active_leases=active,
-            mikrotik_leases=sum(r.mikrotik_leases for r in rows),
-            utilization=_pct(sum(r.active_leases for r in leaves), total_addresses),
+            mikrotik_leases=sum(r.mikrotik_leases for r in leaves),
+            utilization=_pct(active, total_addresses),
+            unpooled_leases=sum(r.active_leases for r in parents),
             last_synced_at=max(synced) if synced else None,
         ),
         prefixes=prefixes,

@@ -264,35 +264,11 @@ class NetBoxClient:
 
     async def fetch_device_roles(self) -> list[NetBoxDeviceRole]:
         """Fetch all device roles so the UI can offer exact role names (e.g. for the Kea match)."""
-        roles: list[NetBoxDeviceRole] = []
-        try:
-            async with httpx.AsyncClient(timeout=15.0, verify=True) as client:
-                params: dict[str, Any] = {"limit": 100, "offset": 0}
-                while True:
-                    response = await client.get(
-                        f"{self.base_url}/api/dcim/device-roles/",
-                        headers=self.headers,
-                        params=params,
-                    )
-                    if response.status_code != 200:
-                        logger.error(f"NetBox API error fetching device roles: HTTP {response.status_code}")
-                        break
-                    data = response.json()
-                    for row in data.get("results", []):
-                        if row.get("id") and row.get("name"):
-                            roles.append(NetBoxDeviceRole(
-                                id=row["id"],
-                                name=row["name"],
-                                slug=row.get("slug", ""),
-                                device_count=row.get("device_count"),
-                            ))
-                    if data.get("next"):
-                        params["offset"] += params["limit"]
-                    else:
-                        break
-        except Exception:
-            logger.exception("Failed to fetch device roles from NetBox")
-        return roles
+        return [
+            NetBoxDeviceRole(id=r["id"], name=r["name"], slug=r.get("slug", ""), device_count=r.get("device_count"))
+            for r in await self._fetch_paged("/api/dcim/device-roles/", {}, timeout=15.0)
+            if r.get("id") and r.get("name")
+        ]
 
     async def _fetch_paged(self, path: str, params: dict[str, Any], timeout: float = 30.0) -> list[dict[str, Any]]:
         """Collect every result page of a NetBox list endpoint."""

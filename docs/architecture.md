@@ -93,7 +93,7 @@ backend/app/
 ├── models/              # SQLAlchemy models (see Data Model)
 ├── schemas/             # Pydantic request/response models
 └── data/oui.txt         # IEEE OUI database
-backend/alembic/versions/001 … 023
+backend/alembic/versions/001 … 027
 ```
 
 There is no separate services layer. Route handlers in `api/` call the RouterOS API, SSH, and the `core/` singletons directly.
@@ -147,7 +147,7 @@ Holds the map `serial → AgentConnection` for connected container agents, each 
 
 ### System logger (`core/system_logger.py`)
 
-Writes to both the Python logger and the `system_logs` table. Entries are buffered and flushed every 5 seconds or every 50 entries. Categories: `health_check`, `connection`, `command`, `agent`, `auth`, `device`, `backup`, `enrollment`, `settings`, `user`, `staging`, `netbox`, `romon`.
+Writes to both the Python logger and the `system_logs` table. Entries are buffered and flushed every 5 seconds or every 50 entries. Categories: `health_check`, `connection`, `command`, `agent`, `auth`, `device`, `backup`, `enrollment`, `settings`, `user`, `staging`, `netbox`, `kea`, `romon`.
 
 The Python logger also writes `backend/rosctl.log`, rotated at 50 MB with five backups kept. The `app` loggers follow `LOG_LEVEL`; see [Deployment](deployment.md#logs).
 

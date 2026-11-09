@@ -339,6 +339,18 @@ async def _adopt_direct_device(db: AsyncSession, pending: PendingDevice, name: s
     source_label = "NetBox" if source == "netbox" else "Kea"
     device_label = pending.identity or pending.serial
 
+    # Kea-resolved devices are keyed by MAC; refuse a second adoption of the same hardware
+    # (two admins adopting the same row between syncs, or a stale pending row).
+    if pending.mac_address:
+        dup = (await db.execute(
+            select(Device).where(Device.mac_address == pending.mac_address)
+        )).scalars().first()
+        if dup:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{device_label} is already adopted as device {dup.id} ({dup.name or dup.identity or dup.host})",
+            )
+
     # A direct-mode device without an address can never be reached; for DHCP-addressed
     # access points the Kea sync fills this in once a matching lease exists.
     if not pending.ip_address:
@@ -699,7 +711,9 @@ class BulkActionResponse(BaseModel):
     results: list[BulkActionResult]
 
 
-MAX_BULK = 200
+# Adoption contacts every device (RouterOS API connect per device), so it is capped lower than reject
+MAX_BULK_ADOPT = 50
+MAX_BULK_REJECT = 200
 
 
 @router.post("/adopt-bulk", response_model=BulkActionResponse)
@@ -709,11 +723,11 @@ async def adopt_devices_bulk(
     current_user: User = Depends(require_admin),
 ):
     """
-    Adopt several pending devices. Each device is committed on its own, so one failure
-    (unreachable, no address, bad credentials) does not undo the others. Names default
-    to the device identity, as in the single adopt.
+    Adopt several pending devices (at most MAX_BULK_ADOPT per call). Each device is committed
+    on its own, so one failure (unreachable, no address, bad credentials) does not undo the
+    others. Names default to the device identity, as in the single adopt.
     """
-    serials = list(dict.fromkeys(s.strip() for s in data.serials if s and s.strip()))[:MAX_BULK]
+    serials = list(dict.fromkeys(s.strip() for s in data.serials if s and s.strip()))[:MAX_BULK_ADOPT]
     user_id = current_user.id if current_user else None  # read before any rollback can expire the object
     results: list[BulkActionResult] = []
 
@@ -732,8 +746,9 @@ async def adopt_devices_bulk(
             results.append(BulkActionResult(serial=serial, success=False, error=str(e.detail)))
         except Exception as e:  # noqa: BLE001 - keep going with the rest of the batch
             await db.rollback()
+            # Full detail (which may include SQL parameters) stays in the server log
             logger.exception(f"Bulk adopt failed for {serial}")
-            results.append(BulkActionResult(serial=serial, success=False, error=f"{type(e).__name__}: {e}"))
+            results.append(BulkActionResult(serial=serial, success=False, error=f"Adoption failed ({type(e).__name__}); see the backend log"))
 
     succeeded = sum(1 for r in results if r.success)
     await system_logger.info(
@@ -751,8 +766,8 @@ async def reject_devices_bulk(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Reject and remove several pending devices."""
-    serials = list(dict.fromkeys(s.strip() for s in data.serials if s and s.strip()))[:MAX_BULK]
+    """Reject and remove several pending devices (at most MAX_BULK_REJECT per call)."""
+    serials = list(dict.fromkeys(s.strip() for s in data.serials if s and s.strip()))[:MAX_BULK_REJECT]
     user_id = current_user.id if current_user else None
     rows = (await db.execute(
         select(PendingDevice).where(PendingDevice.serial.in_(serials))
