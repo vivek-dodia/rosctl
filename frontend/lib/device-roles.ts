@@ -12,28 +12,33 @@ export const DEVICE_ROLES: { value: DeviceRole; label: string; description: stri
 
 const LABELS: Record<string, string> = Object.fromEntries(DEVICE_ROLES.map((r) => [r.value, r.label]))
 
+export const NO_NETBOX_ROLE_LABEL = "No NetBox role"
+
 /**
- * What the UI shows as the device's role: the exact NetBox role name when the device has one
- * (or the Kea import's label), else the normalized class label for devices set by hand or
- * inferred from the board. The normalized `role` itself only drives behaviour (Simple view,
- * ping cadence) and is not shown.
+ * What the UI shows as the device's role: its NetBox role name exactly as set in NetBox (Kea
+ * imports carry "Access Point"/"CPE"), or null when the device has none. The normalized `role`
+ * class is never shown; it only drives behaviour (Simple view, ping cadence).
  */
-export function roleLabel(device: Pick<Device, "role" | "device_role">): string | null {
-  if (device.device_role) return device.device_role
-  if (device.role) return LABELS[device.role] ?? device.role
-  return null
+export function roleLabel(device: Pick<Device, "device_role">): string | null {
+  const name = device.device_role?.trim()
+  return name ? name : null
+}
+
+/** Label of the behaviour class (Router / Switch / Access Point / CPE / Other), for places that explain it. */
+export function roleClassLabel(device: Pick<Device, "role">): string | null {
+  return device.role ? (LABELS[device.role] ?? device.role) : null
 }
 
 /** The value the devices list / dashboard filter on; matches the backend's display role. */
-export function effectiveRole(device: Pick<Device, "role" | "device_role">): string | null {
-  return device.device_role ?? device.role ?? null
+export function effectiveRole(device: Pick<Device, "device_role">): string | null {
+  return roleLabel(device)
 }
 
-/** Label for a filter value: a normalized class key, the pseudo-role "unassigned", or a NetBox name verbatim. */
+/** Label for a filter value: "all", the "unassigned" bucket, or a NetBox role name verbatim. */
 export function roleFilterLabel(value: string): string {
-  if (value === "unassigned") return "Unassigned"
+  if (value === "unassigned") return NO_NETBOX_ROLE_LABEL
   if (value === "all") return "All roles"
-  return LABELS[value] ?? value
+  return value
 }
 
 /** Sort filter values for a dropdown: by count (desc) then name, with "unassigned" last. */
