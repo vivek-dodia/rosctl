@@ -176,9 +176,11 @@ Backups are manual; there is no schedule.
 | GET | `/enrollment/keys` | A | |
 | POST | `/enrollment/keys` | A | Creates `enroll_<32 hex>` with optional `max_uses` |
 | DELETE | `/enrollment/keys/{id}` | A | |
-| GET | `/enrollment/pending` | U | Paginated |
-| POST | `/enrollment/adopt/{serial}` | A | NetBox or Kea → direct device using that source's `*_default_*` settings; agent → agent device with a new `device_token` |
+| GET | `/enrollment/pending` | U | Paginated (`skip`, `limit` ≤ 200); `source=netbox\|kea\|agent`; `search` over identity, serial, IP, MAC, board, site. Rows carry `ip_source` (`kea` when the address came from a lease) |
+| POST | `/enrollment/adopt/{serial}` | A | NetBox or Kea → direct device using that source's `*_default_*` settings; agent → agent device with a new `device_token`. Imported devices without an `ip_address` are refused (400) |
 | DELETE | `/enrollment/reject/{serial}` | A | |
+| POST | `/enrollment/adopt-bulk` | A | `{serials:[…]}` (max 200). Each device is adopted and committed independently; response `{succeeded, failed, results:[{serial, success, device_id, name, error}]}` |
+| POST | `/enrollment/reject-bulk` | A | `{serials:[…]}`; same response shape |
 | POST | `/enrollment/validate` | — | Used by agents; increments `uses` |
 
 ## Agent endpoints (device → controller)

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
-import { api, EnrollmentKey, PendingDevice } from "@/lib/api"
+import { api, EnrollmentKey, PendingDevice, BulkActionResponse } from "@/lib/api"
 import {
   Loader2,
   Plus,
@@ -123,6 +123,57 @@ export default function EnrollmentPage() {
   }, [fetchPending])
 
   const pendingPageCount = Math.max(1, Math.ceil(pendingTotal / PAGE_SIZE))
+
+  // Multi-select for bulk adopt / reject (selection is per page and cleared when the list changes)
+  const [selectedSerials, setSelectedSerials] = useState<Set<string>>(new Set())
+  const [bulkRunning, setBulkRunning] = useState<"adopt" | "reject" | null>(null)
+  const [bulkResult, setBulkResult] = useState<{ action: "adopt" | "reject"; response: BulkActionResponse } | null>(null)
+  useEffect(() => { setSelectedSerials(new Set()) }, [pendingPage, pendingSource, debouncedPendingSearch])
+
+  // Imported devices need an address before they can be adopted; agents always can
+  const isAdoptable = (device: PendingDevice) => device.source === "agent" || !!device.ip_address
+  const adoptableOnPage = pendingDevices.filter(isAdoptable)
+  const allOnPageSelected = adoptableOnPage.length > 0 && adoptableOnPage.every((d) => selectedSerials.has(d.serial))
+
+  const toggleSelected = (serial: string) => {
+    setSelectedSerials((prev) => {
+      const next = new Set(prev)
+      if (next.has(serial)) next.delete(serial)
+      else next.add(serial)
+      return next
+    })
+  }
+
+  const toggleSelectAllOnPage = () => {
+    setSelectedSerials((prev) => {
+      if (allOnPageSelected) {
+        const next = new Set(prev)
+        adoptableOnPage.forEach((d) => next.delete(d.serial))
+        return next
+      }
+      return new Set([...prev, ...adoptableOnPage.map((d) => d.serial)])
+    })
+  }
+
+  const runBulk = async (action: "adopt" | "reject") => {
+    const serials = Array.from(selectedSerials)
+    if (serials.length === 0) return
+    const verb = action === "adopt" ? "Adopt" : "Reject"
+    if (!confirm(`${verb} ${serials.length} selected device${serials.length === 1 ? "" : "s"}?${action === "adopt" ? " Names default to each device's identity." : ""}`)) return
+    setBulkRunning(action)
+    setBulkResult(null)
+    setError(null)
+    try {
+      const response = action === "adopt" ? await api.adoptDevicesBulk(serials) : await api.rejectDevicesBulk(serials)
+      setBulkResult({ action, response })
+      setSelectedSerials(new Set())
+      await fetchPending()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Bulk ${action} failed`)
+    } finally {
+      setBulkRunning(null)
+    }
+  }
 
   const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -348,6 +399,15 @@ export default function EnrollmentPage() {
                 <section className="bg-card rounded-lg border border-border">
                   <div className="p-4 border-b border-border flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all adoptable devices on this page"
+                        className="h-4 w-4 accent-foreground"
+                        checked={allOnPageSelected}
+                        disabled={adoptableOnPage.length === 0 || bulkRunning !== null}
+                        onChange={toggleSelectAllOnPage}
+                        title={adoptableOnPage.length === 0 ? "Nothing adoptable on this page" : allOnPageSelected ? "Clear page selection" : "Select all on this page"}
+                      />
                       <Server className="h-4 w-4 text-muted-foreground" />
                       <h2 className="font-medium">Pending Devices</h2>
                       <span className="text-sm text-muted-foreground">({pendingTotal})</span>
@@ -385,6 +445,66 @@ export default function EnrollmentPage() {
                     </div>
                   </div>
 
+                  {/* Bulk action bar */}
+                  {selectedSerials.size > 0 && (
+                    <div className="px-4 py-2 border-b border-border bg-secondary/50 flex flex-wrap items-center gap-3 text-sm">
+                      <span className="font-medium">{selectedSerials.size} selected</span>
+                      <button
+                        type="button"
+                        onClick={() => runBulk("adopt")}
+                        disabled={bulkRunning !== null}
+                        className="flex items-center gap-1.5 px-3 py-1 text-sm font-medium bg-foreground text-background rounded-md hover:bg-foreground/90 disabled:opacity-50 transition-colors"
+                      >
+                        {bulkRunning === "adopt" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                        Adopt selected
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => runBulk("reject")}
+                        disabled={bulkRunning !== null}
+                        className="flex items-center gap-1.5 px-3 py-1 text-sm font-medium border border-border text-muted-foreground rounded-md hover:bg-destructive/10 hover:text-destructive hover:border-destructive/50 disabled:opacity-50 transition-colors"
+                      >
+                        {bulkRunning === "reject" ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+                        Reject selected
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSerials(new Set())}
+                        disabled={bulkRunning !== null}
+                        className="ml-auto text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Clear selection
+                      </button>
+                      {bulkRunning === "adopt" && (
+                        <span className="w-full text-xs text-muted-foreground">
+                          Adopting… each device is contacted to read its identity, version and serial; this can take a few seconds per device.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Bulk result */}
+                  {bulkResult && (
+                    <div className={`px-4 py-3 border-b border-border text-sm ${bulkResult.response.failed > 0 ? "bg-destructive/5" : "bg-secondary/40"}`}>
+                      <div className="flex items-center justify-between gap-4">
+                        <span>
+                          {bulkResult.action === "adopt" ? "Adopted" : "Rejected"} {bulkResult.response.succeeded}
+                          {bulkResult.response.failed > 0 && <span className="text-destructive">, {bulkResult.response.failed} failed</span>}
+                        </span>
+                        <button type="button" onClick={() => setBulkResult(null)} className="text-muted-foreground hover:text-foreground">
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {bulkResult.response.failed > 0 && (
+                        <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                          {bulkResult.response.results.filter((r) => !r.success).map((r) => (
+                            <li key={r.serial}><span className="font-mono text-foreground">{r.serial}</span> — {r.error}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
                   <div className="divide-y divide-border">
                     {pendingDevices.length === 0 ? (
                       <div className="p-8 text-center text-muted-foreground">
@@ -394,7 +514,16 @@ export default function EnrollmentPage() {
                       </div>
                     ) : (
                       pendingDevices.map((device) => (
-                        <div key={device.id} className="p-4 flex items-center gap-4">
+                        <div key={device.id} className={`p-4 flex items-center gap-4 ${selectedSerials.has(device.serial) ? "bg-secondary/40" : ""}`}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${device.identity || device.serial}`}
+                            className="h-4 w-4 accent-foreground shrink-0"
+                            checked={selectedSerials.has(device.serial)}
+                            disabled={!isAdoptable(device) || bulkRunning !== null}
+                            onChange={() => toggleSelected(device.serial)}
+                            title={!isAdoptable(device) ? "No IP address yet — cannot be adopted" : undefined}
+                          />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
                               <span className="font-medium">
@@ -483,7 +612,9 @@ export default function EnrollmentPage() {
                                 setAdoptingSerial(device.serial)
                                 setAdoptName(device.identity || "")
                               }}
-                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-foreground text-background rounded-md hover:bg-foreground/90 transition-colors"
+                              disabled={!isAdoptable(device)}
+                              title={!isAdoptable(device) ? "No IP address yet — waiting for NetBox primary IP or a Kea lease" : undefined}
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-foreground text-background rounded-md hover:bg-foreground/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             >
                               <Check className="h-4 w-4" />
                               Adopt

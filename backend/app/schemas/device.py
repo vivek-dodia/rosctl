@@ -178,7 +178,8 @@ class DeviceResponse(DeviceBase):
     site_name: str | None = None  # Populated from site relationship
     device_role: str | None = None  # From NetBox device role
     role: str | None = None  # Normalized: router | switch | ap | cpe | other
-    role_source: str | None = None  # manual | netbox | inferred
+    role_source: str | None = None  # manual | netbox | kea | inferred
+    mac_address: str | None = None  # Management MAC (from the Kea lease for DHCP-addressed devices)
     snmp_community_set: bool = False  # Indicates if SNMP community is configured
 
     model_config = {"from_attributes": True}

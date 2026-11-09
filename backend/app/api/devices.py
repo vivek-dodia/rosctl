@@ -131,6 +131,7 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
         device_role=device.device_role,
         role=device.role,
         role_source=device.role_source,
+        mac_address=device.mac_address,
         # SNMP fields
         snmp_enabled=device.snmp_enabled,
         snmp_use_custom=device.snmp_use_custom,
