@@ -12,6 +12,7 @@ RouterOS fleet management controller — manage your MikroTik devices from one w
 - **Configuration management** — add/set/remove/enable/disable on a whitelist of RouterOS resources, with device-identity verification before every write.
 - **Configuration staging** — queue changes for review; superusers approve, reject and execute in dependency order, optionally requiring a different approver.
 - **Browser SSH terminal** (xterm.js) for direct-mode devices and through the container agent; **RoMON** peer discovery and SSH-over-RoMON from a gateway router.
+- **Device roles and a Simple view** — devices are classified as router, switch, access point or CPE (from NetBox, the board name, or by hand). Access points and CPEs open in an eero-style dashboard — radios, SSIDs, connected clients with signal, uplink, health — with one toggle to the full RouterOS view. The dashboard filters the whole fleet by role. WiFi data covers the RouterOS 7 `wifi` package (hAP ax / cAP ax) including live channel, TX power and peer counts.
 - **Backups** — `/export` stored in the database, downloadable as `.rsc`, optional push to a GitHub repo.
 - **Monitoring** — ping and optional SNMP health checks, agent heartbeat timeouts, dashboard with online/offline counts and firmware-outdated devices, system log viewer with 7-day retention.
 - **Access control** — superuser/admin/viewer roles plus permission sets for granular write rights; JWT auth with rate limiting.

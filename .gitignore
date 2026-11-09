@@ -49,3 +49,6 @@ frontend/tsconfig.tsbuildinfo
 
 # Claude Code local config
 .claude/
+
+# Playwright MCP screenshots/logs
+.playwright-mcp/

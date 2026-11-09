@@ -20,8 +20,20 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | NetBox import | ✅ |
 | Sites, saved credentials, MAC vendor lookup, neighbor topology | ✅ |
 | RoMON peer discovery and SSH-over-RoMON (direct-mode gateways) | ✅ |
+| WiFi summary endpoint and section for the RouterOS 7 `wifi` package (hAP ax, cAP ax) with live `monitor` state | ✅ |
+| Normalized device roles (manual / NetBox / inferred from board) with startup backfill | ✅ |
+| Simple (eero-style) device view for access points and CPEs, switchable to the full Advanced view | ✅ |
+| Dashboard role filter with fleet composition chips | ✅ |
 
 ## Planned
+
+### Access points and CPEs
+
+- Kea DHCP as an enrollment source (`pending_devices.source = "kea"`), mirroring the NetBox scheduler: pull leases from the Kea Control Agent, filter to APs by hostname pattern or vendor OUI, adopt with default credential sets
+- Periodic WiFi snapshot collector for `ap`-role devices (clients per SSID, signal distribution) feeding fleet-wide WiFi tiles on the dashboard's Access Points filter
+- Role-tiered health-check intervals and server-side device-list pagination before high-volume CPE rollout
+- CPE-specific Simple view once the CPE uplink type (PPPoE / LTE / wireless station) is settled
+- Verify the connected-clients list against a busy AP; it has only been exercised with zero registrations
 
 ### Agent feature parity
 
