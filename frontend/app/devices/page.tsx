@@ -7,6 +7,7 @@ import { Header } from "@/components/header"
 import { DevicesTable, ColumnId, DEFAULT_VISIBLE_COLUMNS, DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/components/devices-table"
 import { DevicesToolbar } from "@/components/devices-toolbar"
 import { api, Device, DeviceSortKey, Site } from "@/lib/api"
+import { sortRoleFilterValues } from "@/lib/device-roles"
 import { useAuth } from "@/contexts/auth-context"
 import { Loader2, RefreshCw } from "lucide-react"
 
@@ -155,8 +156,7 @@ function DevicesContent() {
   // Roles for the dropdown come from the server's counts over the current view (not just this page);
   // "unassigned" last so a dashboard drill-down to ?role=unassigned stays visible and re-selectable
   const uniqueRoles = useMemo(() => {
-    const roles = Object.keys(roleCounts).filter((r) => r !== "unassigned").sort()
-    if (roleCounts.unassigned) roles.push("unassigned")
+    const roles = sortRoleFilterValues(roleCounts) // exact NetBox role names, most common first
     if (roleFilter !== "all" && !roles.includes(roleFilter)) roles.push(roleFilter)
     return roles
   }, [roleCounts, roleFilter])

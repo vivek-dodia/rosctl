@@ -240,7 +240,7 @@ A permission set augments a role. A viewer with **CX Tech** can edit PVIDs and i
 
 ## Device roles (`devices.role`)
 
-Not to be confused with user roles above. `backend/app/core/device_roles.py` sets `role` with this precedence:
+Not to be confused with user roles above. The UI shows and filters by the **display role**: the exact NetBox role name (`device_role`) when the device has one, otherwise the normalized class below — so "Access Switch", "Roof Switch" and "OOB-lte" stay distinct on the dashboard and the devices page. The normalized `role` is the behaviour switch (Simple view for `ap`/`cpe`, ping cadence per tier, Kea's AP/CPE logic) and is not displayed. `backend/app/core/device_roles.py` sets `role` with this precedence:
 
 1. **manual** — chosen in Add/Edit Device (`role` in the request). Clearing it (`role: ""`) re-enables inference.
 2. **netbox** — `device_role` from NetBox, first through the `netbox_role_map` setting (explicit name → role table in Settings → NetBox), then by substring ("Access Point" → `ap`, "switch" → `switch`, "core"/"edge"/"router"/"gateway"/"firewall"/"oob" → `router`, "cpe"/"customer" → `cpe`). Re-applied on every NetBox sync unless the role is manual, and to all non-manual devices when the mapping is saved.
