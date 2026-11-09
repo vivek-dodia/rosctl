@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { DEVICE_ROLES } from "@/lib/device-roles"
 import { Loader2, CheckCircle2, Terminal, Activity } from "lucide-react"
 import {
   Dialog,
@@ -98,6 +99,9 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
     }
   }, [open, credentialsLoaded])
 
+  // "auto" = no manual role; the backend infers from the board name
+  const [selectedRole, setSelectedRole] = useState<string>("auto")
+
   // Load device data only when dialog first opens (not on every device prop update)
   const prevOpen = useRef(false)
   useEffect(() => {
@@ -114,6 +118,7 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       setName(device.name || "")
       setLocation(device.location || "")
       setSelectedSiteId(device.site_id)
+      setSelectedRole(device.role_source === "manual" && device.role ? device.role : "auto")
       // Reset credential set selections (start with manual entry)
       setSelectedApiCredentialId(null)
       setSelectedSshCredentialId(null)
@@ -173,6 +178,10 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
       if (name.trim() !== (device.name || "")) updateData.name = name.trim() || undefined
       if (location.trim() !== (device.location || "")) updateData.location = location.trim() || undefined
       if (selectedSiteId !== device.site_id) updateData.site_id = selectedSiteId
+
+      // Role: "auto" clears any manual role (backend re-infers from board); otherwise set it manually
+      const currentManualRole = device.role_source === "manual" && device.role ? device.role : "auto"
+      if (selectedRole !== currentManualRole) updateData.role = selectedRole === "auto" ? "" : selectedRole
 
       // Handle SSH settings
       const newSshPort = parseInt(sshPort) || 22
@@ -655,6 +664,29 @@ export function EditDeviceDialog({ device, open, onOpenChange, onDeviceUpdated }
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            {/* Role */}
+            <div className="grid gap-2">
+              <Label htmlFor="edit-role" className="text-foreground">
+                Role
+              </Label>
+              <Select value={selectedRole} onValueChange={setSelectedRole} disabled={loading}>
+                <SelectTrigger id="edit-role" className="bg-background border-border text-foreground">
+                  <SelectValue placeholder="Auto-detect from model" />
+                </SelectTrigger>
+                <SelectContent className="bg-popover border-border">
+                  <SelectItem value="auto">
+                    Auto-detect from model{device && device.role_source !== "manual" && device.role ? ` (currently ${device.role})` : ""}
+                  </SelectItem>
+                  {DEVICE_ROLES.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Access points and CPEs open in the simplified view by default
+              </p>
             </div>
 
             {/* Error message */}

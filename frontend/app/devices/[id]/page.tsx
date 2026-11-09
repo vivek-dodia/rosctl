@@ -11,6 +11,8 @@ import { DeviceCommandPalette } from "@/components/device-command-palette"
 import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { StagingProvider } from "@/contexts/staging-context"
+import { ApDashboard } from "@/components/simple-view/ap-dashboard"
+import { hasSimpleView, loadViewMode, saveViewMode, type DeviceViewMode } from "@/lib/device-roles"
 import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
 // Lazy-load all section components - only the active section gets imported
@@ -150,6 +152,20 @@ export default function DevicePage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  // Simple (role dashboard) vs Advanced (sidebar + sections). Defaults from the role, remembered per device.
+  const [viewMode, setViewMode] = useState<DeviceViewMode>("advanced")
+  const viewModeInitialized = useRef(false)
+
+  const handleViewModeChange = useCallback((mode: DeviceViewMode) => {
+    setViewMode(mode)
+    saveViewMode(id, mode)
+  }, [id])
+
+  // From the simple view: jump into the full view, optionally straight to a section
+  const openAdvanced = useCallback((section?: string) => {
+    if (section) setActiveSection(section)
+    handleViewModeChange("advanced")
+  }, [handleViewModeChange])
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true)
@@ -170,10 +186,12 @@ export default function DevicePage() {
       setError(null)
       const data = await api.getDevice(id)
       setDevice(data)
-      // Set default section
-      if (activeSection === null) {
-        setActiveSection("interfaces")
+      if (!viewModeInitialized.current) {
+        setViewMode(loadViewMode(id) ?? (hasSimpleView(data.role) ? "simple" : "advanced"))
+        viewModeInitialized.current = true
       }
+      // Set default section (functional update so a `?section=` param set meanwhile is not overridden)
+      setActiveSection(prev => prev ?? "interfaces")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch device")
     } finally {
@@ -618,35 +636,54 @@ export default function DevicePage() {
     )
   }
 
+  const simpleViewAvailable = hasSimpleView(device.role)
+
   return (
     <StagingProvider deviceId={device.id}>
       <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
         <Header />
 
         <div className="h-full overflow-y-auto no-scrollbar">
-          <main className="flex gap-4 p-4 pt-14 min-h-full">
-            <DeviceSidebar
-              activeSection={activeSection || "interfaces"}
-              onSectionChange={setActiveSection}
-              terminalEnabled={device.terminal_enabled && canAccessTerminal}
-              canManageDevices={canManageDevices}
-              isAgentMode={isAgentMode}
-            />
-
-            <div className="flex-1 flex flex-col gap-4 min-w-0">
+          {simpleViewAvailable && viewMode === "simple" ? (
+            <main className="flex flex-col gap-4 p-4 pt-14 min-h-full max-w-6xl mx-auto w-full">
               <DeviceHeader
                 device={device}
                 onEdit={() => setEditDialogOpen(true)}
                 onDelete={handleDelete}
                 onRefresh={handleRefresh}
                 isRefreshing={isRefreshing}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
+              />
+              <ApDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
+            </main>
+          ) : (
+            <main className="flex gap-4 p-4 pt-14 min-h-full">
+              <DeviceSidebar
+                activeSection={activeSection || "interfaces"}
+                onSectionChange={setActiveSection}
+                terminalEnabled={device.terminal_enabled && canAccessTerminal}
+                canManageDevices={canManageDevices}
+                isAgentMode={isAgentMode}
               />
 
-              <Suspense fallback={<SectionLoader />}>
-                {renderSection()}
-              </Suspense>
-            </div>
-          </main>
+              <div className="flex-1 flex flex-col gap-4 min-w-0">
+                <DeviceHeader
+                  device={device}
+                  onEdit={() => setEditDialogOpen(true)}
+                  onDelete={handleDelete}
+                  onRefresh={handleRefresh}
+                  isRefreshing={isRefreshing}
+                  viewMode={simpleViewAvailable ? viewMode : undefined}
+                  onViewModeChange={simpleViewAvailable ? handleViewModeChange : undefined}
+                />
+
+                <Suspense fallback={<SectionLoader />}>
+                  {renderSection()}
+                </Suspense>
+              </div>
+            </main>
+          )}
         </div>
 
         <EditDeviceDialog

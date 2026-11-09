@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useEffect, useState, useCallback, useRef, useMemo } from "react"
+import { effectiveRole } from "@/lib/device-roles"
 import { useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -30,7 +31,7 @@ function DevicesContent() {
   const [siteFilter, setSiteFilter] = useState<number | null>(siteParam ? parseInt(siteParam) : null)
   const [sites, setSites] = useState<Site[]>([])
   const [selectedDevices, setSelectedDevices] = useState<number[]>([])
-  const [roleFilter, setRoleFilter] = useState<string>("all")
+  const [roleFilter, setRoleFilter] = useState<string>(searchParams.get("role") || "all")
 
   // Column visibility with localStorage persistence
   const [visibleColumns, setVisibleColumns] = useState<ColumnId[]>(() => {
@@ -108,14 +109,18 @@ function DevicesContent() {
 
   // Get unique roles from devices for filter dropdown
   const uniqueRoles = useMemo(() => {
-    const roles = devices.map(d => d.device_role).filter(Boolean) as string[]
-    return Array.from(new Set(roles)).sort()
+    const roles = devices.map(d => effectiveRole(d)).filter(Boolean) as string[]
+    const unique = Array.from(new Set(roles)).sort()
+    // Expose the pseudo-role so a dashboard drill-down to ?role=unassigned is visible and re-selectable
+    if (devices.some(d => effectiveRole(d) === null)) unique.push("unassigned")
+    return unique
   }, [devices])
 
   // Filter devices by role (client-side)
   const filteredDevices = useMemo(() => {
     if (roleFilter === "all") return devices
-    return devices.filter(d => d.device_role?.toLowerCase() === roleFilter.toLowerCase())
+    if (roleFilter === "unassigned") return devices.filter(d => effectiveRole(d) === null)
+    return devices.filter(d => effectiveRole(d) === roleFilter.toLowerCase())
   }, [devices, roleFilter])
 
   // Format relative time for last status check

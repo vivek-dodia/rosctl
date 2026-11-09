@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, MoreVertical, Settings, RefreshCw } from "lucide-react"
+import { ChevronLeft, MoreVertical, Settings, RefreshCw, LayoutGrid, SlidersHorizontal } from "lucide-react"
 import Link from "next/link"
 import type { Device } from "@/lib/api"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -9,6 +9,7 @@ import { Status } from "@/components/ui/status"
 import { useAuth } from "@/contexts/auth-context"
 import { StagingModeToggle } from "@/components/staging-mode-toggle"
 import { useStagingOptional } from "@/contexts/staging-context"
+import { roleLabel, type DeviceViewMode } from "@/lib/device-roles"
 
 interface DeviceHeaderProps {
   device: Device
@@ -16,15 +17,20 @@ interface DeviceHeaderProps {
   onDelete?: () => void
   onRefresh?: () => void
   isRefreshing?: boolean
+  /** When set, shows the Simple / Advanced view switch */
+  viewMode?: DeviceViewMode
+  onViewModeChange?: (mode: DeviceViewMode) => void
 }
 
-export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing }: DeviceHeaderProps) {
+export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing, viewMode, onViewModeChange }: DeviceHeaderProps) {
   const { canManageDevices } = useAuth()
   const staging = useStagingOptional()
   const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
   // Display name priority: identity > name > host
   const displayName = device.identity || device.name || device.host
+  const role = roleLabel(device)
+  const showViewSwitch = viewMode !== undefined && onViewModeChange !== undefined
 
   return (
     <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-4 bg-card rounded-lg">
@@ -37,7 +43,7 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
         </Link>
 
         <div className="flex flex-col">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">{displayName}</h1>
             <Status
               status={statusType}
@@ -45,6 +51,11 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
               size="sm"
               pulse={statusType === "online"}
             />
+            {role && (
+              <span className="text-xs px-2 py-0.5 rounded-full bg-secondary text-muted-foreground" title={device.role_source ? `Role source: ${device.role_source}` : undefined}>
+                {role}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3 mt-1 flex-wrap">
             <span className="text-sm text-muted-foreground">{device.board || "Unknown model"}</span>
@@ -67,7 +78,35 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
       </div>
 
       <div className="flex items-center gap-2">
-        {staging && canManageDevices && (
+        {showViewSwitch && (
+          <div className="flex items-center p-0.5 bg-secondary rounded-lg" role="tablist" aria-label="View mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "simple"}
+              onClick={() => onViewModeChange("simple")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+                viewMode === "simple" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Simple
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "advanced"}
+              onClick={() => onViewModeChange("advanced")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+                viewMode === "advanced" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Advanced
+            </button>
+          </div>
+        )}
+        {staging && canManageDevices && viewMode !== "simple" && (
           <StagingModeToggle />
         )}
         {onRefresh && (

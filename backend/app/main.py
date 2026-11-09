@@ -26,7 +26,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi
+from app.core.device_roles import backfill_roles
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
 from app.models import User, UserRole
@@ -150,6 +151,14 @@ async def lifespan(app: FastAPI):
         await conn.run_sync(Base.metadata.create_all)
     await create_default_admin()
 
+    # Classify devices that predate the role feature (idempotent, cheap)
+    try:
+        backfilled = await backfill_roles(async_session_maker)
+        if backfilled:
+            logger.info(f"Inferred roles for {backfilled} device(s) without a role")
+    except Exception as e:  # noqa: BLE001 - never block startup on a best-effort classification
+        logger.warning(f"Role backfill skipped: {type(e).__name__}: {e}")
+
     # Register MQTT handlers and start client
     register_handlers(mqtt_client)
     await mqtt_client.start()
@@ -237,6 +246,7 @@ app.include_router(staging.router, prefix="/api/v1/devices", tags=["staging"])
 app.include_router(mac_vendor.router, prefix="/api/v1", tags=["mac-vendor"])
 app.include_router(permission_sets.router, prefix="/api/v1/permission-sets", tags=["permission-sets"])
 app.include_router(romon.router, prefix="/api/v1", tags=["romon"])
+app.include_router(wifi.router, prefix="/api/v1", tags=["wifi"])
 
 
 @app.get("/")

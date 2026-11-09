@@ -1,0 +1,92 @@
+"""Schemas for the per-device WiFi summary endpoint."""
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class WifiSecurity(BaseModel):
+    authentication_types: list[str] = []
+    passphrase_set: bool = False
+    ft: bool | None = None
+
+
+class WifiInterface(BaseModel):
+    name: str
+    default_name: str | None = None
+    mac_address: str | None = None
+    radio_mac: str | None = None
+    master: bool = True
+    master_interface: str | None = None
+    disabled: bool = False
+    inactive: bool | None = None
+    comment: str | None = None
+
+    # Configuration (inline or resolved from a named profile)
+    ssid: str | None = None
+    hide_ssid: bool | None = None
+    mode: str | None = None
+    band: str | None = None
+    width: str | None = None
+    frequency: str | None = None
+    security: WifiSecurity = WifiSecurity()
+    client_isolation: bool | None = None
+
+    # Live state from `monitor` (None when monitor was unavailable)
+    state: str | None = None
+    channel: str | None = None
+    tx_power: int | None = None
+    registered_peers: int | None = None
+    authorized_peers: int | None = None
+    noise_floor: int | None = None
+
+
+class WifiRadio(BaseModel):
+    radio_mac: str | None = None
+    interface: str | None = None
+    hw_type: str | None = None
+    bands: list[str] = []
+    current_country: str | None = None
+    tx_chains: str | None = None
+    rx_chains: str | None = None
+    max_peers: int | None = None
+
+
+class WifiClient(BaseModel):
+    interface: str | None = None
+    ssid: str | None = None
+    mac_address: str | None = None
+    uptime: str | None = None
+    signal: int | None = None
+    tx_rate: str | None = None
+    rx_rate: str | None = None
+    band: str | None = None
+    authorized: bool | None = None
+    auth_type: str | None = None
+    last_activity: str | None = None
+    bytes: str | None = None
+    packets: str | None = None
+    comment: str | None = None
+
+
+class WifiUplink(BaseModel):
+    interface: str | None = None
+    status: str | None = None
+    address: str | None = None
+    gateway: str | None = None
+    dhcp_server: str | None = None
+    expires_after: str | None = None
+    link_running: bool | None = None
+
+
+class WifiSummary(BaseModel):
+    success: bool
+    error: str | None = None
+    package: Literal["wifi", "wireless", "none"] = "none"
+    capsman_enabled: bool | None = None
+    monitor_available: bool = False
+    radios: list[WifiRadio] = []
+    interfaces: list[WifiInterface] = []
+    clients: list[WifiClient] = []
+    uplink: WifiUplink | None = None
+    fetched_at: datetime | None = None

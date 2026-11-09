@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.database import async_session_maker
 from app.models import PendingDevice, Device
 from app.core.netbox_client import NetBoxClient
+from app.core.device_roles import map_netbox_role
 from app.core.security import decrypt_credential
 from app.core.system_logger import system_logger
 
@@ -162,8 +163,20 @@ class NetBoxScheduler:
                     # Update device_role on already-adopted devices
                     if device.id in adopted_netbox_ids:
                         adopted = adopted_devices[device.id]
+                        changed = False
                         if adopted.device_role != device.role:
                             adopted.device_role = device.role
+                            changed = True
+                        # Keep the normalized role in sync with NetBox unless an operator set it manually.
+                        # Checked on every sync (not only when the role text changes) so devices adopted
+                        # before roles existed, or classified from their board, converge to the NetBox role.
+                        if adopted.role_source != "manual":
+                            mapped = map_netbox_role(device.role)
+                            if mapped and (adopted.role != mapped or adopted.role_source != "netbox"):
+                                adopted.role = mapped
+                                adopted.role_source = "netbox"
+                                changed = True
+                        if changed:
                             result["updated"] += 1
                         else:
                             result["unchanged"] += 1

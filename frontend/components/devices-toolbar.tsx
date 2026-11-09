@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { AddDeviceDialog } from "@/components/add-device-dialog"
 import { useAuth } from "@/contexts/auth-context"
 import { Site } from "@/lib/api"
+import { roleFilterLabel } from "@/lib/device-roles"
 import { ColumnId, COLUMN_DEFINITIONS } from "@/components/devices-table"
 
 interface DevicesToolbarProps {
@@ -123,7 +124,7 @@ export function DevicesToolbar({
             <DropdownMenuTrigger asChild>
               <Button variant="outline">
                 <Shield className="h-4 w-4 mr-1.5" />
-                {roleFilter === "all" ? "All Roles" : roleFilter}
+                {roleFilter === "all" ? "All Roles" : roleFilterLabel(roleFilter)}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
@@ -133,7 +134,7 @@ export function DevicesToolbar({
               <DropdownMenuSeparator />
               {roles.map((role) => (
                 <DropdownMenuItem key={role} onClick={() => onRoleChange(role)}>
-                  <span className="capitalize">{role}</span>
+                  {roleFilterLabel(role)}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
