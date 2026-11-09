@@ -194,6 +194,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `github_enabled`, `github_repo`, `github_token` | off | token encrypted |
 | `snmp_enabled`, `snmp_version`, `snmp_community`, `snmp_port` | off, `v2c`, `""`, `161` | community encrypted |
 | `health_check_interval` | `5` | minutes, SNMP cycle |
+| `health_ping_interval_router` / `_switch` / `_ap` / `_cpe` / `_other` | `30` / `60` / `120` / `300` / `120` | seconds between pings per device role (minimum 30) |
 | `agent_timeout_threshold` | `2` | minutes without heartbeat before offline |
 | `system_log_retention_days` | `7` | read by the health scheduler |
 | `netbox_enabled`, `netbox_url`, `netbox_token` | off | token encrypted |

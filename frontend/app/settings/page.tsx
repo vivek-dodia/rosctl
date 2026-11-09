@@ -57,6 +57,9 @@ const roleIcons: Record<UserRole, typeof Shield> = {
   viewer: Eye,
 }
 
+type PingRole = "router" | "switch" | "ap" | "cpe" | "other"
+const PING_ROLE_LABEL: Record<PingRole, string> = { router: "Routers", switch: "Switches", ap: "Access points", cpe: "CPEs", other: "Other" }
+
 export default function SettingsPage() {
   const { user: currentUser, canManageUsers, canManageDevices } = useAuth()
   const [users, setUsers] = useState<User[]>([])
@@ -90,6 +93,8 @@ export default function SettingsPage() {
   const [snmpPort, setSnmpPort] = useState("161")
   const [healthCheckInterval, setHealthCheckInterval] = useState("5")
   const [agentTimeoutThreshold, setAgentTimeoutThreshold] = useState("2")
+  // Ping cadence per device role (seconds)
+  const [pingIntervals, setPingIntervals] = useState<Record<PingRole, string>>({ router: "30", switch: "60", ap: "120", cpe: "300", other: "120" })
   const [snmpSaving, setSnmpSaving] = useState(false)
   const [snmpError, setSnmpError] = useState<string | null>(null)
   const [snmpSaved, setSnmpSaved] = useState(false)
@@ -222,6 +227,13 @@ export default function SettingsPage() {
       setSnmpCommunitySet(settings.snmp_community_set)
       setSnmpPort(settings.snmp_port)
       setHealthCheckInterval(settings.health_check_interval)
+      setPingIntervals({
+        router: settings.health_ping_interval_router ?? "30",
+        switch: settings.health_ping_interval_switch ?? "60",
+        ap: settings.health_ping_interval_ap ?? "120",
+        cpe: settings.health_ping_interval_cpe ?? "300",
+        other: settings.health_ping_interval_other ?? "120",
+      })
       setAgentTimeoutThreshold(settings.agent_timeout_threshold)
       // NetBox settings
       setNetboxEnabled(settings.netbox_enabled)
@@ -336,6 +348,11 @@ export default function SettingsPage() {
         snmp_port: snmpPort,
         health_check_interval: healthCheckInterval,
         agent_timeout_threshold: agentTimeoutThreshold,
+        health_ping_interval_router: pingIntervals.router,
+        health_ping_interval_switch: pingIntervals.switch,
+        health_ping_interval_ap: pingIntervals.ap,
+        health_ping_interval_cpe: pingIntervals.cpe,
+        health_ping_interval_other: pingIntervals.other,
       }
 
       // Only update community string if a new one was entered
@@ -1095,6 +1112,31 @@ export default function SettingsPage() {
                             />
                             <span className="text-sm text-muted-foreground">minutes</span>
                           </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Ping cadence by role</Label>
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                            {(["router", "switch", "ap", "cpe", "other"] as PingRole[]).map((role) => (
+                              <div key={role} className="space-y-1">
+                                <span className="text-xs text-muted-foreground">{PING_ROLE_LABEL[role]}</span>
+                                <div className="flex items-center gap-1">
+                                  <Input
+                                    id={`ping-${role}`}
+                                    value={pingIntervals[role]}
+                                    onChange={(e) => setPingIntervals((prev) => ({ ...prev, [role]: e.target.value }))}
+                                    className="w-20"
+                                    inputMode="numeric"
+                                  />
+                                  <span className="text-xs text-muted-foreground">s</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            How often each kind of direct-mode device is pinged (minimum 30 s). Core routers are watched
+                            closely; hundreds of APs and CPEs need not be pinged every half minute. A device goes offline
+                            after 3 consecutive failures (2 for APs and CPEs).
+                          </p>
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="agent-timeout">Agent Timeout</Label>

@@ -37,6 +37,12 @@ DEFAULT_SETTINGS = {
     "snmp_port": "161",
     "health_check_interval": "5",  # minutes
     "agent_timeout_threshold": "2",  # minutes
+    # Ping cadence per device role (seconds, ≥ 30). Core gear is watched closely; APs and CPEs less often.
+    "health_ping_interval_router": "30",
+    "health_ping_interval_switch": "60",
+    "health_ping_interval_ap": "120",
+    "health_ping_interval_cpe": "300",
+    "health_ping_interval_other": "120",
     # NetBox Integration settings
     "netbox_enabled": "false",
     "netbox_url": "",
@@ -91,6 +97,11 @@ class SettingsResponse(BaseModel):
     snmp_port: str
     health_check_interval: str
     agent_timeout_threshold: str
+    health_ping_interval_router: str
+    health_ping_interval_switch: str
+    health_ping_interval_ap: str
+    health_ping_interval_cpe: str
+    health_ping_interval_other: str
     # NetBox settings
     netbox_enabled: bool
     netbox_url: str
@@ -136,6 +147,11 @@ class SettingsUpdate(BaseModel):
     snmp_port: str | None = None
     health_check_interval: str | None = None
     agent_timeout_threshold: str | None = None
+    health_ping_interval_router: str | None = None
+    health_ping_interval_switch: str | None = None
+    health_ping_interval_ap: str | None = None
+    health_ping_interval_cpe: str | None = None
+    health_ping_interval_other: str | None = None
     # NetBox settings
     netbox_enabled: bool | None = None
     netbox_url: str | None = None
@@ -206,6 +222,11 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         snmp_port=g("snmp_port"),
         health_check_interval=g("health_check_interval"),
         agent_timeout_threshold=g("agent_timeout_threshold"),
+        health_ping_interval_router=g("health_ping_interval_router"),
+        health_ping_interval_switch=g("health_ping_interval_switch"),
+        health_ping_interval_ap=g("health_ping_interval_ap"),
+        health_ping_interval_cpe=g("health_ping_interval_cpe"),
+        health_ping_interval_other=g("health_ping_interval_other"),
         netbox_enabled=g("netbox_enabled") == "true",
         netbox_url=g("netbox_url"),
         netbox_token_set=bool(g("netbox_token")),
@@ -322,6 +343,12 @@ async def update_settings(
 
     if data.agent_timeout_threshold is not None:
         await set_setting(db, "agent_timeout_threshold", data.agent_timeout_threshold)
+
+    # Per-role ping cadence (seconds). Clamped to the scheduler's 30 s tick; non-numeric input is ignored
+    for role in ("router", "switch", "ap", "cpe", "other"):
+        value = getattr(data, f"health_ping_interval_{role}")
+        if value is not None and value.strip().isdigit():
+            await set_setting(db, f"health_ping_interval_{role}", str(max(30, int(value.strip()))))
 
     # NetBox settings
     if data.netbox_enabled is not None:
