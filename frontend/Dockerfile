@@ -2,11 +2,12 @@ FROM node:20-alpine AS base
 
 WORKDIR /app
 
-# Install pnpm
-RUN corepack enable && corepack prepare pnpm@latest --activate
-
-# Copy package files
+# Copy package files first: corepack reads the pinned pnpm version from "packageManager".
+# (pnpm@latest moved to a major that rejects this lockfile and blocks dependency build scripts.)
 COPY package.json pnpm-lock.yaml ./
+
+# Install the pinned pnpm
+RUN corepack enable && corepack prepare --activate
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile

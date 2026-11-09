@@ -2,6 +2,15 @@
   "name": "rosctl-frontend",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "sharp"
+    ],
+    "ignoredBuiltDependencies": [
+      "msw"
+    ]
+  },
   "scripts": {
     "build": "next build",
     "dev": "next dev",
