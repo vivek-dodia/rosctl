@@ -499,30 +499,33 @@ class KeaScheduler:
             for s in (await session.execute(select(Site))).scalars().all()
         }
 
-        # Pre-parse lease addresses once; count per prefix with a membership test (prefix count is small)
-        lease_addrs: list[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, str]] = []
-        for lease in live:
-            try:
-                lease_addrs.append((ipaddress.ip_address(lease.ip_address), lease.hw_address))
-            except ValueError:
-                continue
-
-        seen: set[int] = set()
+        # Parse prefixes, longest first, so each lease is attributed to its most specific
+        # prefix only (a lease in 100.65.55.0/24 must not also count in 100.65.0.0/16 or /10).
+        parsed: list[tuple[object, ipaddress.IPv4Network | ipaddress.IPv6Network]] = []
         for nb in netbox_prefixes:
             try:
-                network = ipaddress.ip_network(nb.prefix, strict=False)
+                parsed.append((nb, ipaddress.ip_network(nb.prefix, strict=False)))
             except ValueError:
                 logger.warning(f"Kea: skipping unparsable NetBox prefix {nb.prefix!r}")
-                continue
-            seen.add(nb.id)
-            active = 0
-            mikrotik = 0
-            for addr, mac in lease_addrs:
-                if addr.version == network.version and addr in network:
-                    active += 1
-                    if _is_mikrotik(mac):
-                        mikrotik += 1
+        parsed.sort(key=lambda item: item[1].prefixlen, reverse=True)
 
+        active_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
+        mikrotik_by_id: dict[int, int] = {nb.id: 0 for nb, _ in parsed}
+        for lease in live:
+            try:
+                addr = ipaddress.ip_address(lease.ip_address)
+            except ValueError:
+                continue
+            for nb, network in parsed:  # first hit is the longest match
+                if addr.version == network.version and addr in network:
+                    active_by_id[nb.id] += 1
+                    if _is_mikrotik(lease.hw_address):
+                        mikrotik_by_id[nb.id] += 1
+                    break
+
+        seen: set[int] = set()
+        for nb, network in parsed:
+            seen.add(nb.id)
             row = existing.get(nb.id)
             if row is None:
                 row = KeaPrefix(netbox_prefix_id=nb.id, prefix=nb.prefix)
@@ -533,9 +536,11 @@ class KeaScheduler:
             row.role_slug = nb.role_slug
             row.status = nb.status
             row.description = nb.description
+            row.vlan = nb.vlan
+            row.is_container = nb.is_container
             row.total_addresses = usable_addresses(network)
-            row.active_leases = active
-            row.mikrotik_leases = mikrotik
+            row.active_leases = active_by_id[nb.id]
+            row.mikrotik_leases = mikrotik_by_id[nb.id]
             row.last_synced_at = now
 
         # Prefixes that lost the role or were deleted in NetBox disappear from the page

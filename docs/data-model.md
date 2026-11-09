@@ -125,9 +125,10 @@ Per-prefix DHCP usage snapshot for the Kea DHCP Leases page; rewritten on every 
 | netbox_prefix_id | unique; the NetBox prefix |
 | prefix | CIDR |
 | site_name, site_id | NetBox site name; `site_id` links to a rosctl site with the same name when one exists (SET NULL) |
-| role_slug, status, description | from NetBox |
+| role_slug, status, description, vlan | from NetBox; the VLAN display (e.g. `000007.055.vlanCX (1055)`) carries the facility code |
+| is_container | NetBox status `container` or has child prefixes; shown as "parent" and excluded from page totals |
 | total_addresses | usable hosts (network and broadcast excluded below /31) |
-| active_leases, mikrotik_leases | active unexpired Kea leases inside the prefix; MikroTik by vendor OUI |
+| active_leases, mikrotik_leases | active unexpired Kea leases attributed to their **longest-matching** prefix (a lease never counts in both a /24 and its /16); MikroTik by vendor OUI |
 | last_synced_at | |
 
 ## users

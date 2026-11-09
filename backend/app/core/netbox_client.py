@@ -104,6 +104,13 @@ class NetBoxPrefix:
     role_slug: str | None
     status: str
     description: str | None
+    vlan: str | None = None       # VLAN display, e.g. "000007.055.vlanCX (1055)"
+    children: int = 0             # number of child prefixes in NetBox
+    is_pool: bool = False
+
+    @property
+    def is_container(self) -> bool:
+        return self.status == "container" or self.children > 0
 
 
 @dataclass
@@ -327,6 +334,7 @@ class NetBoxClient:
                 elif row.get("scope") and (row.get("scope_type") or "").endswith("site"):
                     site_name = row["scope"].get("name") or row["scope"].get("display")
                 role = row.get("role") or {}
+                vlan = row.get("vlan") or {}
                 prefixes.append(NetBoxPrefix(
                     id=row["id"],
                     prefix=row["prefix"],
@@ -334,6 +342,9 @@ class NetBoxClient:
                     role_slug=role.get("slug"),
                     status=(row.get("status") or {}).get("value", "unknown"),
                     description=row.get("description") or None,
+                    vlan=vlan.get("display") or vlan.get("name") or None,
+                    children=int(row.get("children") or 0),
+                    is_pool=bool(row.get("is_pool")),
                 ))
             except (KeyError, TypeError) as e:
                 logger.warning(f"Failed to parse NetBox prefix: {e}")

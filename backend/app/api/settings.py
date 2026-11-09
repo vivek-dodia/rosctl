@@ -455,8 +455,14 @@ async def test_netbox_connection(
     if not netbox_token_encrypted:
         return NetBoxTestResponse(success=False, message="NetBox token not configured")
 
-    # Decrypt token
-    netbox_token = decrypt_credential(netbox_token_encrypted)
+    try:
+        netbox_token = decrypt_credential(netbox_token_encrypted)
+    except Exception:
+        # Fernet InvalidToken: the token was encrypted under a different SECRET_KEY
+        return NetBoxTestResponse(
+            success=False,
+            message="The stored NetBox token cannot be decrypted (SECRET_KEY changed since it was saved). Re-enter the token and save.",
+        )
 
     try:
         client = NetBoxClient(url=netbox_url, token=netbox_token)
@@ -519,8 +525,9 @@ async def list_netbox_device_roles(
 
     try:
         client = NetBoxClient(url=netbox_url, token=decrypt_credential(netbox_token_encrypted))
-    except Exception as e:  # SSRF validation of the saved URL
-        return NetBoxRolesResponse(success=False, message=str(e))
+    except Exception as e:  # SSRF validation of the saved URL, or an undecryptable token
+        msg = str(e) or "The stored NetBox token cannot be decrypted (SECRET_KEY changed). Re-enter the token and save."
+        return NetBoxRolesResponse(success=False, message=msg)
     roles = await client.fetch_device_roles()
     if not roles:
         return NetBoxRolesResponse(success=False, message="No device roles returned by NetBox")
@@ -545,8 +552,9 @@ async def list_netbox_prefix_roles(
 
     try:
         client = NetBoxClient(url=netbox_url, token=decrypt_credential(netbox_token_encrypted))
-    except Exception as e:  # SSRF validation of the saved URL
-        return NetBoxRolesResponse(success=False, message=str(e))
+    except Exception as e:  # SSRF validation of the saved URL, or an undecryptable token
+        msg = str(e) or "The stored NetBox token cannot be decrypted (SECRET_KEY changed). Re-enter the token and save."
+        return NetBoxRolesResponse(success=False, message=msg)
     roles = await client.fetch_prefix_roles()
     if not roles:
         return NetBoxRolesResponse(success=False, message="No prefix roles returned by NetBox")
