@@ -51,6 +51,30 @@ const SORT_FOR_COLUMN: Partial<Record<ColumnId, DeviceSortKey>> = {
   location: "location",
 }
 
+// Defined at module level (not inside the table's render) so React keeps the header DOM stable
+function SortableHead({ column, label, sortKey, sortDir, onSort }: {
+  column: ColumnId; label: string; sortKey: DeviceSortKey; sortDir: "asc" | "desc"; onSort: (key: DeviceSortKey) => void
+}) {
+  const key = SORT_FOR_COLUMN[column]
+  if (!key) return <TableHead>{label}</TableHead>
+  const active = sortKey === key
+  const Icon = !active ? ArrowUpDown : sortDir === "asc" ? ArrowUp : ArrowDown
+  return (
+    <TableHead>
+      <button
+        type="button"
+        onClick={() => onSort(key)}
+        aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+        className={cn("inline-flex items-center gap-1 hover:text-foreground transition-colors select-none", active ? "text-foreground" : "text-muted-foreground")}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <Icon className={cn("h-3.5 w-3.5", !active && "opacity-50")} />
+      </button>
+    </TableHead>
+  )
+}
+
 interface DevicesTableProps {
   devices: Device[]              // the current page, already sorted by the server
   total: number                  // across all pages
@@ -107,26 +131,9 @@ export function DevicesTable({
     else onSortChange(key, key === "last_seen" || key === "created_at" ? "desc" : "asc")
   }
 
-  const Head = ({ column, label, className }: { column: ColumnId; label: string; className?: string }) => {
-    const key = SORT_FOR_COLUMN[column]
-    if (!key) return <TableHead className={className}>{label}</TableHead>
-    const active = sortKey === key
-    const Icon = !active ? ArrowUpDown : sortDir === "asc" ? ArrowUp : ArrowDown
-    return (
-      <TableHead className={className}>
-        <button
-          type="button"
-          onClick={() => handleSort(key)}
-          aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-          className={cn("inline-flex items-center gap-1 hover:text-foreground transition-colors select-none", active ? "text-foreground" : "text-muted-foreground")}
-          title={`Sort by ${label.toLowerCase()}`}
-        >
-          {label}
-          <Icon className={cn("h-3.5 w-3.5", !active && "opacity-50")} />
-        </button>
-      </TableHead>
-    )
-  }
+  const head = (column: ColumnId, label: string) => (
+    <SortableHead column={column} label={label} sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
+  )
 
   // Skip pagination bar when everything fits on one page of the smallest size
   const showPagination = total > PAGE_SIZES[0]
@@ -143,15 +150,15 @@ export function DevicesTable({
                 aria-label="Select all on this page"
               />
             </TableHead>
-            {isVisible("status") && <Head column="status" label="Status" />}
-            {isVisible("name") && <Head column="name" label="Name" />}
-            {isVisible("model") && <Head column="model" label="Model" />}
-            {isVisible("role") && <Head column="role" label="Role" />}
-            {isVisible("ip") && <Head column="ip" label="IP / Serial" />}
-            {isVisible("version") && <Head column="version" label="ROS Version" />}
-            {isVisible("lastSeen") && <Head column="lastSeen" label="Last Seen" />}
-            {isVisible("site") && <Head column="site" label="Site" />}
-            {isVisible("location") && <Head column="location" label="Location" />}
+            {isVisible("status") && head("status", "Status")}
+            {isVisible("name") && head("name", "Name")}
+            {isVisible("model") && head("model", "Model")}
+            {isVisible("role") && head("role", "Role")}
+            {isVisible("ip") && head("ip", "IP / Serial")}
+            {isVisible("version") && head("version", "ROS Version")}
+            {isVisible("lastSeen") && head("lastSeen", "Last Seen")}
+            {isVisible("site") && head("site", "Site")}
+            {isVisible("location") && head("location", "Location")}
             {isVisible("tags") && <TableHead>Tags</TableHead>}
             <TableHead className="w-[40px]"></TableHead>
           </TableRow>

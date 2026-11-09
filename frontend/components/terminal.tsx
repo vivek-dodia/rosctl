@@ -109,7 +109,7 @@ export function Terminal({ deviceId, deviceName, className, onClose, connectionM
   // Read the theme through a ref inside connect() so a theme toggle restyles the terminal
   // in place instead of recreating `connect` and tearing down the SSH session
   const isDarkRef = useRef(isDark)
-  isDarkRef.current = isDark
+  useEffect(() => { isDarkRef.current = isDark }, [isDark]) // refs are written in effects, not during render
 
   useEffect(() => {
     if (xtermRef.current) {

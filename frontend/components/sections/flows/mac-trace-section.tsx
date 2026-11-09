@@ -133,7 +133,7 @@ export function MacTraceSection({ deviceId, refreshKey }: MacTraceSectionProps) 
         : null
 
       // Step 4: Bridge VLANs — find VLAN membership for the physical port
-      let vlans: { vlanId: string; tagged: boolean }[] = []
+      const vlans: { vlanId: string; tagged: boolean }[] = []
 
       if (physicalPort) {
         const vlanResp = await api.executeCommand(deviceId, "/interface/bridge/vlan/print detail", true).catch(() => ({ success: false, data: [] }))

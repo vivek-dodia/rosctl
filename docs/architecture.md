@@ -157,6 +157,8 @@ The Python logger also writes `backend/rosctl.log`, rotated at 50 MB with five b
 
 ## Frontend layout
 
+Checks: `pnpm run typecheck`, `pnpm lint` (`eslint.config.mjs`: Next core-web-vitals + TypeScript; the pre-existing `set-state-in-effect`, `no-explicit-any` and `no-unescaped-entities` findings are warnings so they stay visible without blocking CI) and `pnpm test` (vitest, `*.test.ts` next to `lib/` and `components/kea/`). All three run in the `frontend-checks` CI job before images are built.
+
 ```
 frontend/
 ├── app/
