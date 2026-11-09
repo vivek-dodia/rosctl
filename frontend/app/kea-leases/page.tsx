@@ -5,43 +5,32 @@ import { useRouter } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, type KeaPrefixesResponse, type KeaPrefix } from "@/lib/api"
+import { api, type KeaAlertsResponse, type KeaPrefixesResponse, type KeaPrefix } from "@/lib/api"
+import { MISPLACED_HINT, MISPLACED_LABEL } from "@/components/kea/shared"
 import {
   Loader2, RefreshCw, Network, Building2, Users, Search, X, Router as RouterIcon,
-  ArrowUpDown, ArrowUp, ArrowDown, Download, Play,
+  ArrowUpDown, ArrowUp, ArrowDown, Download, Play, AlertTriangle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { formatDistanceToNow } from "date-fns"
+import { Tile, UtilizationBar, facilityOf, utilizationTitle } from "@/components/kea/shared"
 
 /**
  * Kea DHCP Leases: per-site CGNAT prefix usage.
- * Data is the snapshot written by the Kea sync (NetBox prefixes × active Kea leases); nothing is
- * queried live here. Sites not yet on DHCP show zero leases and fill in as they migrate.
+ * Data is the snapshot written by the Kea sync (NetBox prefixes × active Kea leases, pool sizes
+ * from the Kea configuration); nothing is queried live here. Sites not yet on DHCP show zero
+ * leases and fill in as they migrate. Rows open the prefix page; site names open the site page.
  */
 
-type SortKey = "site" | "prefix" | "usable" | "active" | "mikrotik" | "utilization" | "status"
+type SortKey = "site" | "prefix" | "pool" | "active" | "mikrotik" | "utilization" | "status"
 type SortDir = "asc" | "desc"
 const SORT_STORAGE_KEY = "rosctl_kea_leases_sort"
 // Numeric columns start high→low (what you look for first); text columns A→Z
 const DEFAULT_DIR: Record<SortKey, SortDir> = {
   site: "asc", prefix: "asc", status: "asc",
-  usable: "desc", active: "desc", mikrotik: "desc", utilization: "desc",
-}
-
-function utilizationTone(pct: number): string {
-  if (pct >= 90) return "bg-red-500"
-  if (pct >= 70) return "bg-yellow-500"
-  return "bg-emerald-500"
-}
-
-/** "000007.055.vlanCX (1055)" → "055"; falls back to "Facility 055" in the description */
-function facilityOf(p: KeaPrefix): string | null {
-  const fromVlan = p.vlan?.match(/^\d+\.(\d+)\./)
-  if (fromVlan) return fromVlan[1]
-  const fromDesc = p.description?.match(/Facility\s+(\d+)/i)
-  return fromDesc ? fromDesc[1] : null
+  pool: "desc", active: "desc", mikrotik: "desc", utilization: "desc",
 }
 
 /** Sort key for a CIDR: IPv4 as a number, then prefix length; IPv6 sorts after IPv4 by string */
@@ -63,7 +52,7 @@ function compare(a: KeaPrefix, b: KeaPrefix, key: SortKey): number {
       return sa.localeCompare(sb, undefined, { numeric: true }) || comparePrefix(a, b)
     }
     case "prefix": return comparePrefix(a, b)
-    case "usable": return a.total_addresses - b.total_addresses || comparePrefix(a, b)
+    case "pool": return (a.pool_size ?? -1) - (b.pool_size ?? -1) || comparePrefix(a, b)
     case "active": return a.active_leases - b.active_leases || comparePrefix(a, b)
     case "mikrotik": return a.mikrotik_leases - b.mikrotik_leases || comparePrefix(a, b)
     case "utilization": return a.utilization - b.utilization || comparePrefix(a, b)
@@ -79,40 +68,12 @@ function comparePrefix(a: KeaPrefix, b: KeaPrefix): number {
 
 function toCsv(rows: KeaPrefix[]): string {
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
-  const header = ["site", "facility", "prefix", "vlan", "status", "parent", "usable_addresses", "active_leases", "mikrotik_leases", "utilization_pct", "description", "last_synced_at"]
+  const header = ["site", "facility", "prefix", "vlan", "status", "parent", "kea_subnet_id", "pool_size", "usable_addresses", "active_leases", "kea_assigned", "mikrotik_leases", "utilization_pct", "prefix_utilization_pct", "description", "last_synced_at"]
   const lines = rows.map((p) => [
-    p.site_name, facilityOf(p), p.prefix, p.vlan, p.status, p.is_container ? "yes" : "no",
-    p.total_addresses, p.active_leases, p.mikrotik_leases, p.utilization, p.description, p.last_synced_at,
+    p.site_name, facilityOf(p), p.prefix, p.vlan, p.status, p.is_container ? "yes" : "no", p.kea_subnet_id, p.pool_size,
+    p.total_addresses, p.active_leases, p.assigned_addresses, p.mikrotik_leases, p.utilization, p.prefix_utilization, p.description, p.last_synced_at,
   ].map(esc).join(","))
   return [header.join(","), ...lines].join("\n")
-}
-
-function UtilizationBar({ pct }: { pct: number }) {
-  return (
-    <div className="flex items-center gap-2 min-w-[140px]">
-      <div className="h-1.5 flex-1 bg-muted rounded-full overflow-hidden">
-        <div className={cn("h-full transition-all", utilizationTone(pct))} style={{ width: `${Math.min(100, pct)}%` }} />
-      </div>
-      <span className="text-xs tabular-nums text-muted-foreground w-12 text-right">{pct.toFixed(1)}%</span>
-    </div>
-  )
-}
-
-function Tile({ icon: Icon, label, value, sub }: { icon: React.ElementType; label: string; value: string; sub?: string }) {
-  return (
-    <div className="bg-card rounded-lg border border-border p-4">
-      <div className="flex items-center gap-3">
-        <div className="p-2 rounded-lg bg-muted">
-          <Icon className="h-5 w-5 text-foreground" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="text-2xl font-semibold">{value}</p>
-          {sub && <p className="text-xs text-muted-foreground truncate">{sub}</p>}
-        </div>
-      </div>
-    </div>
-  )
 }
 
 function SortableHead({ label, col, sortKey, sortDir, onSort, align = "left" }: {
@@ -144,6 +105,7 @@ export default function KeaLeasesPage() {
   const router = useRouter()
   const { canManageDevices } = useAuth()
   const [data, setData] = useState<KeaPrefixesResponse | null>(null)
+  const [alerts, setAlerts] = useState<KeaAlertsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -174,7 +136,10 @@ export default function KeaLeasesPage() {
     try {
       if (showLoading) setLoading(true)
       setError(null)
-      setData(await api.getKeaPrefixes())
+      // The table must render even if the alerts call fails; alerts are an overlay, not the page
+      const [prefixes, alertResult] = await Promise.all([api.getKeaPrefixes(), Promise.allSettled([api.getKeaAlerts()])])
+      setData(prefixes)
+      setAlerts(alertResult[0].status === "fulfilled" ? alertResult[0].value : null)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load Kea lease data")
     } finally {
@@ -276,6 +241,90 @@ export default function KeaLeasesPage() {
               </div>
             )}
 
+            {/* Sync health: a dead Kea connection must not look like a quiet network */}
+            {data && !data.sync.enabled && (
+              <div className="px-4 py-2 rounded-lg text-sm bg-secondary text-muted-foreground flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                The Kea integration is disabled; this snapshot will not refresh. Enable it under Settings → Kea DHCP Integration.
+              </div>
+            )}
+            {data && data.sync.enabled && (data.sync.stale || data.sync.last_error) && (
+              <div className="px-4 py-2 rounded-lg text-sm bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  {data.sync.last_error ? (
+                    <>
+                      <span className="font-medium">Last sync failed</span>
+                      {data.sync.last_failure_at && ` ${formatDistanceToNow(new Date(data.sync.last_failure_at), { addSuffix: true })}`}
+                      : {data.sync.last_error}
+                    </>
+                  ) : (
+                    <span className="font-medium">Snapshot is stale</span>
+                  )}
+                  <span className="text-muted-foreground">
+                    {" · "}
+                    {data.sync.last_success_at
+                      ? `last successful sync ${formatDistanceToNow(new Date(data.sync.last_success_at), { addSuffix: true })}`
+                      : "no successful sync yet"}
+                    {` · interval ${data.sync.interval_minutes} min`}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Needs attention: pools near capacity, infrastructure inside customer pools */}
+            {alerts && alerts.capacity.length > 0 && (
+              <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm">
+                <div className="flex items-center gap-2 font-medium text-red-600 dark:text-red-400">
+                  <AlertTriangle className="h-4 w-4" />
+                  {alerts.capacity.length} pool{alerts.capacity.length === 1 ? "" : "s"} at or above {alerts.warn_pct}%
+                </div>
+                <ul className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {alerts.capacity.map((a) => (
+                    <li key={a.prefix_id}>
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/kea-leases/${a.prefix_id}`)}
+                        className="w-full text-left flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-background/60"
+                      >
+                        <span className="truncate"><code>{a.prefix}</code>{a.site_name && <span className="text-muted-foreground"> · {a.site_name}</span>}</span>
+                        <span className={cn("tabular-nums font-medium shrink-0", a.level === "critical" ? "text-red-600 dark:text-red-400" : "text-yellow-700 dark:text-yellow-400")}>
+                          {a.utilization.toFixed(1)}% <span className="text-muted-foreground font-normal">({a.active_leases}/{a.capacity})</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {alerts && alerts.misplaced.length > 0 && (
+              <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/5 px-4 py-3 text-sm">
+                <div className="flex items-center gap-2 font-medium text-yellow-700 dark:text-yellow-400">
+                  <AlertTriangle className="h-4 w-4" />
+                  {alerts.misplaced.length} infrastructure lease{alerts.misplaced.length === 1 ? "" : "s"} inside customer pools
+                </div>
+                <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                  {alerts.misplaced.slice(0, 10).map((m) => (
+                    <li key={m.lease_id}>
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/kea-leases/${m.prefix_id}`)}
+                        title={MISPLACED_HINT[m.reason]}
+                        className="w-full text-left flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-background/60"
+                      >
+                        <span className="truncate">
+                          <span className="font-medium">{m.hostname || m.mac}</span>
+                          <span className="text-muted-foreground"> · <code>{m.ip_address}</code> in <code>{m.prefix}</code>{m.site_name && ` · ${m.site_name}`}</span>
+                        </span>
+                        <span className="text-xs text-muted-foreground shrink-0">{MISPLACED_LABEL[m.reason]}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {alerts.misplaced.length > 10 && <p className="mt-1 text-xs text-muted-foreground">and {alerts.misplaced.length - 10} more — open the affected prefixes to see them all</p>}
+              </div>
+            )}
+
             {loading ? (
               <div className="flex items-center justify-center h-64">
                 <Loader2 className="h-8 w-8 animate-spin text-foreground" />
@@ -290,12 +339,19 @@ export default function KeaLeasesPage() {
                 {/* Summary tiles (leaf pools only; parent prefixes excluded) */}
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                   <Tile icon={Building2} label="Sites with CGNAT pools" value={String(summary.sites)} sub={`${summary.sites_with_leases} with active leases`} />
-                  <Tile icon={Network} label="Pools" value={String(summary.prefixes)} sub={`${summary.total_addresses.toLocaleString()} usable addresses`} />
+                  <Tile
+                    icon={Network}
+                    label="Pools"
+                    value={String(summary.prefixes)}
+                    sub={`${summary.pool_addresses.toLocaleString()} pool addresses${summary.prefixes_without_subnet > 0 ? ` · ${summary.prefixes_without_subnet} not on DHCP yet` : ""}`}
+                    title={`${summary.total_addresses.toLocaleString()} usable hosts across the prefixes; the pool figure is what Kea can actually hand out`}
+                  />
                   <Tile
                     icon={Users}
                     label="Active leases"
                     value={summary.active_leases.toLocaleString()}
                     sub={`${summary.utilization.toFixed(1)}% of pool space${summary.unpooled_leases > 0 ? ` · ${summary.unpooled_leases} outside any pool` : ""}`}
+                    title="Active, unexpired Kea leases ÷ addresses in the Kea pools"
                   />
                   <Tile icon={RouterIcon} label="MikroTik leases" value={summary.mikrotik_leases.toLocaleString()} sub="by vendor OUI — likely CPEs" />
                 </div>
@@ -345,7 +401,7 @@ export default function KeaLeasesPage() {
                         <TableRow className="hover:bg-transparent">
                           <SortableHead label="Site / Facility" col="site" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
                           <SortableHead label="Prefix" col="prefix" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
-                          <SortableHead label="Usable" col="usable" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} align="right" />
+                          <SortableHead label="Pool" col="pool" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} align="right" />
                           <SortableHead label="Active leases" col="active" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} align="right" />
                           <SortableHead label="MikroTik" col="mikrotik" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} align="right" />
                           <SortableHead label="Utilization" col="utilization" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
@@ -356,13 +412,22 @@ export default function KeaLeasesPage() {
                         {visible.map((p: KeaPrefix) => (
                           <TableRow
                             key={p.id}
-                            className={cn(p.site_id && "cursor-pointer", p.is_container && "opacity-70")}
-                            onClick={() => p.site_id && router.push(`/devices?site=${p.site_id}`)}
-                            title={p.site_id ? "Open this site's devices" : undefined}
+                            className={cn("cursor-pointer", p.is_container && "opacity-70")}
+                            onClick={() => router.push(`/kea-leases/${p.id}`)}
+                            title="Open this prefix: lease history, vendors, MACs"
                           >
                             <TableCell>
                               <div className="font-medium flex items-center gap-2">
-                                {p.site_name || <span className="text-muted-foreground">No site</span>}
+                                {p.site_name ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); router.push(`/kea-leases/site/${encodeURIComponent(p.site_name!)}`) }}
+                                    className="hover:underline text-left"
+                                    title="Open this site: all prefixes, summed history"
+                                  >
+                                    {p.site_name}
+                                  </button>
+                                ) : <span className="text-muted-foreground">No site</span>}
                                 {facilityOf(p) && <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-foreground font-normal">Facility {facilityOf(p)}</span>}
                                 {p.is_container && <span className="text-xs px-1.5 py-0.5 rounded bg-secondary text-muted-foreground font-normal">parent</span>}
                               </div>
@@ -372,14 +437,16 @@ export default function KeaLeasesPage() {
                               <code className="text-sm">{p.prefix}</code>
                               {p.vlan && <div className="text-xs text-muted-foreground">{p.vlan}</div>}
                             </TableCell>
-                            <TableCell className="text-right tabular-nums text-muted-foreground">{p.total_addresses.toLocaleString()}</TableCell>
+                            <TableCell className="text-right tabular-nums text-muted-foreground" title={p.pool_size != null ? `Kea subnet ${p.kea_subnet_id}: ${p.pool_size} pool addresses of ${p.total_addresses} usable` : `${p.total_addresses} usable hosts; no Kea subnet for this prefix`}>
+                              {p.pool_size != null ? p.pool_size.toLocaleString() : <span className="text-xs">— / {p.total_addresses}</span>}
+                            </TableCell>
                             <TableCell className="text-right tabular-nums font-medium">
                               {p.active_leases.toLocaleString()}
-                              {p.active_leases === 0 && !p.is_container && <span className="ml-2 text-xs text-muted-foreground">not on DHCP yet</span>}
+                              {p.kea_subnet_id == null && !p.is_container && <span className="ml-2 text-xs text-muted-foreground">not on DHCP yet</span>}
                               {p.is_container && <span className="ml-2 text-xs text-muted-foreground" title="Leases inside this prefix that fall in no child prefix">outside children</span>}
                             </TableCell>
                             <TableCell className="text-right tabular-nums text-muted-foreground">{p.mikrotik_leases.toLocaleString()}</TableCell>
-                            <TableCell><UtilizationBar pct={p.utilization} /></TableCell>
+                            <TableCell><UtilizationBar pct={p.utilization} title={utilizationTitle(p)} /></TableCell>
                             <TableCell>
                               <span className="text-xs px-1.5 py-0.5 bg-muted text-foreground rounded-full capitalize">{p.status || "-"}</span>
                             </TableCell>

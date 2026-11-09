@@ -453,6 +453,56 @@ class ApiClient {
     return this.request<KeaPrefixesResponse>("/kea/prefixes");
   }
 
+  // Prefix / site drill-down (Kea DHCP pages). All read the sync snapshot; nothing hits Kea live.
+  async getKeaPrefix(id: number): Promise<KeaPrefixDetail> {
+    return this.request<KeaPrefixDetail>(`/kea/prefixes/${id}`);
+  }
+
+  async getKeaPrefixHistory(id: number, range: KeaHistoryRange): Promise<KeaHistoryResponse> {
+    return this.request<KeaHistoryResponse>(`/kea/prefixes/${id}/history?range=${range}`);
+  }
+
+  async getKeaPrefixLeases(id: number, params: KeaLeaseQuery = {}): Promise<KeaLeaseList> {
+    return this.request<KeaLeaseList>(`/kea/prefixes/${id}/leases${this.keaLeaseQuery(params)}`);
+  }
+
+  async getKeaSite(name: string): Promise<KeaSiteDetail> {
+    return this.request<KeaSiteDetail>(`/kea/sites/${encodeURIComponent(name)}`);
+  }
+
+  async getKeaSiteHistory(name: string, range: KeaHistoryRange): Promise<KeaHistoryResponse> {
+    return this.request<KeaHistoryResponse>(`/kea/sites/${encodeURIComponent(name)}/history?range=${range}`);
+  }
+
+  async getKeaSiteLeases(name: string, params: KeaLeaseQuery = {}): Promise<KeaLeaseList> {
+    return this.request<KeaLeaseList>(`/kea/sites/${encodeURIComponent(name)}/leases${this.keaLeaseQuery(params)}`);
+  }
+
+  async getKeaAlerts(): Promise<KeaAlertsResponse> {
+    return this.request<KeaAlertsResponse>("/kea/alerts");
+  }
+
+  // Adopt the device behind a lease as a CPE (admin). Runs the normal Kea adoption path.
+  async adoptKeaLease(leaseId: number, name?: string): Promise<KeaLeaseAdoptResponse> {
+    const result = await this.request<KeaLeaseAdoptResponse>(`/kea/leases/${leaseId}/adopt`, {
+      method: "POST",
+      body: JSON.stringify({ name: name || null }),
+    });
+    apiCache.clear(); // a new device changes the device list, dashboard counts and site views
+    return result;
+  }
+
+  private keaLeaseQuery(params: KeaLeaseQuery): string {
+    const q = new URLSearchParams();
+    if (params.skip) q.set("skip", String(params.skip));
+    if (params.limit) q.set("limit", String(params.limit));
+    if (params.search) q.set("search", params.search);
+    if (params.vendor_class) q.set("vendor_class", params.vendor_class);
+    if (params.include_inactive) q.set("include_inactive", "true");
+    const s = q.toString();
+    return s ? `?${s}` : "";
+  }
+
   async testKeaConnection(): Promise<KeaTestResponse> {
     return this.request<KeaTestResponse>("/settings/kea/test", { method: "POST" });
   }
@@ -1339,10 +1389,15 @@ export interface KeaPrefix {
   description: string | null;
   vlan: string | null;        // e.g. "000007.055.vlanCX (1055)" — carries the facility code
   is_container: boolean;      // parent prefix; excluded from totals
-  total_addresses: number;
+  total_addresses: number;    // usable hosts in the prefix
+  kea_subnet_id: number | null;      // matching Kea subnet (by CIDR); null = not on DHCP
+  pool_size: number | null;          // addresses in the Kea subnet's pools — the real ceiling
+  assigned_addresses: number | null; // Kea's own counter, cross-check against active_leases
+  declined_addresses: number | null;
   active_leases: number;
   mikrotik_leases: number;
-  utilization: number;        // percent
+  utilization: number;        // percent of the pool (prefix size when Kea has no subnet)
+  prefix_utilization: number; // percent of the prefix's usable addresses
   last_synced_at: string | null;
 }
 
@@ -1351,16 +1406,161 @@ export interface KeaPrefixSummary {
   sites: number;
   sites_with_leases: number;
   total_addresses: number;
+  pool_addresses: number;     // what Kea can actually hand out
   active_leases: number;
   mikrotik_leases: number;
-  utilization: number;
+  utilization: number;        // active ÷ pool_addresses
   unpooled_leases: number;    // leases inside a parent prefix that no leaf pool covers
+  prefixes_without_subnet: number;
   last_synced_at: string | null;
+}
+
+export interface KeaSyncStatus {
+  enabled: boolean;
+  interval_minutes: number;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  last_error: string | null;   // set while the latest attempt failed; cleared on success
+  stale: boolean;              // no successful sync within 2 × interval
 }
 
 export interface KeaPrefixesResponse {
   summary: KeaPrefixSummary;
+  sync: KeaSyncStatus;
   prefixes: KeaPrefix[];
+}
+
+export type KeaVendorClass = "mikrotik" | "known" | "randomized" | "unknown";
+export type KeaHistoryRange = "24h" | "7d" | "30d" | "90d";
+
+export interface KeaVendorCount {
+  vendor: string | null;
+  vendor_class: KeaVendorClass;
+  count: number;
+}
+
+export interface KeaVendorBreakdown {
+  total: number;
+  classes: Partial<Record<KeaVendorClass, number>>;
+  vendors: KeaVendorCount[];   // top vendors + "Other"
+}
+
+export interface KeaLeaseChurn {
+  new_24h: number;
+  gone_24h: number;
+  new_7d: number;
+  gone_7d: number;
+}
+
+export interface KeaHistoryPoint {
+  t: string;
+  active: number;
+  mikrotik: number;
+  assigned: number | null;
+  pool_size: number | null;
+}
+
+export interface KeaHistoryResponse {
+  range: KeaHistoryRange;
+  bucket_seconds: number;
+  since: string;
+  first_sample_at: string | null;  // when collection started; null = no samples yet
+  points: KeaHistoryPoint[];
+}
+
+export interface KeaLease {
+  id: number;
+  mac: string;
+  ip_address: string;
+  hostname: string | null;
+  vendor: string | null;
+  vendor_class: KeaVendorClass;
+  circuit_id: string | null;    // option 82: relay port, e.g. "sfp-sfpplus2:50" (port:vlan)
+  remote_id: string | null;     // option 82: the relay (switch MAC)
+  relay_info: string | null;    // raw option 82 sub-options hex
+  kea_subnet_id: number | null;
+  prefix_id: number | null;
+  prefix: string | null;
+  site_name: string | null;
+  state: number;
+  cltt: string | null;
+  expires_at: string | null;
+  first_seen: string;
+  last_seen: string;
+  active: boolean;
+  device_id: number | null;     // adopted rosctl device with this MAC
+  device_name: string | null;
+  pending_serial: string | null; // waiting on the enrollment page
+  misplaced_reason: KeaMisplacedReason | null; // infrastructure sitting in a customer pool
+}
+
+export type KeaMisplacedReason = "adopted_device" | "netbox_device" | "ap_hostname";
+
+export interface KeaCapacityAlert {
+  prefix_id: number;
+  prefix: string;
+  site_name: string | null;
+  utilization: number;
+  active_leases: number;
+  capacity: number;
+  level: "warning" | "critical";
+}
+
+export interface KeaMisplacedLease {
+  lease_id: number;
+  mac: string;
+  ip_address: string;
+  hostname: string | null;
+  prefix_id: number;
+  prefix: string;
+  site_name: string | null;
+  reason: KeaMisplacedReason;
+  device_id: number | null;
+}
+
+export interface KeaAlertsResponse {
+  warn_pct: number;
+  critical_pct: number;
+  capacity: KeaCapacityAlert[];
+  misplaced: KeaMisplacedLease[];
+}
+
+export interface KeaLeaseAdoptResponse {
+  device_id: number;
+  name: string | null;
+  host: string | null;
+  role: string | null;
+}
+
+export interface KeaLeaseList {
+  total: number;
+  active: number;
+  leases: KeaLease[];
+}
+
+export interface KeaLeaseQuery {
+  skip?: number;
+  limit?: number;
+  search?: string;
+  vendor_class?: KeaVendorClass;
+  include_inactive?: boolean;
+}
+
+export interface KeaPrefixDetail {
+  prefix: KeaPrefix;
+  vendors: KeaVendorBreakdown;
+  churn: KeaLeaseChurn;
+  history_since: string | null;
+}
+
+export interface KeaSiteDetail {
+  site_name: string;
+  site_id: number | null;
+  summary: KeaPrefixSummary;
+  prefixes: KeaPrefix[];
+  vendors: KeaVendorBreakdown;
+  churn: KeaLeaseChurn;
+  history_since: string | null;
 }
 
 // Backup types

@@ -117,6 +117,40 @@ def lookup_vendor(mac: str) -> Optional[str]:
     return _oui_cache.get(oui)
 
 
+# Vendor classes used by the Kea lease table and breakdowns
+VENDOR_CLASS_MIKROTIK = "mikrotik"      # MikroTik / RouterBOARD OUI — on a CGNAT pool, almost certainly a CPE
+VENDOR_CLASS_KNOWN = "known"            # any other IEEE-registered vendor
+VENDOR_CLASS_RANDOMIZED = "randomized"  # locally administered MAC (phone/laptop privacy address); no vendor possible
+VENDOR_CLASS_UNKNOWN = "unknown"        # globally unique but not in the OUI database
+
+
+def is_locally_administered(mac: str) -> bool:
+    """True when the U/L bit of the first octet is set — randomized/private MACs, VMs, some CPEs."""
+    normalized = normalize_mac(mac)
+    if len(normalized) < 2:
+        return False
+    try:
+        return bool(int(normalized[:2], 16) & 0x02)
+    except ValueError:
+        return False
+
+
+def classify_mac(mac: str) -> tuple[Optional[str], str]:
+    """Return (vendor name or None, vendor class) for a MAC address."""
+    vendor = lookup_vendor(mac)
+    if vendor:
+        # The IEEE file spells the same company both "TP-Link Systems Inc" and "TP-Link Systems Inc.";
+        # normalise so breakdowns do not split one vendor into two rows
+        vendor = vendor.strip().rstrip(".").strip()
+        lowered = vendor.lower()
+        if "mikrotik" in lowered or "routerboard" in lowered:
+            return vendor, VENDOR_CLASS_MIKROTIK
+        return vendor, VENDOR_CLASS_KNOWN
+    if is_locally_administered(mac):
+        return None, VENDOR_CLASS_RANDOMIZED
+    return None, VENDOR_CLASS_UNKNOWN
+
+
 def lookup_vendors_batch(macs: list[str]) -> dict[str, Optional[str]]:
     """Look up vendors for multiple MAC addresses.
 

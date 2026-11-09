@@ -10,6 +10,7 @@ from app.models.staged_change import StagedChange, StagedChangeStatus, StagedCha
 from app.models.permission_set import PermissionSet
 from app.models.romon_peer import RomonPeer
 from app.models.kea_prefix import KeaPrefix
+from app.models.kea_lease import KeaPrefixSample, KeaLeaseRecord
 
 __all__ = [
     "Device",
@@ -33,4 +34,6 @@ __all__ = [
     "PermissionSet",
     "RomonPeer",
     "KeaPrefix",
+    "KeaPrefixSample",
+    "KeaLeaseRecord",
 ]

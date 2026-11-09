@@ -4,8 +4,10 @@ The Control Agent speaks JSON over HTTP: POST a ``{"command": ..., "service": ["
 document to its base URL and get back a list with one result per service. Reading leases
 requires the ``lease_cmds`` hook library to be loaded in kea-dhcp4.
 """
+import ipaddress
 import logging
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -21,6 +23,8 @@ KEA_UNSUPPORTED = 2
 KEA_EMPTY = 3
 
 LEASE_PAGE_SIZE = 1000
+MAX_TEXT = 255          # kea_leases.hostname / circuit_id / remote_id
+MAX_RELAY_INFO = 1024   # kea_leases.relay_info
 
 
 @dataclass
@@ -33,10 +37,143 @@ class KeaLease:
     state: int               # 0 = default/active, 1 = declined, 2 = expired-reclaimed
     cltt: int | None         # client last transaction time (epoch seconds)
     valid_lft: int | None    # valid lifetime in seconds
+    # DHCP option 82 (relay agent information), present when kea-dhcp4 has store-extended-info on
+    circuit_id: str | None = None   # sub-option 1: the relay's port, e.g. "sfp-sfpplus2:50" (port:vlan)
+    remote_id: str | None = None    # sub-option 2: the relay itself, e.g. its MAC
+    relay_info: str | None = None   # raw sub-options hex, for anything the two fields do not cover
 
     @property
     def is_active(self) -> bool:
         return self.state == 0
+
+
+_RELAY_SUBOPT_CIRCUIT_ID = 1
+_RELAY_SUBOPT_REMOTE_ID = 2
+
+
+def _decode_relay_value(raw: bytes) -> str:
+    """Relay agents usually send printable ASCII (port names, MAC strings); otherwise keep hex."""
+    try:
+        text = raw.decode("ascii")
+    except UnicodeDecodeError:
+        return "0x" + raw.hex()
+    if text and all(32 <= ord(ch) < 127 for ch in text):
+        return text
+    return "0x" + raw.hex()
+
+
+def parse_relay_agent_info(user_context: dict[str, Any] | None) -> tuple[str | None, str | None, str | None]:
+    """
+    Option 82 from a lease's ``user-context``: ``{"ISC": {"relay-agent-info": {"sub-options": "0x…", "remote-id": "…"}}}``
+    (Kea 2.x/3.x with ``store-extended-info``). The sub-options blob is TLV: code, length, value.
+    Returns (circuit-id, remote-id, raw sub-options hex).
+    """
+    if not isinstance(user_context, dict):
+        return None, None, None
+    info = (user_context.get("ISC") or {}).get("relay-agent-info")
+    if not isinstance(info, dict):
+        return None, None, None
+    raw_hex = (info.get("sub-options") or "").strip()
+    if raw_hex.lower().startswith("0x"):
+        raw_hex = raw_hex[2:]
+    circuit_id = remote_id = None
+    try:
+        blob = bytes.fromhex(raw_hex) if raw_hex else b""
+    except ValueError:
+        blob = b""
+    pos = 0
+    while pos + 2 <= len(blob):
+        code, length = blob[pos], blob[pos + 1]
+        value = blob[pos + 2:pos + 2 + length]
+        if len(value) < length:
+            break  # truncated
+        if code == _RELAY_SUBOPT_CIRCUIT_ID:
+            circuit_id = _decode_relay_value(value)
+        elif code == _RELAY_SUBOPT_REMOTE_ID:
+            remote_id = _decode_relay_value(value)
+        pos += 2 + length
+    if remote_id is None and info.get("remote-id"):
+        # Older Kea pre-parses only the remote-id, as hex without 0x
+        try:
+            remote_id = _decode_relay_value(bytes.fromhex(str(info["remote-id"])))
+        except ValueError:
+            remote_id = str(info["remote-id"])
+    return circuit_id, remote_id, ("0x" + raw_hex.lower()) if raw_hex else None
+
+
+@dataclass
+class KeaSubnet:
+    """A ``subnet4`` entry from the running Kea configuration."""
+    id: int
+    cidr: str                 # normalised network, e.g. "100.65.1.0/24"
+    pool_size: int            # addresses across all configured pools (0 = no pool, static only)
+    pools: list[str] = field(default_factory=list)
+
+
+@dataclass
+class KeaSubnetStats:
+    """Per-subnet counters from ``statistic-get-all`` (latest sample of each)."""
+    assigned_addresses: int | None = None
+    declined_addresses: int | None = None
+    total_addresses: int | None = None  # Kea's own pool-size figure; present on Kea >= 1.6
+
+
+_STAT_KEY = re.compile(r"^subnet\[(\d+)\]\.(assigned-addresses|declined-addresses|total-addresses)$")
+
+
+def pool_address_count(spec: str) -> int:
+    """Size of one Kea pool: '100.65.1.41 - 100.65.1.250' → 210, '100.65.1.0/25' → 128."""
+    spec = spec.strip()
+    if "-" in spec:
+        start_s, end_s = (part.strip() for part in spec.split("-", 1))
+        start, end = ipaddress.ip_address(start_s), ipaddress.ip_address(end_s)
+        return max(0, int(end) - int(start) + 1)
+    return ipaddress.ip_network(spec, strict=False).num_addresses
+
+
+def parse_subnets(dhcp4: dict[str, Any]) -> list[KeaSubnet]:
+    """IPv4 subnets (top level and inside shared networks) from a ``config-get`` ``Dhcp4`` document."""
+    raw: list[dict[str, Any]] = list(dhcp4.get("subnet4") or [])
+    for shared in dhcp4.get("shared-networks") or []:
+        raw.extend(shared.get("subnet4") or [])
+    subnets: list[KeaSubnet] = []
+    for entry in raw:
+        try:
+            network = ipaddress.ip_network(entry["subnet"], strict=False)
+            subnet_id = int(entry["id"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if network.version != 4:
+            continue
+        pools = [p.get("pool", "") for p in entry.get("pools") or [] if p.get("pool")]
+        size = 0
+        for spec in pools:
+            try:
+                size += pool_address_count(spec)
+            except ValueError:
+                logger.warning(f"Kea: cannot parse pool {spec!r} in subnet {subnet_id}")
+        subnets.append(KeaSubnet(id=subnet_id, cidr=str(network), pool_size=size, pools=pools))
+    return subnets
+
+
+def parse_subnet_stats(arguments: dict[str, Any]) -> dict[int, KeaSubnetStats]:
+    """Per-subnet counters from a ``statistic-get-all`` ``arguments`` document.
+
+    Each statistic is a list of ``[value, timestamp]`` samples, newest first.
+    """
+    stats: dict[int, KeaSubnetStats] = {}
+    for key, samples in arguments.items():
+        match = _STAT_KEY.match(key)
+        if not match or not samples:
+            continue
+        subnet_id, name = int(match.group(1)), match.group(2)
+        try:
+            value = int(samples[0][0])
+        except (TypeError, ValueError, IndexError):
+            continue
+        entry = stats.setdefault(subnet_id, KeaSubnetStats())
+        setattr(entry, name.replace("-", "_"), value)
+    return stats
 
 
 @dataclass
@@ -180,6 +317,32 @@ class KeaClient:
             logger.exception("Failed to fetch leases from Kea")
             return None
 
+    async def fetch_subnets(self) -> list[KeaSubnet] | None:
+        """
+        Read the IPv4 subnets and their pools from the running configuration (``config-get``,
+        a core command). Subnets inside shared networks are included. Returns None on failure
+        so callers keep the previous pool sizes instead of blanking them.
+        """
+        try:
+            async with self._client(self.timeout) as client:
+                result = await self._command(client, "config-get")
+            subnets = parse_subnets((result.get("arguments") or {}).get("Dhcp4") or {})
+            logger.info(f"Read {len(subnets)} IPv4 subnets from the Kea configuration")
+            return subnets
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to read subnets from the Kea configuration")
+            return None
+
+    async def fetch_subnet_stats(self) -> dict[int, KeaSubnetStats] | None:
+        """Per-subnet assigned/declined/total address counters from ``statistic-get-all``."""
+        try:
+            async with self._client(self.timeout) as client:
+                result = await self._command(client, "statistic-get-all")
+            return parse_subnet_stats(result.get("arguments") or {})
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to read statistics from Kea")
+            return None
+
     @staticmethod
     def _parse_lease(row: dict[str, Any]) -> KeaLease | None:
         ip = row.get("ip-address")
@@ -187,12 +350,18 @@ class KeaClient:
         if not ip or not mac:
             return None
         hostname = (row.get("hostname") or "").strip().rstrip(".") or None
+        circuit_id, remote_id, relay_info = parse_relay_agent_info(row.get("user-context"))
+        # Clamp to the kea_leases column widths: one oversized value from a relay must not make
+        # the batch insert fail and abort the whole sync
         return KeaLease(
             ip_address=ip,
             hw_address=mac,
-            hostname=hostname,
+            hostname=hostname[:MAX_TEXT] if hostname else None,
             subnet_id=row.get("subnet-id"),
             state=int(row.get("state", 0) or 0),
             cltt=row.get("cltt"),
             valid_lft=row.get("valid-lft"),
+            circuit_id=circuit_id[:MAX_TEXT] if circuit_id else None,
+            remote_id=remote_id[:MAX_TEXT] if remote_id else None,
+            relay_info=relay_info if relay_info and len(relay_info) <= MAX_RELAY_INFO else None,
         )

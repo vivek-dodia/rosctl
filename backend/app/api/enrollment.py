@@ -246,7 +246,7 @@ async def _get_or_create_site(db: AsyncSession, site_name: str) -> Site | None:
     return site
 
 
-async def _adopt_pending(db: AsyncSession, pending: PendingDevice, name: str | None, user_id: int | None) -> Device:
+async def adopt_pending(db: AsyncSession, pending: PendingDevice, name: str | None, user_id: int | None) -> Device:
     """
     Turn a pending device into a managed device and commit.
 
@@ -311,7 +311,7 @@ async def adopt_device(
     if not pending:
         raise HTTPException(status_code=404, detail="Pending device not found")
 
-    device = await _adopt_pending(db, pending, data.name, current_user.id if current_user else None)
+    device = await adopt_pending(db, pending, data.name, current_user.id if current_user else None)
 
     return DeviceResponse(
         id=device.id,
@@ -739,7 +739,7 @@ async def adopt_devices_bulk(
             results.append(BulkActionResult(serial=serial, success=False, error="Pending device not found"))
             continue
         try:
-            device = await _adopt_pending(db, pending, None, user_id)
+            device = await adopt_pending(db, pending, None, user_id)
             results.append(BulkActionResult(serial=serial, success=True, device_id=device.id, name=device.name))
         except HTTPException as e:
             await db.rollback()

@@ -28,6 +28,19 @@ async def get_setting_value(session, key: str, default: str = "") -> str:
     return setting.value if setting else default
 
 
+async def set_setting_value(session, key: str, value: str) -> None:
+    """Upsert a setting value (does not commit; the caller owns the transaction)."""
+    from app.models import SystemSettings
+    result = await session.execute(
+        select(SystemSettings).where(SystemSettings.key == key)
+    )
+    setting = result.scalar_one_or_none()
+    if setting:
+        setting.value = value
+    else:
+        session.add(SystemSettings(key=key, value=value))
+
+
 class NetBoxScheduler:
     """Background scheduler for periodic NetBox device sync."""
 

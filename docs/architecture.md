@@ -71,7 +71,7 @@ backend/app/
 │   ├── terminal.py      # SSH terminal WebSocket (direct mode)
 │   ├── romon.py         # RoMON discovery and RoMON terminal WebSocket
 │   ├── wifi.py          # One-call WiFi summary (wifi/wireless detection, monitor, clients, uplink)
-│   ├── kea.py           # Kea DHCP Leases page data (per-prefix usage snapshot)
+│   ├── kea.py           # Kea DHCP pages: prefix/site snapshot, lease history, lease table, vendor split
 │   ├── backups.py       credentials.py  sites.py       firmware.py
 │   ├── enrollment.py    # Enrollment keys, pending devices, adoption
 │   ├── agent.py         # MQTT-agent HTTP endpoints and container-agent WebSocket
@@ -84,7 +84,7 @@ backend/app/
 │   ├── health_scheduler.py  snmp_client.py
 │   ├── ssh_manager.py       # Direct-mode terminal sessions
 │   ├── netbox_client.py     netbox_scheduler.py
-│   ├── kea_client.py        kea_scheduler.py   # Kea DHCP leases → addresses for NetBox access points
+│   ├── kea_client.py        kea_scheduler.py   # Kea DHCP: AP addresses, per-prefix usage + history, lease table
 │   ├── github.py            mac_vendor.py
 │   ├── permissions.py       # Catalog of permission-set action strings
 │   ├── device_roles.py      # Normalized device role: board inference, NetBox mapping, startup backfill
@@ -135,7 +135,7 @@ When `netbox_enabled` is on, fetches `/api/dcim/devices/` (paginated) every `net
 
 ### Kea scheduler (`core/kea_scheduler.py`)
 
-When `kea_enabled` is on, every `kea_sync_interval` minutes (default 15) it resolves addresses for NetBox access points that have no primary IP (active NetBox devices with the configured role only) from active Kea leases by hostname, keeps adopted ones following their lease by MAC, optionally discovers non-NetBox hosts by hostname pattern, and measures active leases per NetBox CGNAT prefix into `kea_prefixes` for the Kea DHCP Leases page. It skips the Kea call entirely when nothing needs resolving. Details in [Connection Modes](connection-modes.md#kea-dhcp-addresses-for-access-points).
+When `kea_enabled` is on, every `kea_sync_interval` minutes (default 15) it resolves addresses for NetBox access points that have no primary IP (active NetBox devices with the configured role only) from active Kea leases by hostname, keeps adopted ones following their lease by MAC, optionally discovers non-NetBox hosts by hostname pattern, and measures active leases per NetBox CGNAT prefix into `kea_prefixes` for the Kea DHCP Leases page — against the pool size read from the Kea configuration (`config-get`) with Kea's own counters (`statistic-get-all`) as a cross-check. Each sync also appends one `kea_prefix_samples` row per prefix (90-day history for the graphs), upserts every active lease into `kea_leases` (MAC, OUI vendor class, first/last seen, linked device), logs pools crossing 80 % and infrastructure leases found inside customer pools, and records its outcome in `kea_last_success_at` / `kea_last_failure_at` / `kea_last_error` for the page's health banner. It skips the Kea call entirely when nothing needs resolving. Details in [Connection Modes](connection-modes.md#kea-dhcp-addresses-for-access-points).
 
 ### MQTT client (`core/mqtt_client.py`, `core/mqtt_handlers.py`)
 
@@ -158,7 +158,7 @@ frontend/
 ├── app/
 │   ├── page.tsx                 # Public landing page
 │   ├── login/                   dashboard/        sites/        enrollment/
-│   ├── kea-leases/              # Kea DHCP Leases: per-site CGNAT prefix usage
+│   ├── kea-leases/              # Kea DHCP: per-site CGNAT prefix usage; [id]/ prefix page, site/[name]/ site page
 │   ├── devices/
 │   │   ├── page.tsx             # Device list (paginated table, 15s status polling)
 │   │   └── [id]/
@@ -172,6 +172,7 @@ frontend/
 │   ├── sections/                # ~110 device sections, one per RouterOS menu
 │   ├── sections/flows/          # MAC trace
 │   ├── simple-view/             # Role dashboards for the Simple view (ap-dashboard.tsx)
+│   ├── kea/                     # Kea DHCP pages: lease history chart, lease table, vendor breakdown, shared tiles
 │   ├── forms/                   # VLAN, bridge, bridge-port forms (staging-aware)
 │   ├── terminal.tsx             # xterm.js SSH terminal
 │   ├── device-sidebar.tsx       # Section tree (separate lists for direct and agent mode)

@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `027`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`). Startup also runs `create_all`, which creates missing tables but never alters existing ones, so run `alembic upgrade head` after upgrades.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `029`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 
@@ -128,8 +128,39 @@ Per-prefix DHCP usage snapshot for the Kea DHCP Leases page; rewritten on every 
 | role_slug, status, description, vlan | from NetBox; the VLAN display (e.g. `000007.055.vlanCX (1055)`) carries the facility code |
 | is_container | NetBox status `container` or has child prefixes; shown as "parent" and excluded from page totals |
 | total_addresses | usable hosts (network and broadcast excluded below /31) |
+| kea_subnet_id | the Kea `subnet4` whose CIDR equals the prefix (from `config-get`); NULL = Kea has no subnet for it (not on DHCP) |
+| pool_size | addresses in that subnet's configured pools — the real utilization ceiling (Kea never allocates outside its pools; e.g. `.41-.250` = 210 of a /24's 254 hosts) |
+| assigned_addresses, declined_addresses | Kea's own per-subnet counters from `statistic-get-all`; `assigned_addresses` is a cross-check against `active_leases` |
 | active_leases, mikrotik_leases | active unexpired Kea leases attributed to their **longest-matching** prefix (a lease never counts in both a /24 and its /16); MikroTik by vendor OUI |
 | last_synced_at | |
+
+Pool/statistic columns are refreshed only when the config and statistics reads succeed; a failed read keeps the previous values rather than blanking them.
+
+## kea_prefix_samples
+
+One row per `kea_prefixes` row per Kea sync, for the lease-history graphs (24 h / 7 d / 30 d / 90 d). Kea keeps no lease history, so this starts at the first sync after the integration is enabled. Rows older than 90 days (`HISTORY_RETENTION_DAYS`) are purged on every sync; deleting a prefix cascades.
+
+| Column | Notes |
+|--------|-------|
+| prefix_id | FK `kea_prefixes` (CASCADE) |
+| sampled_at | sync time; indexed with `prefix_id` |
+| active_leases, mikrotik_leases | as on the prefix row at that sync |
+| assigned_addresses, pool_size | Kea's counter and pool size at that sync (NULL when the prefix has no Kea subnet) |
+
+## kea_leases
+
+Every active IPv4 lease as last seen in Kea, keyed by `(mac, ip_address)` (unique). Upserted on each sync with PostgreSQL `INSERT … ON CONFLICT`; `first_seen` is never updated, `last_seen` advances while the lease is present, and `active` flips to false once the lease disappears from Kea (so `first_seen`/`last_seen` give the lease's lifetime and the pages can show new/gone churn). Inactive rows are purged after 90 days. When the fetch was restricted by `kea_subnet_filter`, only rows in those subnets can be deactivated.
+
+| Column | Notes |
+|--------|-------|
+| mac, ip_address, hostname | from the lease (`AA:BB:CC:DD:EE:FF`) |
+| kea_subnet_id | Kea `subnet-id` on the lease |
+| prefix_id | FK `kea_prefixes` (SET NULL); longest-matching prefix, same attribution as the counts |
+| vendor, vendor_class | IEEE OUI lookup; class `mikrotik` (MikroTik/RouterBOARD, i.e. a CPE on a CGNAT pool), `known` (other registered vendor), `randomized` (locally administered bit set — phone/laptop privacy MAC, vendor unknowable), `unknown` (globally unique but not in the OUI file) |
+| circuit_id, remote_id, relay_info | DHCP option 82 from the lease's `user-context` (kea-dhcp4 `store-extended-info: true`): sub-option 1 decoded (`sfp-sfpplus2:50` = relay port:VLAN), sub-option 2 decoded (the relay's MAC), and the raw sub-options hex. Non-printable values are kept as `0x…` |
+| state, cltt, expires_at | lease state, client last transaction time, `cltt + valid-lft` |
+| first_seen, last_seen, active | see above |
+| device_id | FK `devices` (SET NULL): the adopted rosctl device with this MAC, when any |
 
 ## users
 
