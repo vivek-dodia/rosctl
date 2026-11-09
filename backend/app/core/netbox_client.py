@@ -87,6 +87,26 @@ class NetBoxDevice:
 
 
 @dataclass
+class NetBoxDeviceRole:
+    """A device role as defined in NetBox (/api/dcim/device-roles/)."""
+    id: int
+    name: str
+    slug: str
+    device_count: int | None = None
+
+
+@dataclass
+class NetBoxPrefix:
+    """A prefix from NetBox IPAM (/api/ipam/prefixes/)."""
+    id: int
+    prefix: str
+    site_name: str | None
+    role_slug: str | None
+    status: str
+    description: str | None
+
+
+@dataclass
 class NetBoxTestResult:
     """Result of connection test."""
     success: bool
@@ -234,6 +254,91 @@ class NetBoxClient:
         except Exception as e:
             logger.exception("Failed to fetch devices from NetBox")
             return []
+
+    async def fetch_device_roles(self) -> list[NetBoxDeviceRole]:
+        """Fetch all device roles so the UI can offer exact role names (e.g. for the Kea match)."""
+        roles: list[NetBoxDeviceRole] = []
+        try:
+            async with httpx.AsyncClient(timeout=15.0, verify=True) as client:
+                params: dict[str, Any] = {"limit": 100, "offset": 0}
+                while True:
+                    response = await client.get(
+                        f"{self.base_url}/api/dcim/device-roles/",
+                        headers=self.headers,
+                        params=params,
+                    )
+                    if response.status_code != 200:
+                        logger.error(f"NetBox API error fetching device roles: HTTP {response.status_code}")
+                        break
+                    data = response.json()
+                    for row in data.get("results", []):
+                        if row.get("id") and row.get("name"):
+                            roles.append(NetBoxDeviceRole(
+                                id=row["id"],
+                                name=row["name"],
+                                slug=row.get("slug", ""),
+                                device_count=row.get("device_count"),
+                            ))
+                    if data.get("next"):
+                        params["offset"] += params["limit"]
+                    else:
+                        break
+        except Exception:
+            logger.exception("Failed to fetch device roles from NetBox")
+        return roles
+
+    async def _fetch_paged(self, path: str, params: dict[str, Any], timeout: float = 30.0) -> list[dict[str, Any]]:
+        """Collect every result page of a NetBox list endpoint."""
+        rows: list[dict[str, Any]] = []
+        params = {"limit": 100, "offset": 0, **params}
+        try:
+            async with httpx.AsyncClient(timeout=timeout, verify=True) as client:
+                while True:
+                    response = await client.get(f"{self.base_url}{path}", headers=self.headers, params=params)
+                    if response.status_code != 200:
+                        logger.error(f"NetBox API error for {path}: HTTP {response.status_code}")
+                        break
+                    data = response.json()
+                    rows.extend(data.get("results", []))
+                    if data.get("next"):
+                        params["offset"] += params["limit"]
+                    else:
+                        break
+        except Exception:
+            logger.exception(f"Failed to fetch {path} from NetBox")
+        return rows
+
+    async def fetch_prefix_roles(self) -> list[NetBoxDeviceRole]:
+        """IPAM prefix/VLAN roles (/api/ipam/roles/); same shape as device roles for the UI."""
+        return [
+            NetBoxDeviceRole(id=r["id"], name=r["name"], slug=r.get("slug", ""), device_count=r.get("prefix_count"))
+            for r in await self._fetch_paged("/api/ipam/roles/", {}, timeout=15.0)
+            if r.get("id") and r.get("name")
+        ]
+
+    async def fetch_prefixes(self, role_slug: str) -> list[NetBoxPrefix]:
+        """Prefixes carrying one IPAM role. Handles both the legacy `site` field and NetBox 4.2+ `scope`."""
+        prefixes: list[NetBoxPrefix] = []
+        for row in await self._fetch_paged("/api/ipam/prefixes/", {"role": role_slug}):
+            try:
+                site_name = None
+                if row.get("site"):
+                    site_name = row["site"].get("name") or row["site"].get("display")
+                elif row.get("scope") and (row.get("scope_type") or "").endswith("site"):
+                    site_name = row["scope"].get("name") or row["scope"].get("display")
+                role = row.get("role") or {}
+                prefixes.append(NetBoxPrefix(
+                    id=row["id"],
+                    prefix=row["prefix"],
+                    site_name=site_name,
+                    role_slug=role.get("slug"),
+                    status=(row.get("status") or {}).get("value", "unknown"),
+                    description=row.get("description") or None,
+                ))
+            except (KeyError, TypeError) as e:
+                logger.warning(f"Failed to parse NetBox prefix: {e}")
+        logger.info(f"Fetched {len(prefixes)} prefixes with role {role_slug!r} from NetBox")
+        return prefixes
 
     def _parse_device(self, data: dict[str, Any]) -> NetBoxDevice | None:
         """Parse a device from NetBox API response.

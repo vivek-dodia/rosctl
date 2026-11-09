@@ -1,0 +1,35 @@
+"""Per-prefix DHCP usage snapshot: NetBox CGNAT prefixes joined with Kea active leases."""
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+
+
+class KeaPrefix(Base):
+    """
+    One row per NetBox prefix carrying the configured CGNAT prefix role.
+
+    Refreshed by the Kea scheduler on every sync: prefix metadata comes from NetBox,
+    the lease counts from Kea. Sites that are not on DHCP yet simply show zero leases.
+    """
+    __tablename__ = "kea_prefixes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    netbox_prefix_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True, index=True)
+    prefix: Mapped[str] = mapped_column(String(64), nullable=False)  # CIDR
+    site_name: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    site_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("sites.id", ondelete="SET NULL"), nullable=True)
+    role_slug: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(50), nullable=True)  # NetBox prefix status
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    # Usage snapshot
+    total_addresses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # usable hosts in the prefix
+    active_leases: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    mikrotik_leases: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # vendor OUI = MikroTik (likely CPEs)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

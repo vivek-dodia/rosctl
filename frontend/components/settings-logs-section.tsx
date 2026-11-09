@@ -60,6 +60,8 @@ const categoryLabels: Record<string, string> = {
   user: "User",
   staging: "Staging",
   netbox: "NetBox",
+  kea: "Kea DHCP",
+  romon: "RoMON",
 }
 
 const PAGE_SIZE = 50
@@ -258,6 +260,8 @@ export function SettingsLogsSection() {
                 <SelectItem value="user">User</SelectItem>
                 <SelectItem value="staging">Staging</SelectItem>
                 <SelectItem value="netbox">NetBox</SelectItem>
+                <SelectItem value="kea">Kea DHCP</SelectItem>
+                <SelectItem value="romon">RoMON</SelectItem>
               </SelectContent>
             </Select>
           </div>

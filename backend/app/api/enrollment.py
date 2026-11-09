@@ -69,6 +69,8 @@ class PendingDeviceResponse(BaseModel):
     netbox_site_name: str | None = None
     netbox_location: str | None = None
     device_role: str | None = None
+    # Kea-specific
+    mac_address: str | None = None
 
     class Config:
         from_attributes = True
@@ -245,12 +247,11 @@ async def adopt_device(
     if not pending:
         raise HTTPException(status_code=404, detail="Pending device not found")
 
-    # Check if this is a NetBox device
-    is_netbox = pending.source == "netbox"
+    # NetBox and Kea imports become direct-mode devices; everything else is an agent
+    is_direct_import = pending.source in ("netbox", "kea")
 
-    if is_netbox:
-        # NetBox device: create as direct mode with IP address
-        device = await _adopt_netbox_device(db, pending, data.name)
+    if is_direct_import:
+        device = await _adopt_direct_device(db, pending, data.name)
     else:
         # Agent device: create as agent mode
         device = await _adopt_agent_device(db, pending, data.name)
@@ -269,7 +270,7 @@ async def adopt_device(
         "source": pending.source,
         "connection_mode": device.connection_mode,
     }
-    if is_netbox:
+    if is_direct_import:
         details["host"] = device.host
         details["api_user"] = device.api_user or "not set"
         details["ssh_user"] = device.ssh_user or "not set"
@@ -299,19 +300,28 @@ async def adopt_device(
     )
 
 
-async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: str | None) -> Device:
-    """Adopt a NetBox device as a direct-mode device."""
+async def _adopt_direct_device(db: AsyncSession, pending: PendingDevice, name: str | None) -> Device:
+    """
+    Adopt an imported device (NetBox or Kea) as a direct-mode device.
+
+    Defaults (credential sets, SNMP, terminal, site) come from the `<source>_default_*`
+    settings of the pending device's source. The role comes from NetBox's role name or
+    from the Kea hostname classification, and is marked authoritative so board
+    inference never overrides it.
+    """
+    source = pending.source  # "netbox" | "kea"
+    source_label = "NetBox" if source == "netbox" else "Kea"
     device_label = pending.identity or pending.serial
 
-    # Get NetBox default settings
-    api_credential_id = await _get_setting(db, "netbox_default_api_credential_id", "")
-    ssh_credential_id = await _get_setting(db, "netbox_default_ssh_credential_id", "")
-    snmp_enabled = await _get_setting(db, "netbox_default_snmp_enabled", "false") == "true"
-    terminal_enabled = await _get_setting(db, "netbox_default_terminal_enabled", "true") == "true"
+    # Per-source default settings
+    api_credential_id = await _get_setting(db, f"{source}_default_api_credential_id", "")
+    ssh_credential_id = await _get_setting(db, f"{source}_default_ssh_credential_id", "")
+    snmp_enabled = await _get_setting(db, f"{source}_default_snmp_enabled", "false") == "true"
+    terminal_enabled = await _get_setting(db, f"{source}_default_terminal_enabled", "true") == "true"
 
     await system_logger.info(
         category="enrollment",
-        message=f"Adopting NetBox device: {device_label} (IP: {pending.ip_address})",
+        message=f"Adopting {source_label} device: {device_label} (IP: {pending.ip_address})",
         details={
             "serial": pending.serial,
             "ip_address": pending.ip_address,
@@ -407,16 +417,31 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
             message=f"Device {device_label} will be created WITHOUT API credentials — connection will fail until credentials are added",
         )
 
-    # Get or create site from NetBox site name
-    site = await _get_or_create_site(db, pending.netbox_site_name)
-    if site and pending.netbox_site_name:
-        await system_logger.info(
-            category="enrollment",
-            message=f"Mapped NetBox site '{pending.netbox_site_name}' to site id={site.id} for {device_label}",
-        )
+    # Site: NetBox devices map their NetBox site by name; Kea devices use the configured default site
+    site: Site | None = None
+    if source == "netbox":
+        site = await _get_or_create_site(db, pending.netbox_site_name)
+        if site and pending.netbox_site_name:
+            await system_logger.info(
+                category="enrollment",
+                message=f"Mapped NetBox site '{pending.netbox_site_name}' to site id={site.id} for {device_label}",
+            )
+    else:
+        default_site_id = await _get_setting(db, "kea_default_site_id", "")
+        if default_site_id:
+            try:
+                site = (await db.execute(select(Site).where(Site.id == int(default_site_id)))).scalar_one_or_none()
+            except ValueError:
+                site = None
 
-    # Create the device
-    _netbox_role = map_netbox_role(pending.device_role)
+    # Role: NetBox role name, or the Kea hostname classification stored at sync time
+    if source == "netbox":
+        role = map_netbox_role(pending.device_role)
+        role_source = "netbox" if role else None
+    else:
+        role = (pending.payload or {}).get("role")
+        role_source = "kea" if role else None
+
     device = Device(
         connection_mode=ConnectionMode.DIRECT.value,
         host=pending.ip_address,
@@ -426,7 +451,7 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
         api_password=api_password_encrypted,  # Already encrypted
         ssh_user=ssh_user or api_user,  # Fall back to API user for SSH
         ssh_password=ssh_password_encrypted or api_password_encrypted,  # Already encrypted
-        serial=pending.serial,
+        serial=pending.serial,  # Synthetic until fetch_device_info reads the routerboard serial
         board=pending.board,
         identity=pending.identity,
         name=name or pending.identity or pending.serial,
@@ -436,11 +461,16 @@ async def _adopt_netbox_device(db: AsyncSession, pending: PendingDevice, name: s
         adopted_at=datetime.now(timezone.utc),
         status="unknown",  # Will be updated on first health check
         snmp_enabled=snmp_enabled,
-        netbox_id=pending.netbox_id,  # Track NetBox ID to prevent duplicate imports
+        netbox_id=pending.netbox_id if source == "netbox" else None,  # Prevent duplicate NetBox imports
+        mac_address=pending.mac_address,  # Prevent duplicate Kea imports; lets the sync follow IP changes
         device_role=pending.device_role,
-        role=_netbox_role,
-        role_source="netbox" if _netbox_role else None,
-        notes=f"Imported from NetBox. Platform: {pending.platform or 'N/A'}",
+        role=role,
+        role_source=role_source,
+        notes=(
+            f"Imported from NetBox. Platform: {pending.platform or 'N/A'}"
+            if source == "netbox"
+            else f"Imported from Kea DHCP lease ({pending.mac_address}). Vendor: {pending.platform or 'N/A'}"
+        ),
     )
     db.add(device)
     await db.flush()

@@ -44,6 +44,21 @@ DEFAULT_SETTINGS = {
     "netbox_default_ssh_credential_id": "",
     "netbox_default_snmp_enabled": "false",
     "netbox_default_terminal_enabled": "true",
+    # Kea DHCP integration settings (leases → pending devices)
+    "kea_enabled": "false",
+    "kea_url": "",  # Kea Control Agent base URL, e.g. http://kea.example.com:8000
+    "kea_sync_interval": "15",  # minutes
+    "kea_subnet_filter": "",  # comma-separated Kea subnet IDs and/or CIDRs; empty = all subnets
+    "kea_match_netbox": "true",  # active NetBox devices of the role below with no primary IP get their address from a lease
+    "kea_netbox_role": "Access Point",  # required: only this NetBox role is DHCP-addressed; empty disables the match
+    "kea_netbox_prefix_role": "",  # NetBox IPAM role slug of per-site CGNAT prefixes; drives the Kea DHCP Leases page
+    "kea_ap_hostname_pattern": "",  # fallback discovery for hosts not in NetBox → access point
+    "kea_cpe_hostname_pattern": "",  # fallback discovery for hosts not in NetBox → CPE
+    "kea_default_api_credential_id": "",
+    "kea_default_ssh_credential_id": "",
+    "kea_default_site_id": "",
+    "kea_default_snmp_enabled": "false",
+    "kea_default_terminal_enabled": "true",
     # Available menus setting (JSON array of menu IDs)
     "visible_menus": "",  # Empty string = all menus visible (backward compatible)
 }
@@ -78,6 +93,21 @@ class SettingsResponse(BaseModel):
     netbox_default_ssh_credential_id: str
     netbox_default_snmp_enabled: bool
     netbox_default_terminal_enabled: bool
+    # Kea settings
+    kea_enabled: bool
+    kea_url: str
+    kea_sync_interval: str
+    kea_subnet_filter: str
+    kea_match_netbox: bool
+    kea_netbox_role: str
+    kea_netbox_prefix_role: str
+    kea_ap_hostname_pattern: str
+    kea_cpe_hostname_pattern: str
+    kea_default_api_credential_id: str
+    kea_default_ssh_credential_id: str
+    kea_default_site_id: str
+    kea_default_snmp_enabled: bool
+    kea_default_terminal_enabled: bool
     # Available menus
     visible_menus: list[str]
 
@@ -106,6 +136,21 @@ class SettingsUpdate(BaseModel):
     netbox_default_ssh_credential_id: str | None = None
     netbox_default_snmp_enabled: bool | None = None
     netbox_default_terminal_enabled: bool | None = None
+    # Kea settings
+    kea_enabled: bool | None = None
+    kea_url: str | None = None
+    kea_sync_interval: str | None = None
+    kea_subnet_filter: str | None = None
+    kea_match_netbox: bool | None = None
+    kea_netbox_role: str | None = None
+    kea_netbox_prefix_role: str | None = None
+    kea_ap_hostname_pattern: str | None = None
+    kea_cpe_hostname_pattern: str | None = None
+    kea_default_api_credential_id: str | None = None
+    kea_default_ssh_credential_id: str | None = None
+    kea_default_site_id: str | None = None
+    kea_default_snmp_enabled: bool | None = None
+    kea_default_terminal_enabled: bool | None = None
     # Available menus
     visible_menus: list[str] | None = None
 
@@ -158,6 +203,20 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         netbox_default_ssh_credential_id=g("netbox_default_ssh_credential_id"),
         netbox_default_snmp_enabled=g("netbox_default_snmp_enabled") == "true",
         netbox_default_terminal_enabled=g("netbox_default_terminal_enabled") == "true",
+        kea_enabled=g("kea_enabled") == "true",
+        kea_url=g("kea_url"),
+        kea_sync_interval=g("kea_sync_interval"),
+        kea_subnet_filter=g("kea_subnet_filter"),
+        kea_match_netbox=g("kea_match_netbox") == "true",
+        kea_netbox_role=g("kea_netbox_role"),
+        kea_netbox_prefix_role=g("kea_netbox_prefix_role"),
+        kea_ap_hostname_pattern=g("kea_ap_hostname_pattern"),
+        kea_cpe_hostname_pattern=g("kea_cpe_hostname_pattern"),
+        kea_default_api_credential_id=g("kea_default_api_credential_id"),
+        kea_default_ssh_credential_id=g("kea_default_ssh_credential_id"),
+        kea_default_site_id=g("kea_default_site_id"),
+        kea_default_snmp_enabled=g("kea_default_snmp_enabled") == "true",
+        kea_default_terminal_enabled=g("kea_default_terminal_enabled") == "true",
         visible_menus=visible_menus,
     )
 
@@ -284,6 +343,20 @@ async def update_settings(
     if data.netbox_default_terminal_enabled is not None:
         await set_setting(db, "netbox_default_terminal_enabled", "true" if data.netbox_default_terminal_enabled else "false")
 
+    # Kea settings
+    for key in (
+        "kea_url", "kea_sync_interval", "kea_subnet_filter", "kea_netbox_role", "kea_netbox_prefix_role",
+        "kea_ap_hostname_pattern", "kea_cpe_hostname_pattern",
+        "kea_default_api_credential_id", "kea_default_ssh_credential_id", "kea_default_site_id",
+    ):
+        value = getattr(data, key)
+        if value is not None:
+            await set_setting(db, key, value.strip() if isinstance(value, str) else value)
+    for key in ("kea_enabled", "kea_match_netbox", "kea_default_snmp_enabled", "kea_default_terminal_enabled"):
+        value = getattr(data, key)
+        if value is not None:
+            await set_setting(db, key, "true" if value else "false")
+
     # Available menus - store as JSON array
     if data.visible_menus is not None:
         await set_setting(db, "visible_menus", json.dumps(data.visible_menus))
@@ -375,7 +448,10 @@ async def test_netbox_connection(
     # Decrypt token
     netbox_token = decrypt_credential(netbox_token_encrypted)
 
-    client = NetBoxClient(url=netbox_url, token=netbox_token)
+    try:
+        client = NetBoxClient(url=netbox_url, token=netbox_token)
+    except Exception as e:  # SSRF validation of the saved URL
+        return NetBoxTestResponse(success=False, message=str(e))
     result = await client.test_connection()
 
     return NetBoxTestResponse(
@@ -405,12 +481,133 @@ async def fetch_netbox_devices(
     )
 
 
+class NetBoxDeviceRoleResponse(BaseModel):
+    id: int
+    name: str
+    slug: str
+    device_count: int | None = None
+
+
+class NetBoxRolesResponse(BaseModel):
+    success: bool
+    message: str = ""
+    roles: list[NetBoxDeviceRoleResponse] = []
+
+
+@router.get("/netbox/roles", response_model=NetBoxRolesResponse)
+async def list_netbox_device_roles(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List device roles defined in NetBox (used to pick the exact role for the Kea match)."""
+    from app.core.netbox_client import NetBoxClient
+
+    netbox_url = await get_setting(db, "netbox_url", "")
+    netbox_token_encrypted = await get_setting(db, "netbox_token", "")
+    if not netbox_url or not netbox_token_encrypted:
+        return NetBoxRolesResponse(success=False, message="NetBox URL or token not configured")
+
+    try:
+        client = NetBoxClient(url=netbox_url, token=decrypt_credential(netbox_token_encrypted))
+    except Exception as e:  # SSRF validation of the saved URL
+        return NetBoxRolesResponse(success=False, message=str(e))
+    roles = await client.fetch_device_roles()
+    if not roles:
+        return NetBoxRolesResponse(success=False, message="No device roles returned by NetBox")
+    return NetBoxRolesResponse(
+        success=True,
+        roles=[NetBoxDeviceRoleResponse(id=r.id, name=r.name, slug=r.slug, device_count=r.device_count) for r in roles],
+    )
+
+
+@router.get("/netbox/prefix-roles", response_model=NetBoxRolesResponse)
+async def list_netbox_prefix_roles(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """List IPAM prefix roles defined in NetBox (used to pick the CGNAT prefix role for the Kea leases page)."""
+    from app.core.netbox_client import NetBoxClient
+
+    netbox_url = await get_setting(db, "netbox_url", "")
+    netbox_token_encrypted = await get_setting(db, "netbox_token", "")
+    if not netbox_url or not netbox_token_encrypted:
+        return NetBoxRolesResponse(success=False, message="NetBox URL or token not configured")
+
+    try:
+        client = NetBoxClient(url=netbox_url, token=decrypt_credential(netbox_token_encrypted))
+    except Exception as e:  # SSRF validation of the saved URL
+        return NetBoxRolesResponse(success=False, message=str(e))
+    roles = await client.fetch_prefix_roles()
+    if not roles:
+        return NetBoxRolesResponse(success=False, message="No prefix roles returned by NetBox")
+    return NetBoxRolesResponse(
+        success=True,
+        roles=[NetBoxDeviceRoleResponse(id=r.id, name=r.name, slug=r.slug, device_count=r.device_count) for r in roles],
+    )
+
+
+# ============== Kea DHCP Integration API ==============
+
+class KeaTestResponse(BaseModel):
+    success: bool
+    message: str
+    version: str | None = None
+
+
+class KeaFetchResponse(BaseModel):
+    success: bool
+    message: str
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    total: int = 0
+
+
+@router.post("/kea/test", response_model=KeaTestResponse)
+async def test_kea_connection(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Test the Kea Control Agent connection with current settings."""
+    from app.core.kea_client import KeaClient
+
+    kea_url = await get_setting(db, "kea_url", "")
+    if not kea_url:
+        return KeaTestResponse(success=False, message="Kea Control Agent URL not configured")
+
+    try:
+        client = KeaClient(url=kea_url)
+    except Exception as e:  # SSRF validation
+        return KeaTestResponse(success=False, message=str(e))
+    result = await client.test_connection()
+    return KeaTestResponse(success=result.success, message=result.message, version=result.version)
+
+
+@router.post("/kea/fetch", response_model=KeaFetchResponse)
+async def fetch_kea_leases(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Manually trigger a Kea lease sync."""
+    from app.core.kea_scheduler import kea_scheduler
+
+    result = await kea_scheduler.sync_now()
+    return KeaFetchResponse(
+        success=result.get("success", False),
+        message=result.get("message", ""),
+        created=result.get("created", 0),
+        updated=result.get("updated", 0),
+        unchanged=result.get("unchanged", 0),
+        total=result.get("total", 0),
+    )
+
+
 # ============== System Logs API ==============
 
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 LogCategory = Literal[
     "health_check", "connection", "command", "agent", "auth",
-    "device", "backup", "enrollment", "settings", "user", "staging", "netbox",
+    "device", "backup", "enrollment", "settings", "user", "staging", "netbox", "kea",
 ]
 
 

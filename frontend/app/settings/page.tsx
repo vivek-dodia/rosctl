@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, User, UserRole, Settings, CredentialSet, NetBoxTestResponse, NetBoxFetchResponse, PermissionSet } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw, ChevronDown, LayoutGrid } from "lucide-react"
+import { api, User, UserRole, Settings, CredentialSet, Site, NetBoxTestResponse, NetBoxFetchResponse, NetBoxDeviceRole, KeaTestResponse, KeaFetchResponse, PermissionSet } from "@/lib/api"
+import { Loader2, Plus, Pencil, Trash2, Shield, ShieldCheck, Eye, Server, Check, Github, ExternalLink, Key, Activity, ScrollText, Box, RefreshCw, ChevronDown, LayoutGrid, Network } from "lucide-react"
 import { SettingsLogsSection } from "@/components/settings-logs-section"
 import { PermissionSetsSection } from "@/components/sections/permission-sets-section"
 import { navItems, MENU_CATEGORIES } from "@/components/device-sidebar"
@@ -114,6 +114,37 @@ export default function SettingsPage() {
   const [netboxFetching, setNetboxFetching] = useState(false)
   const [netboxFetchResult, setNetboxFetchResult] = useState<NetBoxFetchResponse | null>(null)
 
+  // Kea DHCP Integration state
+  const [keaEnabled, setKeaEnabled] = useState(false)
+  const [keaUrl, setKeaUrl] = useState("")
+  const [keaUrlSaved, setKeaUrlSaved] = useState(false)  // Test/Fetch use the saved URL, not the unsaved input
+  const [keaSyncInterval, setKeaSyncInterval] = useState("15")
+  const [keaSubnetFilter, setKeaSubnetFilter] = useState("")
+  const [keaMatchNetbox, setKeaMatchNetbox] = useState(true)
+  const [keaNetboxRole, setKeaNetboxRole] = useState("Access Point")
+  const [netboxRoles, setNetboxRoles] = useState<NetBoxDeviceRole[]>([])
+  const [netboxRolesLoading, setNetboxRolesLoading] = useState(false)
+  const [netboxRolesError, setNetboxRolesError] = useState<string | null>(null)
+  const [keaNetboxPrefixRole, setKeaNetboxPrefixRole] = useState("")
+  const [netboxPrefixRoles, setNetboxPrefixRoles] = useState<NetBoxDeviceRole[]>([])
+  const [netboxPrefixRolesLoading, setNetboxPrefixRolesLoading] = useState(false)
+  const [netboxPrefixRolesError, setNetboxPrefixRolesError] = useState<string | null>(null)
+  const [keaApHostnamePattern, setKeaApHostnamePattern] = useState("")
+  const [keaCpeHostnamePattern, setKeaCpeHostnamePattern] = useState("")
+  const [keaDefaultApiCredentialId, setKeaDefaultApiCredentialId] = useState("")
+  const [keaDefaultSshCredentialId, setKeaDefaultSshCredentialId] = useState("")
+  const [keaDefaultSiteId, setKeaDefaultSiteId] = useState("")
+  const [keaDefaultSnmpEnabled, setKeaDefaultSnmpEnabled] = useState(false)
+  const [keaDefaultTerminalEnabled, setKeaDefaultTerminalEnabled] = useState(true)
+  const [keaSaving, setKeaSaving] = useState(false)
+  const [keaError, setKeaError] = useState<string | null>(null)
+  const [keaSaved, setKeaSaved] = useState(false)
+  const [keaTesting, setKeaTesting] = useState(false)
+  const [keaTestResult, setKeaTestResult] = useState<KeaTestResponse | null>(null)
+  const [keaFetching, setKeaFetching] = useState(false)
+  const [keaFetchResult, setKeaFetchResult] = useState<KeaFetchResponse | null>(null)
+  const [sites, setSites] = useState<Site[]>([])
+
   // Available Menus state
   const { refreshSettings: refreshGlobalSettings } = useSettings()
   const [visibleMenus, setVisibleMenus] = useState<string[]>([])
@@ -200,6 +231,22 @@ export default function SettingsPage() {
       setNetboxDefaultSshCredentialId(settings.netbox_default_ssh_credential_id)
       setNetboxDefaultSnmpEnabled(settings.netbox_default_snmp_enabled)
       setNetboxDefaultTerminalEnabled(settings.netbox_default_terminal_enabled)
+      // Kea settings
+      setKeaEnabled(settings.kea_enabled)
+      setKeaUrl(settings.kea_url)
+      setKeaUrlSaved(!!settings.kea_url)
+      setKeaSyncInterval(settings.kea_sync_interval)
+      setKeaSubnetFilter(settings.kea_subnet_filter)
+      setKeaMatchNetbox(settings.kea_match_netbox)
+      setKeaNetboxRole(settings.kea_netbox_role)
+      setKeaNetboxPrefixRole(settings.kea_netbox_prefix_role)
+      setKeaApHostnamePattern(settings.kea_ap_hostname_pattern)
+      setKeaCpeHostnamePattern(settings.kea_cpe_hostname_pattern)
+      setKeaDefaultApiCredentialId(settings.kea_default_api_credential_id)
+      setKeaDefaultSshCredentialId(settings.kea_default_ssh_credential_id)
+      setKeaDefaultSiteId(settings.kea_default_site_id)
+      setKeaDefaultSnmpEnabled(settings.kea_default_snmp_enabled)
+      setKeaDefaultTerminalEnabled(settings.kea_default_terminal_enabled)
       // Available menus
       setVisibleMenus(settings.visible_menus || [])
     } catch (err) {
@@ -377,6 +424,98 @@ export default function SettingsPage() {
     }
   }
 
+  const saveKeaSettings = async () => {
+    try {
+      setKeaSaving(true)
+      setKeaError(null)
+      setKeaSaved(false)
+      setKeaTestResult(null)
+      setKeaFetchResult(null)
+
+      await api.updateSettings({
+        kea_enabled: keaEnabled,
+        kea_url: keaUrl,
+        kea_sync_interval: keaSyncInterval,
+        kea_subnet_filter: keaSubnetFilter,
+        kea_match_netbox: keaMatchNetbox,
+        kea_netbox_role: keaNetboxRole,
+        kea_netbox_prefix_role: keaNetboxPrefixRole,
+        kea_ap_hostname_pattern: keaApHostnamePattern,
+        kea_cpe_hostname_pattern: keaCpeHostnamePattern,
+        kea_default_api_credential_id: keaDefaultApiCredentialId,
+        kea_default_ssh_credential_id: keaDefaultSshCredentialId,
+        kea_default_site_id: keaDefaultSiteId,
+        kea_default_snmp_enabled: keaDefaultSnmpEnabled,
+        kea_default_terminal_enabled: keaDefaultTerminalEnabled,
+      })
+      setKeaSaved(true)
+      setKeaUrlSaved(!!keaUrl.trim())
+      setTimeout(() => setKeaSaved(false), 3000)
+    } catch (err) {
+      setKeaError(err instanceof Error ? err.message : "Failed to save Kea settings")
+    } finally {
+      setKeaSaving(false)
+    }
+  }
+
+  const testKeaConnection = async () => {
+    try {
+      setKeaTesting(true)
+      setKeaTestResult(null)
+      setKeaTestResult(await api.testKeaConnection())
+    } catch (err) {
+      setKeaTestResult({ success: false, message: err instanceof Error ? err.message : "Connection test failed", version: null })
+    } finally {
+      setKeaTesting(false)
+    }
+  }
+
+  const fetchKeaLeases = async () => {
+    try {
+      setKeaFetching(true)
+      setKeaFetchResult(null)
+      setKeaFetchResult(await api.fetchKeaLeases())
+    } catch (err) {
+      setKeaFetchResult({ success: false, message: err instanceof Error ? err.message : "Fetch failed", created: 0, updated: 0, unchanged: 0, total: 0 })
+    } finally {
+      setKeaFetching(false)
+    }
+  }
+
+  const loadNetboxPrefixRoles = async () => {
+    try {
+      setNetboxPrefixRolesLoading(true)
+      setNetboxPrefixRolesError(null)
+      const result = await api.getNetBoxPrefixRoles()
+      if (result.success) {
+        setNetboxPrefixRoles(result.roles)
+      } else {
+        setNetboxPrefixRolesError(result.message || "Could not load prefix roles from NetBox")
+      }
+    } catch (err) {
+      setNetboxPrefixRolesError(err instanceof Error ? err.message : "Could not load prefix roles from NetBox")
+    } finally {
+      setNetboxPrefixRolesLoading(false)
+    }
+  }
+
+  const loadNetboxRoles = async () => {
+    try {
+      setNetboxRolesLoading(true)
+      setNetboxRolesError(null)
+      const result = await api.getNetBoxDeviceRoles()
+      if (result.success) {
+        setNetboxRoles(result.roles)
+      } else {
+        setNetboxRolesError(result.message || "Could not load roles from NetBox")
+      }
+    } catch (err) {
+      setNetboxRolesError(err instanceof Error ? err.message : "Could not load roles from NetBox")
+    } finally {
+      setNetboxRolesLoading(false)
+    }
+  }
+
   const saveMenusSettings = async () => {
     try {
       setMenusSaving(true)
@@ -439,6 +578,12 @@ export default function SettingsPage() {
       setCredentialsLoading(true)
       const response = await api.getCredentialSets()
       setCredentialSets(response.credentials)
+      // Sites feed the Kea "default site" selector; failure here must not block credentials
+      try {
+        setSites((await api.getSites()).sites)
+      } catch {
+        setSites([])
+      }
     } catch (err) {
       console.error("Failed to load credential sets:", err)
     } finally {
@@ -1249,6 +1394,427 @@ export default function SettingsPage() {
                       </>
                     )}
                     {netboxSaved && (
+                      <span className="text-sm text-muted-foreground">Settings saved successfully</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>}
+
+            {/* Kea DHCP Integration Section */}
+            {canManageUsers && <div className="space-y-4">
+              <button
+                onClick={() => toggleSection('kea')}
+                className="flex items-center justify-between w-full text-left"
+              >
+                <div>
+                  <h2 className="text-lg font-medium">Kea DHCP Integration</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Discover access points and CPEs from Kea DHCP leases for adoption
+                  </p>
+                </div>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('kea') ? 'rotate-180' : ''}`} />
+              </button>
+
+              {expandedSections.has('kea') && (settingsLoading ? (
+                <div className="flex items-center justify-center h-20">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="bg-card rounded-lg border border-border p-4 space-y-4">
+                  {/* Enable toggle */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Network className="h-5 w-5 text-muted-foreground" />
+                      <div>
+                        <Label htmlFor="kea-enabled" className="text-sm font-medium">
+                          Enable Kea Lease Sync
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Leases whose hostname matches a pattern below appear as pending devices
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      id="kea-enabled"
+                      type="checkbox"
+                      checked={keaEnabled}
+                      onChange={(e) => setKeaEnabled(e.target.checked)}
+                      className="h-5 w-5"
+                    />
+                  </div>
+
+                  {keaEnabled && (
+                    <div className="space-y-4 pt-2 border-t border-border">
+                      {/* Connection */}
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label htmlFor="kea-url">Control Agent URL</Label>
+                          <Input
+                            id="kea-url"
+                            value={keaUrl}
+                            onChange={(e) => setKeaUrl(e.target.value)}
+                            placeholder="http://kea.example.com:8000"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            kea-ctrl-agent endpoint. Requires the lease_cmds hook in kea-dhcp4. No authentication is sent.
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="kea-sync-interval">Sync Interval</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              id="kea-sync-interval"
+                              value={keaSyncInterval}
+                              onChange={(e) => setKeaSyncInterval(e.target.value)}
+                              placeholder="15"
+                              className="w-20"
+                            />
+                            <span className="text-sm text-muted-foreground">minutes</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* NetBox correlation: NetBox says what is an AP, Kea says where it is */}
+                      <div className="space-y-3 p-3 rounded-md bg-secondary/40">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            id="kea-match-netbox"
+                            checked={keaMatchNetbox}
+                            onChange={(e) => setKeaMatchNetbox(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <Label htmlFor="kea-match-netbox" className="text-sm font-medium">
+                            Resolve addresses for NetBox access points
+                          </Label>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Only active NetBox devices with the role below and no primary IP are looked up in Kea: the active
+                          lease whose hostname equals the NetBox device name supplies the IP for adoption, and the adopted
+                          device follows that lease when it moves. Other NetBox devices never trigger a Kea lookup, and Kea is
+                          contacted only when something needs resolving.
+                        </p>
+                        {keaMatchNetbox && (
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-2">
+                              <Label htmlFor="kea-netbox-role">NetBox Access Point Role</Label>
+                              {netboxRoles.length > 0 ? (
+                                <Select
+                                  value={keaNetboxRole}
+                                  onValueChange={setKeaNetboxRole}
+                                >
+                                  <SelectTrigger id="kea-netbox-role">
+                                    <SelectValue placeholder="Select the access point role" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {netboxRoles.map((r) => (
+                                      <SelectItem key={r.id} value={r.name}>
+                                        {r.name}{r.device_count !== null ? ` (${r.device_count})` : ""}
+                                      </SelectItem>
+                                    ))}
+                                    {keaNetboxRole && !netboxRoles.some((r) => r.name === keaNetboxRole) && (
+                                      <SelectItem value={keaNetboxRole}>{keaNetboxRole} (not in NetBox)</SelectItem>
+                                    )}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Input
+                                  id="kea-netbox-role"
+                                  value={keaNetboxRole}
+                                  onChange={(e) => setKeaNetboxRole(e.target.value)}
+                                  placeholder="Access Point"
+                                />
+                              )}
+                              <p className="text-xs text-muted-foreground">
+                                Exact NetBox role name. Required — leaving it empty disables NetBox matching.
+                              </p>
+                            </div>
+                            <div className="space-y-2">
+                              <Label className="text-xs text-muted-foreground">&nbsp;</Label>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={loadNetboxRoles}
+                                disabled={netboxRolesLoading || !netboxTokenSet}
+                                title={!netboxTokenSet ? "Configure NetBox above first" : undefined}
+                              >
+                                {netboxRolesLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Box className="h-4 w-4 mr-2" />}
+                                Load roles from NetBox
+                              </Button>
+                              {netboxRolesError && <p className="text-xs text-destructive">{netboxRolesError}</p>}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Per-site prefix usage for the Kea DHCP Leases page */}
+                      <div className="space-y-3 p-3 rounded-md bg-secondary/40">
+                        <Label className="text-sm font-medium">Kea DHCP Leases page</Label>
+                        <p className="text-xs text-muted-foreground">
+                          NetBox prefixes carrying this IPAM role (one CGNAT prefix per site) are measured against active Kea
+                          leases on every sync and shown under <span className="text-foreground">Kea DHCP</span> in the sidebar.
+                        </p>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label htmlFor="kea-prefix-role">NetBox CGNAT Prefix Role</Label>
+                            {netboxPrefixRoles.length > 0 ? (
+                              <Select value={keaNetboxPrefixRole || "_none"} onValueChange={(v) => setKeaNetboxPrefixRole(v === "_none" ? "" : v)}>
+                                <SelectTrigger id="kea-prefix-role">
+                                  <SelectValue placeholder="Select the prefix role" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="_none">Disabled</SelectItem>
+                                  {netboxPrefixRoles.map((r) => (
+                                    <SelectItem key={r.id} value={r.slug}>
+                                      {r.name}{r.device_count !== null ? ` (${r.device_count} prefixes)` : ""}
+                                    </SelectItem>
+                                  ))}
+                                  {keaNetboxPrefixRole && !netboxPrefixRoles.some((r) => r.slug === keaNetboxPrefixRole) && (
+                                    <SelectItem value={keaNetboxPrefixRole}>{keaNetboxPrefixRole} (not in NetBox)</SelectItem>
+                                  )}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <Input
+                                id="kea-prefix-role"
+                                value={keaNetboxPrefixRole}
+                                onChange={(e) => setKeaNetboxPrefixRole(e.target.value)}
+                                placeholder="cgnat"
+                                className="font-mono"
+                              />
+                            )}
+                            <p className="text-xs text-muted-foreground">NetBox IPAM role slug; empty disables the page's data</p>
+                          </div>
+                          <div className="space-y-2">
+                            <Label className="text-xs text-muted-foreground">&nbsp;</Label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={loadNetboxPrefixRoles}
+                              disabled={netboxPrefixRolesLoading || !netboxTokenSet}
+                              title={!netboxTokenSet ? "Configure NetBox above first" : undefined}
+                            >
+                              {netboxPrefixRolesLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Box className="h-4 w-4 mr-2" />}
+                              Load prefix roles from NetBox
+                            </Button>
+                            {netboxPrefixRolesError && <p className="text-xs text-destructive">{netboxPrefixRolesError}</p>}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Pattern discovery for hosts that are not in NetBox */}
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="kea-ap-pattern">Access Point Hostname Pattern</Label>
+                          <Input
+                            id="kea-ap-pattern"
+                            value={keaApHostnamePattern}
+                            onChange={(e) => setKeaApHostnamePattern(e.target.value)}
+                            placeholder="\.AP\d+$"
+                            className="font-mono"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Fallback for hosts not in NetBox: regex matches become pending access points
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="kea-cpe-pattern">CPE Hostname Pattern</Label>
+                          <Input
+                            id="kea-cpe-pattern"
+                            value={keaCpeHostnamePattern}
+                            onChange={(e) => setKeaCpeHostnamePattern(e.target.value)}
+                            placeholder="\.CPE\d+$"
+                            className="font-mono"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Fallback for hosts not in NetBox: regex matches become pending CPEs
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="kea-subnet-filter">Subnet Filter</Label>
+                          <Input
+                            id="kea-subnet-filter"
+                            value={keaSubnetFilter}
+                            onChange={(e) => setKeaSubnetFilter(e.target.value)}
+                            placeholder="10.44.32.0/24, 7"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Comma-separated CIDRs or Kea subnet IDs (optional)
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Default Credentials */}
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Defaults for Adopted Devices</Label>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <div className="space-y-2">
+                            <Label htmlFor="kea-api-cred" className="text-xs text-muted-foreground">
+                              API Credentials
+                            </Label>
+                            <Select
+                              value={keaDefaultApiCredentialId || "_none"}
+                              onValueChange={(v) => setKeaDefaultApiCredentialId(v === "_none" ? "" : v)}
+                            >
+                              <SelectTrigger id="kea-api-cred">
+                                <SelectValue placeholder="None" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="_none">None</SelectItem>
+                                {credentialSets
+                                  .filter((c) => c.credential_type === "api")
+                                  .map((cred) => (
+                                    <SelectItem key={cred.id} value={String(cred.id)}>
+                                      {cred.name}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="kea-ssh-cred" className="text-xs text-muted-foreground">
+                              SSH Credentials
+                            </Label>
+                            <Select
+                              value={keaDefaultSshCredentialId || "_none"}
+                              onValueChange={(v) => setKeaDefaultSshCredentialId(v === "_none" ? "" : v)}
+                            >
+                              <SelectTrigger id="kea-ssh-cred">
+                                <SelectValue placeholder="None" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="_none">None</SelectItem>
+                                {credentialSets
+                                  .filter((c) => c.credential_type === "ssh")
+                                  .map((cred) => (
+                                    <SelectItem key={cred.id} value={String(cred.id)}>
+                                      {cred.name}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="kea-site" className="text-xs text-muted-foreground">
+                              Site
+                            </Label>
+                            <Select
+                              value={keaDefaultSiteId || "_none"}
+                              onValueChange={(v) => setKeaDefaultSiteId(v === "_none" ? "" : v)}
+                            >
+                              <SelectTrigger id="kea-site">
+                                <SelectValue placeholder="No site" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="_none">No site</SelectItem>
+                                {sites.map((site) => (
+                                  <SelectItem key={site.id} value={String(site.id)}>
+                                    {site.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Default Settings */}
+                      <div className="flex items-center gap-6">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            id="kea-snmp-enabled"
+                            checked={keaDefaultSnmpEnabled}
+                            onChange={(e) => setKeaDefaultSnmpEnabled(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <Label htmlFor="kea-snmp-enabled" className="text-sm font-normal">
+                            Enable SNMP by default
+                          </Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            id="kea-terminal-enabled"
+                            checked={keaDefaultTerminalEnabled}
+                            onChange={(e) => setKeaDefaultTerminalEnabled(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <Label htmlFor="kea-terminal-enabled" className="text-sm font-normal">
+                            Enable SSH terminal by default
+                          </Label>
+                        </div>
+                      </div>
+
+                      {/* Test/Fetch results */}
+                      {keaTestResult && (
+                        <div
+                          className={`p-3 rounded-md text-sm ${
+                            keaTestResult.success
+                              ? "bg-secondary text-foreground"
+                              : "bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {keaTestResult.message}
+                        </div>
+                      )}
+                      {keaFetchResult && (
+                        <div
+                          className={`p-3 rounded-md text-sm ${
+                            keaFetchResult.success
+                              ? "bg-secondary text-foreground"
+                              : "bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          {keaFetchResult.message}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {keaError && (
+                    <p className="text-sm text-destructive">{keaError}</p>
+                  )}
+
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <Button onClick={saveKeaSettings} disabled={keaSaving} size="sm">
+                      {keaSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : keaSaved ? (
+                        <Check className="h-4 w-4 mr-2" />
+                      ) : null}
+                      {keaSaved ? "Saved" : "Save Kea Settings"}
+                    </Button>
+                    {keaEnabled && keaUrlSaved && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={testKeaConnection}
+                          disabled={keaTesting}
+                        >
+                          {keaTesting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                          Test Connection
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={fetchKeaLeases}
+                          disabled={keaFetching}
+                        >
+                          {keaFetching ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-4 w-4 mr-2" />
+                          )}
+                          Fetch Now
+                        </Button>
+                      </>
+                    )}
+                    {keaSaved && (
                       <span className="text-sm text-muted-foreground">Settings saved successfully</span>
                     )}
                   </div>
