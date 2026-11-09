@@ -2,11 +2,12 @@
 Settings API - manages system-wide configuration.
 """
 import json
+import logging
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select, delete, func, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +20,10 @@ from app.core.netbox_client import NetBoxClient
 from app.core.netbox_scheduler import netbox_scheduler
 from app.core.kea_client import KeaClient
 from app.core.kea_scheduler import kea_scheduler
+from app.core.device_roles import parse_role_overrides, remap_netbox_roles
+from app.database import async_session_maker
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -45,6 +50,8 @@ DEFAULT_SETTINGS = {
     "health_ping_interval_other": "120",
     # NetBox Integration settings
     "netbox_enabled": "false",
+    # JSON object: NetBox role name → rosctl role (router|switch|ap|cpe|other); overrides the built-in substring match
+    "netbox_role_map": "{}",
     "netbox_url": "",
     "netbox_token": "",  # encrypted
     "netbox_status_filter": "active",
@@ -104,6 +111,7 @@ class SettingsResponse(BaseModel):
     health_ping_interval_other: str
     # NetBox settings
     netbox_enabled: bool
+    netbox_role_map: str  # JSON object, see DEFAULT_SETTINGS
     netbox_url: str
     netbox_token_set: bool  # Don't expose actual token
     netbox_status_filter: str
@@ -154,6 +162,7 @@ class SettingsUpdate(BaseModel):
     health_ping_interval_other: str | None = None
     # NetBox settings
     netbox_enabled: bool | None = None
+    netbox_role_map: str | None = Field(None, max_length=10000)
     netbox_url: str | None = None
     netbox_token: str | None = None
     netbox_status_filter: str | None = None
@@ -228,6 +237,7 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         health_ping_interval_cpe=g("health_ping_interval_cpe"),
         health_ping_interval_other=g("health_ping_interval_other"),
         netbox_enabled=g("netbox_enabled") == "true",
+        netbox_role_map=g("netbox_role_map") or "{}",
         netbox_url=g("netbox_url"),
         netbox_token_set=bool(g("netbox_token")),
         netbox_status_filter=g("netbox_status_filter"),
@@ -354,6 +364,20 @@ async def update_settings(
     if data.netbox_enabled is not None:
         await set_setting(db, "netbox_enabled", "true" if data.netbox_enabled else "false")
 
+    remap_roles = False
+    if data.netbox_role_map is not None:
+        # Validate and normalise before storing: only known roles, keys lower-cased
+        cleaned = parse_role_overrides(data.netbox_role_map)
+        if data.netbox_role_map.strip() and data.netbox_role_map.strip() != "{}" and not cleaned:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="netbox_role_map must be a JSON object of NetBox role name → router|switch|ap|cpe|other",
+            )
+        serialized = json.dumps(cleaned, sort_keys=True)
+        if serialized != (await get_setting(db, "netbox_role_map") or "{}"):
+            await set_setting(db, "netbox_role_map", serialized)
+            remap_roles = True
+
     if data.netbox_url is not None:
         await set_setting(db, "netbox_url", data.netbox_url)
 
@@ -406,6 +430,11 @@ async def update_settings(
         await set_setting(db, "visible_menus", json.dumps(data.visible_menus))
 
     await db.commit()
+
+    # A changed role mapping re-classifies every adopted NetBox device (manual roles untouched)
+    if remap_roles:
+        remapped = await remap_netbox_roles(async_session_maker)
+        logger.info(f"NetBox role mapping changed: {remapped} device(s) re-classified")
 
     # Log settings change
     changed_fields = [k for k, v in data.model_dump(exclude_unset=True).items() if v is not None]

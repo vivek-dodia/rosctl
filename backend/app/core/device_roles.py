@@ -7,6 +7,7 @@ device opens in, which sections apply). ``Device.role_source`` records where
 the value came from so an operator's manual choice is never overwritten by
 inference or a NetBox sync.
 """
+import json
 import re
 
 ROLES: tuple[str, ...] = ("router", "switch", "ap", "cpe", "other")
@@ -47,6 +48,7 @@ _NETBOX_PATTERNS: tuple[tuple[str, str], ...] = (
     ("edge", "router"),
     ("gateway", "router"),
     ("firewall", "router"),
+    ("oob", "router"),  # out-of-band management devices (e.g. "OOB-lte") are routers
 )
 
 
@@ -60,11 +62,44 @@ def infer_role_from_board(board: str | None) -> str | None:
     return None
 
 
-def map_netbox_role(netbox_role: str | None) -> str | None:
-    """Map a free-text NetBox role name to a normalized role. None when unknown."""
+ROLE_MAP_SETTING = "netbox_role_map"  # JSON object: NetBox role name (any case) → rosctl role
+
+
+def parse_role_overrides(raw: str | None) -> dict[str, str]:
+    """Parse the netbox_role_map setting; invalid JSON or unknown roles are ignored, keys lower-cased."""
+    if not raw or not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        str(k).strip().lower(): str(v).strip().lower()
+        for k, v in data.items()
+        if str(k).strip() and str(v).strip().lower() in ROLES
+    }
+
+
+async def load_role_overrides(session) -> dict[str, str]:
+    from app.core.netbox_scheduler import get_setting_value
+    return parse_role_overrides(await get_setting_value(session, ROLE_MAP_SETTING, ""))
+
+
+def map_netbox_role(netbox_role: str | None, overrides: dict[str, str] | None = None) -> str | None:
+    """
+    Map a free-text NetBox role name to a normalized role. None when unknown.
+
+    An explicit override (Settings → NetBox → role mapping) wins; otherwise the name is matched
+    against the built-in substrings. Overrides exist because role names are site-specific
+    ("OOB-lte", "Roof Switch", …) and should not need a code change.
+    """
     if not netbox_role:
         return None
-    lowered = netbox_role.lower()
+    lowered = netbox_role.strip().lower()
+    if overrides and lowered in overrides:
+        return overrides[lowered]
     if lowered in ROLES:
         return lowered
     if lowered == "ap":
@@ -73,6 +108,37 @@ def map_netbox_role(netbox_role: str | None) -> str | None:
         if needle in lowered:
             return role
     return None
+
+
+async def remap_netbox_roles(session_maker) -> int:
+    """
+    Re-apply the NetBox role mapping to every device that has a NetBox role name and whose role
+    was not set by hand. Run after the mapping (or the built-in patterns) change. Devices whose
+    name maps to nothing fall back to board inference, as at adoption.
+    """
+    from sqlalchemy import select
+    from app.models import Device
+
+    async with session_maker() as session:
+        overrides = await load_role_overrides(session)
+        result = await session.execute(
+            select(Device).where(Device.device_role.isnot(None), Device.role_source.is_distinct_from("manual"))
+        )
+        updated = 0
+        for device in result.scalars().all():
+            mapped = map_netbox_role(device.device_role, overrides)
+            if mapped:
+                if device.role != mapped or device.role_source != "netbox":
+                    device.role, device.role_source = mapped, "netbox"
+                    updated += 1
+            elif device.role_source == "netbox":
+                # The mapping that set this role no longer applies: let the board decide, else clear
+                device.role, device.role_source = None, None
+                apply_inferred_role(device)
+                updated += 1
+        if updated:
+            await session.commit()
+        return updated
 
 
 async def backfill_roles(session_maker) -> int:
@@ -89,10 +155,11 @@ async def backfill_roles(session_maker) -> int:
     from app.models import Device
 
     async with session_maker() as session:
+        overrides = await load_role_overrides(session)
         result = await session.execute(select(Device).where(Device.role.is_(None)))
         updated = 0
         for device in result.scalars().all():
-            mapped = map_netbox_role(device.device_role)
+            mapped = map_netbox_role(device.device_role, overrides)
             if mapped:
                 device.role = mapped
                 device.role_source = "netbox"
