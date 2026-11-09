@@ -177,6 +177,7 @@ class DeviceResponse(DeviceBase):
     agent_metrics: dict | None = None  # For agent mode: cached metrics from heartbeat
     site_name: str | None = None  # Populated from site relationship
     device_role: str | None = None  # From NetBox device role
+    netbox_status: str | None = None  # NetBox lifecycle status (active | planned | decommissioning | …)
     role: str | None = None  # Normalized: router | switch | ap | cpe | other
     role_source: str | None = None  # manual | netbox | kea | inferred
     mac_address: str | None = None  # Management MAC (from the Kea lease for DHCP-addressed devices)

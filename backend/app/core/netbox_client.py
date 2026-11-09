@@ -270,6 +270,28 @@ class NetBoxClient:
             if r.get("id") and r.get("name")
         ]
 
+    async def fetch_devices_by_ids(self, ids: list[int], batch: int = 50) -> list[NetBoxDevice]:
+        """Devices by NetBox id, regardless of status or platform (for refreshing adopted devices)."""
+        devices: list[NetBoxDevice] = []
+        ids = sorted({int(i) for i in ids if i is not None})
+        for start in range(0, len(ids), batch):
+            for row in await self._fetch_paged("/api/dcim/devices/", {"id": ids[start:start + batch]}):
+                device = self._parse_device(row)
+                if device:
+                    devices.append(device)
+        return devices
+
+    async def fetch_devices_by_names(self, names: list[str], batch: int = 50) -> list[NetBoxDevice]:
+        """Devices by exact name, case-insensitively (``name__ie``), regardless of status or platform."""
+        devices: list[NetBoxDevice] = []
+        names = sorted({n.strip() for n in names if n and n.strip()})
+        for start in range(0, len(names), batch):
+            for row in await self._fetch_paged("/api/dcim/devices/", {"name__ie": names[start:start + batch]}):
+                device = self._parse_device(row)
+                if device:
+                    devices.append(device)
+        return devices
+
     async def _fetch_paged(self, path: str, params: dict[str, Any], timeout: float = 30.0) -> list[dict[str, Any]]:
         """Collect every result page of a NetBox list endpoint."""
         rows: list[dict[str, Any]] = []

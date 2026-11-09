@@ -28,6 +28,45 @@ async def get_setting_value(session, key: str, default: str = "") -> str:
     return setting.value if setting else default
 
 
+def apply_netbox_device(adopted, nb, role_overrides: dict[str, str]) -> bool:
+    """
+    Make an adopted device follow its NetBox entry: role name, lifecycle status, NetBox id, and the
+    normalized role (unless an operator set that by hand). Returns True when anything changed.
+    """
+    changed = False
+    if adopted.netbox_id != nb.id:
+        adopted.netbox_id = nb.id
+        changed = True
+    if adopted.device_role != nb.role:
+        adopted.device_role = nb.role
+        changed = True
+    if adopted.netbox_status != nb.status:
+        adopted.netbox_status = nb.status
+        changed = True
+    # Checked on every sync (not only when the role text changes) so devices adopted before roles
+    # existed, or classified from their board, converge to the NetBox role.
+    if adopted.role_source != "manual":
+        mapped = map_netbox_role(nb.role, role_overrides)
+        if mapped and (adopted.role != mapped or adopted.role_source != "netbox"):
+            adopted.role = mapped
+            adopted.role_source = "netbox"
+            changed = True
+    return changed
+
+
+def device_name_keys(device) -> set[str]:
+    """Lower-cased names a rosctl device could be known by in NetBox (identity first, then name)."""
+    return {v.strip().lower() for v in (getattr(device, "identity", None), getattr(device, "name", None)) if v and v.strip()}
+
+
+def match_device_by_name(device, by_name: dict):
+    """The NetBox device whose name equals the rosctl identity (preferred) or name, case-insensitively."""
+    for candidate in (getattr(device, "identity", None), getattr(device, "name", None)):
+        if candidate and candidate.strip().lower() in by_name:
+            return by_name[candidate.strip().lower()]
+    return None
+
+
 async def set_setting_value(session, key: str, value: str) -> None:
     """Upsert a setting value (does not commit; the caller owns the transaction)."""
     from app.models import SystemSettings
@@ -117,6 +156,7 @@ class NetBoxScheduler:
             "success": False,
             "message": "",
             "created": 0,
+            "linked": 0,  # hand-added devices matched to a NetBox entry by name this run
             "updated": 0,
             "unchanged": 0,
             "total": 0,
@@ -174,22 +214,10 @@ class NetBoxScheduler:
                 for device in devices:
                     seen_netbox_ids.add(device.id)
 
-                    # Update device_role on already-adopted devices
+                    # Already adopted: keep role name, status and normalized role following NetBox
                     if device.id in adopted_netbox_ids:
                         adopted = adopted_devices[device.id]
-                        changed = False
-                        if adopted.device_role != device.role:
-                            adopted.device_role = device.role
-                            changed = True
-                        # Keep the normalized role in sync with NetBox unless an operator set it manually.
-                        # Checked on every sync (not only when the role text changes) so devices adopted
-                        # before roles existed, or classified from their board, converge to the NetBox role.
-                        if adopted.role_source != "manual":
-                            mapped = map_netbox_role(device.role, role_overrides)
-                            if mapped and (adopted.role != mapped or adopted.role_source != "netbox"):
-                                adopted.role = mapped
-                                adopted.role_source = "netbox"
-                                changed = True
+                        changed = apply_netbox_device(adopted, device, role_overrides)
                         if changed:
                             result["updated"] += 1
                         else:
@@ -272,6 +300,30 @@ class NetBoxScheduler:
                         session.add(pending)
                         result["created"] += 1
 
+                # ---- Adopted devices the filtered fetch did not cover ----
+                # The status/platform filters decide what gets *imported*; an adopted device must keep
+                # following NetBox even when it is decommissioning or has no platform set (otherwise it
+                # keeps the role name it had on adoption day — e.g. "Switch" after the role was renamed
+                # "Access Switch"). Devices adopted by hand are linked to their NetBox entry by name.
+                uncovered = [d for nb_id, d in adopted_devices.items() if nb_id not in seen_netbox_ids]
+                if uncovered:
+                    for nb in await client.fetch_devices_by_ids([d.netbox_id for d in uncovered]):
+                        adopted = adopted_devices.get(nb.id)
+                        if adopted is not None and apply_netbox_device(adopted, nb, role_overrides):
+                            result["updated"] += 1
+                unlinked = list((await session.execute(select(Device).where(Device.netbox_id.is_(None)))).scalars().all())
+                if unlinked:
+                    names = sorted({key for d in unlinked for key in device_name_keys(d)})
+                    by_name = {nb.name.strip().lower(): nb for nb in await client.fetch_devices_by_names(names) if nb.name}
+                    for d in unlinked:
+                        nb = match_device_by_name(d, by_name)
+                        if nb is None or nb.id in adopted_devices:
+                            continue  # no NetBox entry with that name, or the entry is already another device
+                        apply_netbox_device(d, nb, role_overrides)
+                        adopted_devices[nb.id] = d
+                        adopted_netbox_ids.add(nb.id)  # its pending twin (if any) is cleaned up below
+                        result["linked"] += 1
+
                 # Clean up any pending devices that have already been adopted
                 from sqlalchemy import delete
                 cleanup_result = await session.execute(
@@ -287,6 +339,8 @@ class NetBoxScheduler:
                 result["success"] = True
                 result["cleaned_up"] = cleaned_up
                 result["message"] = f"Synced {result['total']} devices: {result['created']} new, {result['updated']} updated, {cleaned_up} cleaned up"
+                if result["linked"]:
+                    result["message"] += f", {result['linked']} linked to NetBox by name"
 
                 # Log sync result
                 await system_logger.info(

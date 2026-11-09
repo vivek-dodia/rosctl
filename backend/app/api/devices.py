@@ -130,6 +130,7 @@ def device_to_response(device: Device, site_name: str | None = None) -> DeviceRe
         agent_metrics=device.agent_metrics,
         site_name=site_name,
         device_role=device.device_role,
+        netbox_status=device.netbox_status,
         role=device.role,
         role_source=device.role_source,
         mac_address=device.mac_address,

@@ -922,6 +922,7 @@ export interface Device {
   version: string | null;
   architecture: string | null;
   device_role: string | null;           // raw NetBox role name
+  netbox_status: string | null;         // NetBox lifecycle status (active | planned | decommissioning | …)
   role: string | null;                  // normalized: router | switch | ap | cpe | other
   role_source: "manual" | "netbox" | "kea" | "inferred" | null;
   mac_address: string | null;           // management MAC (Kea lease) when known

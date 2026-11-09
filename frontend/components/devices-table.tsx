@@ -204,6 +204,14 @@ export function DevicesTable({
                           API
                         </span>
                       )}
+                      {device.netbox_status && device.netbox_status !== "active" && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 capitalize"
+                          title={`NetBox status: ${device.netbox_status}`}
+                        >
+                          {device.netbox_status}
+                        </span>
+                      )}
                     </div>
                   </TableCell>
                 )}
