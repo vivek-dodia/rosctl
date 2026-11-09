@@ -1,0 +1,219 @@
+# API Reference
+
+Base path: `/api/v1`. Interactive docs are served at `/docs` (Swagger) and `/redoc` on the backend port.
+
+**Auth column legend**
+
+| Code | Meaning |
+|------|---------|
+| — | No authentication |
+| U | Any active authenticated user |
+| A | Role `admin` or `superuser` |
+| S | Role `superuser` |
+| P(`x`) | Permission-set action `x` (superusers always pass; admins pass unless they have a restricting permission set; viewers need the action in their set) |
+
+With `AUTH_DISABLED=true` every dependency returns no user and all endpoints are open.
+
+## Root
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/` | — | Version banner |
+| GET | `/health` | — | Liveness |
+| GET | `/api/v1/version` | — | `BUILD_VERSION` and `GIT_COMMIT` |
+
+## Auth and users
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| POST | `/auth/login` | — (5/min) | Returns JWT and user |
+| GET | `/users/me` | U | Current user with `effective_actions` |
+| GET | `/users` | S | List users |
+| POST | `/users` | S | Create user; superusers get the "Superuser" permission set automatically |
+| GET | `/users/{id}` | S | |
+| PATCH | `/users/{id}` | S | Role, active flag, password, permission set. Cannot demote or deactivate yourself |
+| DELETE | `/users/{id}` | S (10/min) | |
+
+There is no self-service password change and no refresh token; tokens expire after `ACCESS_TOKEN_EXPIRE_MINUTES` (default 60).
+
+## Permission sets
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/permission-sets/actions` | — | Catalog of action strings |
+| GET | `/permission-sets` | S | |
+| POST | `/permission-sets` | S | |
+| GET | `/permission-sets/{id}` | S | |
+| PATCH | `/permission-sets/{id}` | S | |
+| DELETE | `/permission-sets/{id}` | S | |
+
+## Devices
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/devices` | U | List; `skip`, `limit`, `status_filter`, `group`, `site_id`, `search` |
+| POST | `/devices` | A (10/min) | Create direct-mode device; may reference credential sets. Fetches identity/version/board |
+| GET | `/devices/dashboard` | U | Counts, mode breakdown, firmware-outdated list |
+| GET | `/devices/status` | U | Statuses from the DB only (used for 15 s polling) |
+| POST | `/devices/status/check` | U | Live API check of every direct device |
+| GET | `/devices/{id}` | U | |
+| PUT | `/devices/{id}` | P(`device:edit`) | |
+| DELETE | `/devices/{id}` | P(`device:delete`) (10/min) | |
+| POST | `/devices/{id}/test` | U (30/min) | Test connection, refresh identity/version/board |
+| POST | `/devices/{id}/command` | U (300/min) | Read-only command execution (see below) |
+| POST | `/devices/{id}/resource` | U (300/min) | CRUD on whitelisted resources (see below) |
+| GET | `/devices/{id}/interface/{name}/traffic` | U | rx/tx counters |
+| POST | `/devices/{id}/terminal` | A | Pseudo-CLI: converts CLI syntax to an API call. Agent devices use the command queue |
+| POST | `/devices/{id}/system/reboot` | A | |
+| POST | `/devices/{id}/system/shutdown` | A | |
+| POST | `/devices/{id}/dns/flush` | A | |
+| POST | `/devices/{id}/packages/check` | A | Direct mode only |
+| POST | `/devices/{id}/packages/install` | A | Direct mode only |
+
+### `/command` restrictions
+
+Only read-only commands are accepted: paths ending in `/print`, and `/tool/*` and `/ping` commands. Results are cached client-side by tier (see [Architecture](architecture.md#data-flow-in-the-device-workspace)).
+
+### `/resource` (configuration CRUD)
+
+```json
+{
+  "resource": "/interface/vlan",
+  "action": "add",            // add | set | remove | enable | disable
+  "id": "*1E",                // RouterOS .id, required for set/remove/enable/disable
+  "data": { "name": "vlan100", "vlan_id": "100", "interface": "ether1" }
+}
+```
+
+Snake_case keys in `data` are converted to RouterOS kebab-case; empty values are dropped. Agent-mode devices are rejected.
+
+Whitelisted resources (`WRITABLE_RESOURCES` in `api/devices.py`):
+
+```
+/interface                 /interface/vlan            /interface/bridge
+/interface/bridge/port     /interface/bridge/vlan     /interface/bonding
+/interface/list            /interface/list/member
+/ip/address                /ip/route                  /ip/pool
+/ip/firewall/filter        /ip/firewall/nat           /ip/firewall/mangle
+/ip/firewall/raw           /ip/firewall/address-list
+/ip/dns/static             /ip/dhcp-server            /ip/dhcp-server/network
+/ip/dhcp-server/lease      /ip/traffic-flow/target
+/queue/simple              /queue/tree
+/system/scheduler          /system/script
+/ppp/secret                /ppp/profile               /tool/netwatch
+```
+
+Before writing, the backend verifies it is talking to the expected router: it reads `/system/routerboard` and compares the serial with the database, falling back to `/system/identity` for CHR/x86 devices without a routerboard. A mismatch aborts the operation. Every action is written to `system_logs` (category `device`).
+
+This endpoint does **not** consult the device's `staging_enabled` flag; routing writes through staging is done by the frontend.
+
+## Staging
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/devices/{id}/staging` | U | Settings and pending count |
+| PUT | `/devices/{id}/staging` | A | `staging_enabled`, `staging_require_different_approver` |
+| GET | `/devices/{id}/staging/changes` | U | `status_filter`, `skip`, `limit` |
+| POST | `/devices/{id}/staging/changes` | U | Stage a change (rejected if staging is disabled) |
+| GET | `/devices/{id}/staging/changes/{cid}` | U | |
+| PATCH | `/devices/{id}/staging/changes/{cid}` | A | Pending changes only |
+| DELETE | `/devices/{id}/staging/changes/{cid}` | A | Any status except executed |
+| POST | `/devices/{id}/staging/approve` | S | Bulk; enforces "different approver" when set |
+| POST | `/devices/{id}/staging/reject` | S | Bulk |
+| POST | `/devices/{id}/staging/execute` | S | Apply approved changes over the RouterOS API |
+
+Execution order is by resource priority: `/interface/bridge` (1), `/interface/vlan` (2), `/interface/bridge/port` (3), `/interface/bridge/vlan` (4), everything else (50). Removes run in reverse order. Each change records an `execution_result`.
+
+## Terminal and RoMON
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| WS | `/devices/{id}/terminal` | JWT + P(`terminal`) | SSH proxy, direct mode |
+| WS | `/agent/terminal/{id}` | JWT, non-viewer | SSH proxy via container agent |
+| GET | `/devices/{id}/romon/peers` | U | Cached RoMON peers with linked device names |
+| POST | `/devices/{id}/romon/discover` | U | Run `/tool/romon/discover` on the gateway over SSH and store peers (can take up to 2 minutes) |
+| WS | `/devices/{id}/romon/terminal/{mac}` | JWT + P(`terminal`) | SSH to gateway, then `/tool/romon/ssh` to the peer |
+
+WebSocket auth accepts the JWT either as the subprotocol pair `Sec-WebSocket-Protocol: access_token, <jwt>` (what the frontend sends) or as `?token=<jwt>`. Frame formats are in [Protocols](protocols.md).
+
+## Backups
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| POST | `/devices/{id}/backups` | P(`backup:create`) | Run `/export` (SSH for direct, agent `backup` frame for container agents) and store it |
+| GET | `/devices/{id}/backups` | U | List (config column deferred) |
+| GET | `/backups/{bid}` | U | Full config |
+| GET | `/backups/{bid}/download` | U | `.rsc` attachment |
+| DELETE | `/backups/{bid}` | P(`backup:delete`) | |
+| POST | `/backups/{bid}/push-github` | P(`backup:github`) | PUT to the GitHub Contents API at `backups/{device}/{timestamp}.rsc` |
+
+Backups are manual; there is no schedule.
+
+## Enrollment
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/enrollment/keys` | A | |
+| POST | `/enrollment/keys` | A | Creates `enroll_<32 hex>` with optional `max_uses` |
+| DELETE | `/enrollment/keys/{id}` | A | |
+| GET | `/enrollment/pending` | U | Paginated |
+| POST | `/enrollment/adopt/{serial}` | A | NetBox → direct device; agent → agent device with a new `device_token` |
+| DELETE | `/enrollment/reject/{serial}` | A | |
+| POST | `/enrollment/validate` | — | Used by agents; increments `uses` |
+
+## Agent endpoints (device → controller)
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/agent/poll/{serial}?token=` | token if the device has one | Next pending command as plain text `CMD_ID|TYPE|COMMAND` |
+| POST | `/agent/heartbeat/{serial}` | — | MQTT-agent heartbeat over HTTP |
+| POST | `/agent/response/{serial}` | — | Command result over HTTP (alternative to MQTT) |
+| WS | `/agent/ws?enrollment_key=` or `?device_token=` | key or token | Container agent connection |
+| GET | `/agent/ws/status` | — | Connected agent serials |
+| POST | `/agent/ws/send/{serial}?command_type=&command=` | — | Send `fetch` or `exec` to a connected agent |
+
+The last two helper endpoints and the heartbeat/response endpoints have no authentication; see [Security](security.md#known-gaps).
+
+## Settings and logs
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/settings/public` | U | MQTT public host and port |
+| GET | `/settings` | U | All settings; secrets returned as `*_set` booleans |
+| PUT | `/settings` | A | Tokens and SNMP community are encrypted before storage |
+| POST | `/settings/github/test` | A | |
+| POST | `/settings/netbox/test` | A | |
+| POST | `/settings/netbox/fetch` | A | Trigger a NetBox sync now |
+| GET | `/settings/logs` | U | Filter by level, category, device, search, date range; paginated |
+| GET | `/settings/logs/stats` | U | Counts by level and category |
+| DELETE | `/settings/logs` | S | Clear all logs |
+
+## Other
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/firmware` | U | Latest stable and long-term RouterOS versions from the MikroTik RSS feed (cached 1 h) |
+| POST | `/firmware/check` | U | Compare a version (v6 against long-term, v7 against stable) |
+| GET/POST | `/credentials` | A | List (optional `type=api|ssh`) / create credential set |
+| GET/DELETE | `/credentials/{id}` | A | No update endpoint |
+| GET/POST | `/sites` | U / A | |
+| GET/PUT/DELETE | `/sites/{id}` | U / A / A | |
+| GET | `/mac-vendor/lookup?mac=` | — | Vendor for one MAC |
+| POST | `/mac-vendor/lookup/batch` | — | Up to 100 MACs |
+| GET | `/mac-vendor/stats` | — | OUI database statistics |
+| POST | `/mac-vendor/update` | — | Re-download the IEEE OUI file |
+
+## Rate limits
+
+slowapi limits, keyed by client IP (`core/rate_limiter.py`):
+
+| Key | Limit | Applied to |
+|-----|-------|------------|
+| `login` | 5/min | `POST /auth/login` |
+| `device_command` | 300/min | `/command`, `/resource` |
+| `device_create` | 10/min | `POST /devices` |
+| `device_test` | 30/min | `POST /devices/{id}/test` |
+| `delete` | 10/min | user and device deletes |
+| `default` | 100/min | everything else |
+
+WebSocket endpoints use a separate in-memory limiter: at most 30 new connections per IP per minute and 10 concurrent connections per IP. The client IP is taken from `X-Forwarded-For` when present.
