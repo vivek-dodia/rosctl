@@ -112,6 +112,8 @@ With NetBox enabled in Settings, the NetBox scheduler imports devices as pending
 | `device_role` | `device_role` |
 | `url` | `netbox_url` |
 
+The NetBox role name becomes the device's normalized role (`router | switch | ap | cpe | other`): first through **Settings → NetBox → Role mapping** (an explicit table of NetBox role names, loaded from NetBox, to rosctl roles), then by built-in name matching (`access point`, `cpe`/`customer`, `switch`, `router`/`core`/`edge`/`gateway`/`firewall`/`oob`). Names that match nothing fall back to board inference and otherwise show as *Unassigned* — that is the cue to add a mapping row. Saving the mapping re-applies it to every adopted device whose role was not set by hand.
+
 Adopting a NetBox device creates a **direct-mode** device with `host = ip_address`, the default API/SSH credential sets, SNMP and terminal defaults from Settings, a site created or matched from `netbox_site_name`, and `location` from `netbox_location`. Identity, version, board and the hardware serial are then fetched from the router (the serial replaces the synthetic `netbox_<id>` so the `/resource` identity guard can verify the device).
 
 ## Kea DHCP: addresses for access points

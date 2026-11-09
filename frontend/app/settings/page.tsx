@@ -11,6 +11,7 @@ import { PermissionSetsSection } from "@/components/sections/permission-sets-sec
 import { navItems, MENU_CATEGORIES } from "@/components/device-sidebar"
 import { useSettings } from "@/contexts/settings-context"
 import { Button } from "@/components/ui/button"
+import { DEVICE_ROLES } from "@/lib/device-roles"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -101,6 +102,8 @@ export default function SettingsPage() {
 
   // NetBox Integration state
   const [netboxEnabled, setNetboxEnabled] = useState(false)
+  // NetBox role name → rosctl role overrides (built-in substring matching applies to names not listed)
+  const [netboxRoleMap, setNetboxRoleMap] = useState<Record<string, string>>({})
   const [netboxUrl, setNetboxUrl] = useState("")
   const [netboxToken, setNetboxToken] = useState("")
   const [netboxTokenSet, setNetboxTokenSet] = useState(false)
@@ -238,6 +241,10 @@ export default function SettingsPage() {
       // NetBox settings
       setNetboxEnabled(settings.netbox_enabled)
       setNetboxUrl(settings.netbox_url)
+      try {
+        const parsed = JSON.parse(settings.netbox_role_map || "{}")
+        setNetboxRoleMap(parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {})
+      } catch { setNetboxRoleMap({}) }
       setNetboxTokenSet(settings.netbox_token_set)
       setNetboxStatusFilter(settings.netbox_status_filter)
       setNetboxPlatformFilter(settings.netbox_platform_filter)
@@ -382,6 +389,7 @@ export default function SettingsPage() {
 
       const updateData: any = {
         netbox_enabled: netboxEnabled,
+        netbox_role_map: JSON.stringify(netboxRoleMap),
         netbox_url: netboxUrl,
         netbox_status_filter: netboxStatusFilter,
         netbox_platform_filter: netboxPlatformFilter,
@@ -1295,6 +1303,64 @@ export default function SettingsPage() {
                             />
                             <span className="text-sm text-muted-foreground">minutes</span>
                           </div>
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <Label>Role mapping</Label>
+                            <Button type="button" variant="outline" size="sm" onClick={loadNetboxRoles} disabled={netboxRolesLoading}>
+                              {netboxRolesLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                              Load roles from NetBox
+                            </Button>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            NetBox role names become rosctl roles (Router / Switch / Access Point / CPE / Other). Names are
+                            matched automatically by keywords; set a mapping here for anything that comes out as
+                            &ldquo;Unassigned&rdquo; (e.g. an &ldquo;OOB-lte&rdquo; management box → Router). Saving re-classifies adopted
+                            devices whose role was not set by hand.
+                          </p>
+                          {netboxRolesError && <p className="text-xs text-destructive">{netboxRolesError}</p>}
+                          {(() => {
+                            // Rows: every role NetBox knows (when loaded) plus any mapping key not among them
+                            const names = Array.from(new Set([
+                              ...netboxRoles.map((r) => r.name),
+                              ...Object.keys(netboxRoleMap),
+                            ])).sort((a, b) => a.localeCompare(b))
+                            if (names.length === 0) {
+                              return <p className="text-xs text-muted-foreground">Load roles from NetBox to pick a rosctl role for each.</p>
+                            }
+                            return (
+                              <div className="rounded-md border border-border divide-y divide-border">
+                                {names.map((name) => {
+                                  const count = netboxRoles.find((r) => r.name === name)?.device_count
+                                  const value = netboxRoleMap[name.toLowerCase()] ?? netboxRoleMap[name] ?? "auto"
+                                  return (
+                                    <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
+                                      <div className="min-w-0 text-sm">
+                                        <span className="font-medium">{name}</span>
+                                        {typeof count === "number" && <span className="text-xs text-muted-foreground"> · {count} device{count === 1 ? "" : "s"}</span>}
+                                      </div>
+                                      <Select
+                                        value={value}
+                                        onValueChange={(v) => setNetboxRoleMap((prev) => {
+                                          const next = { ...prev }
+                                          delete next[name]
+                                          delete next[name.toLowerCase()]
+                                          if (v !== "auto") next[name.toLowerCase()] = v
+                                          return next
+                                        })}
+                                      >
+                                        <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="auto">Auto (by name)</SelectItem>
+                                          {DEVICE_ROLES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )
+                          })()}
                         </div>
                       </div>
 

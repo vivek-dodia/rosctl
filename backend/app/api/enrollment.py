@@ -23,7 +23,7 @@ from app.api.deps import get_current_user, require_admin
 from app.core.mqtt_client import mqtt_client
 from app.core.agent_manager import agent_manager
 from app.core.system_logger import system_logger
-from app.core.device_roles import apply_inferred_role, map_netbox_role
+from app.core.device_roles import apply_inferred_role, load_role_overrides, map_netbox_role
 
 router = APIRouter()
 
@@ -483,7 +483,7 @@ async def _adopt_direct_device(db: AsyncSession, pending: PendingDevice, name: s
 
     # Role: NetBox role name, or the Kea hostname classification stored at sync time
     if source == "netbox":
-        role = map_netbox_role(pending.device_role)
+        role = map_netbox_role(pending.device_role, await load_role_overrides(db))
         role_source = "netbox" if role else None
     else:
         role = (pending.payload or {}).get("role")

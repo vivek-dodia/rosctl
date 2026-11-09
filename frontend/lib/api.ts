@@ -1305,6 +1305,7 @@ export interface Settings {
   health_ping_interval_other: string;
   // NetBox settings
   netbox_enabled: boolean;
+  netbox_role_map: string;   // JSON object: NetBox role name → router|switch|ap|cpe|other
   netbox_url: string;
   netbox_token_set: boolean;
   netbox_status_filter: string;
@@ -1355,6 +1356,7 @@ export interface SettingsUpdate {
   health_ping_interval_other?: string;
   // NetBox settings
   netbox_enabled?: boolean;
+  netbox_role_map?: string;
   netbox_url?: string;
   netbox_token?: string;
   netbox_status_filter?: string;

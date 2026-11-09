@@ -198,6 +198,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `agent_timeout_threshold` | `2` | minutes without heartbeat before offline |
 | `system_log_retention_days` | `7` | read by the health scheduler |
 | `netbox_enabled`, `netbox_url`, `netbox_token` | off | token encrypted |
+| `netbox_role_map` | `{}` | JSON object: NetBox role name → `router\|switch\|ap\|cpe\|other`, overriding the built-in name matching; saving it re-maps every non-manual device |
 | `netbox_status_filter` | `active` | comma-separated |
 | `netbox_platform_filter` | `""` | |
 | `netbox_sync_interval` | `30` | minutes |
@@ -242,7 +243,7 @@ A permission set augments a role. A viewer with **CX Tech** can edit PVIDs and i
 Not to be confused with user roles above. `backend/app/core/device_roles.py` sets `role` with this precedence:
 
 1. **manual** — chosen in Add/Edit Device (`role` in the request). Clearing it (`role: ""`) re-enables inference.
-2. **netbox** — `device_role` from NetBox mapped by substring ("Access Point" → `ap`, "switch" → `switch`, "core"/"edge"/"router" → `router`, "cpe"/"customer" → `cpe`). Re-applied on every NetBox sync unless the role is manual.
+2. **netbox** — `device_role` from NetBox, first through the `netbox_role_map` setting (explicit name → role table in Settings → NetBox), then by substring ("Access Point" → `ap`, "switch" → `switch`, "core"/"edge"/"router"/"gateway"/"firewall"/"oob" → `router`, "cpe"/"customer" → `cpe`). Re-applied on every NetBox sync unless the role is manual, and to all non-manual devices when the mapping is saved.
 3. **kea** — the hostname pattern that matched at Kea import (`ap` or `cpe`). Authoritative like NetBox, because a hostname says what a device is *for* while a board name cannot.
 4. **inferred** — from the board name whenever board info is refreshed (create, test, adopt, agent heartbeat): `cAP`/`wAP`/`hAP`/`mAP`/`Audience` → `ap`; `SXT`/`LHG`/`LDF`/`Chateau`/`LtAP`… → `cpe`; `CRS`/`CSS`/`netPower` → `switch`; `CCR`/`RB`/`hEX`/`CHR`/`L009`/`x86`… → `router`.
 

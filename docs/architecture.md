@@ -131,7 +131,7 @@ All of these run inside the single backend process. Running more than one Uvicor
 
 ### NetBox scheduler (`core/netbox_scheduler.py`)
 
-When `netbox_enabled` is on, fetches `/api/dcim/devices/` (paginated) every `netbox_sync_interval` minutes (default 30), filtered by status and platform, and upserts `pending_devices` rows with `source="netbox"` and serial `netbox_<id>`. Adopting one creates a direct-mode device using the configured default credentials. See [Connection Modes](connection-modes.md#netbox-import).
+When `netbox_enabled` is on, fetches `/api/dcim/devices/` (paginated) every `netbox_sync_interval` minutes (default 30), filtered by status and platform, and upserts `pending_devices` rows with `source="netbox"` and serial `netbox_<id>`. Adopting one creates a direct-mode device using the configured default credentials, with its role from the `netbox_role_map` setting or the built-in name patterns in `core/device_roles.py`. See [Connection Modes](connection-modes.md#netbox-import).
 
 ### WiFi collector (`core/wifi_scheduler.py`)
 
