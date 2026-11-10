@@ -50,7 +50,6 @@ frontend/    Next.js 16 (App Router) + React 19 + shadcn/ui + Tailwind v4
 agent/       Go container agent and the RouterOS-script MQTT agent (rosctl-agent.rsc)
 mqtt/        NanoMQ broker configuration
 docs/        Technical documentation
-tests/       Ad-hoc integration scripts (require a running backend and a test router)
 ```
 
 ## Development
