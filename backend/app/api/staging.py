@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import DB, CurrentUser, CurrentAdmin, CurrentSuperuser
 from app.models import Device, StagedChange, StagedChangeStatus
 from app.core.system_logger import system_logger
+from app.core.permissions import resource_write_action, user_may_write_resource
 from app.schemas.staging import (
     StagingSettings,
     StagingSettingsUpdate,
@@ -234,6 +235,19 @@ async def create_staged_change(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Staging is not enabled for this device",
+        )
+
+    # Proposing a change needs the same write permission as making it
+    if resource_write_action(change_data.resource) is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Resource not writable: {change_data.resource.strip()}",
+        )
+    allowed, required_action = user_may_write_resource(current_user, change_data.resource)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Permission denied: {required_action} required",
         )
 
     # Create the staged change

@@ -2,6 +2,8 @@
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from app.api.deps import CurrentAdmin, CurrentUser
+
 from app.core.mac_vendor import (
     lookup_vendor,
     lookup_vendors_batch,
@@ -34,7 +36,7 @@ class DatabaseStatsResponse(BaseModel):
 
 
 @router.get("/lookup", response_model=VendorResponse)
-async def lookup_mac_vendor(mac: str = Query(..., description="MAC address to look up")):
+async def lookup_mac_vendor(current_user: CurrentUser, mac: str = Query(..., description="MAC address to look up")):
     """Look up the vendor for a MAC address."""
     vendor = lookup_vendor(mac)
 
@@ -51,7 +53,7 @@ async def lookup_mac_vendor(mac: str = Query(..., description="MAC address to lo
 
 
 @router.post("/lookup/batch", response_model=BatchVendorResponse)
-async def lookup_mac_vendors_batch(request: BatchVendorRequest):
+async def lookup_mac_vendors_batch(request: BatchVendorRequest, current_user: CurrentUser):
     """Look up vendors for multiple MAC addresses."""
     if len(request.macs) > 100:
         raise HTTPException(status_code=400, detail="Maximum 100 MAC addresses per request")
@@ -61,15 +63,15 @@ async def lookup_mac_vendors_batch(request: BatchVendorRequest):
 
 
 @router.get("/stats", response_model=DatabaseStatsResponse)
-async def get_oui_database_stats():
+async def get_oui_database_stats(current_user: CurrentUser):
     """Get statistics about the OUI database."""
     stats = get_database_stats()
     return DatabaseStatsResponse(**stats)
 
 
 @router.post("/update")
-async def update_oui_database():
-    """Download/update the OUI database from IEEE."""
+async def update_oui_database(current_user: CurrentAdmin):
+    """Download/update the OUI database from IEEE. Requires admin."""
     success = await download_oui_database()
     if not success:
         raise HTTPException(status_code=500, detail="Failed to download OUI database")

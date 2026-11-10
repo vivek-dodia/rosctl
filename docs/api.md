@@ -40,7 +40,7 @@ There is no self-service password change and no refresh token; tokens expire aft
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/permission-sets/actions` | — | Catalog of action strings |
+| GET | `/permission-sets/actions` | U | Catalog of action strings |
 | GET | `/permission-sets` | S | |
 | POST | `/permission-sets` | S | |
 | GET | `/permission-sets/{id}` | S | |
@@ -61,7 +61,7 @@ There is no self-service password change and no refresh token; tokens expire aft
 | DELETE | `/devices/{id}` | P(`device:delete`) (10/min) | |
 | POST | `/devices/{id}/test` | U (30/min) | Test connection, refresh identity/version/board |
 | POST | `/devices/{id}/command` | U (300/min) | Read-only command execution (see below) |
-| POST | `/devices/{id}/resource` | U (300/min) | CRUD on whitelisted resources (see below) |
+| POST | `/devices/{id}/resource` | U + the resource's `*:write` action (300/min) | CRUD on whitelisted resources (see below). 403 without the action, 409 while staging is enabled for the device |
 | GET | `/devices/{id}/interface/{name}/traffic` | U | rx/tx counters |
 | GET | `/devices/{id}/wifi` | U (300/min) | WiFi summary (see below) |
 | POST | `/devices/{id}/terminal` | A | Pseudo-CLI: converts CLI syntax to an API call. Agent devices use the command queue |
@@ -134,7 +134,7 @@ Inline wifi configuration (`configuration.ssid`, `channel.band`, …) and named 
 | GET | `/devices/{id}/staging` | U | Settings and pending count |
 | PUT | `/devices/{id}/staging` | A | `staging_enabled`, `staging_require_different_approver` |
 | GET | `/devices/{id}/staging/changes` | U | `status_filter`, `skip`, `limit` |
-| POST | `/devices/{id}/staging/changes` | U | Stage a change (rejected if staging is disabled) |
+| POST | `/devices/{id}/staging/changes` | U + the resource's `*:write` action | Stage a change (400 if staging is disabled or the resource is not writable, 403 without the action) |
 | GET | `/devices/{id}/staging/changes/{cid}` | U | |
 | PATCH | `/devices/{id}/staging/changes/{cid}` | A | Pending changes only |
 | DELETE | `/devices/{id}/staging/changes/{cid}` | A | Any status except executed |
@@ -181,18 +181,20 @@ Backups are manual; there is no schedule.
 | DELETE | `/enrollment/reject/{serial}` | A | |
 | POST | `/enrollment/adopt-bulk` | A | `{serials:[…]}` (max 50 — each adoption contacts the device). Each device is adopted and committed independently; response `{succeeded, failed, results:[{serial, success, device_id, name, error}]}` |
 | POST | `/enrollment/reject-bulk` | A | `{serials:[…]}` (max 200); same response shape |
-| POST | `/enrollment/validate` | — | Used by agents; increments `uses` |
+| POST | `/enrollment/validate` | — (10/min per IP) | Checks an enrollment key. Read-only: only a registration counts against `max_uses` |
 
 ## Agent endpoints (device → controller)
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/agent/poll/{serial}?token=` | token if the device has one | Next pending command as plain text `CMD_ID|TYPE|COMMAND` |
-| POST | `/agent/heartbeat/{serial}` | — | MQTT-agent heartbeat over HTTP |
-| POST | `/agent/response/{serial}` | — | Command result over HTTP (alternative to MQTT) |
+| GET | `/agent/poll/{serial}?token=` | device token | Next pending command as plain text `CMD_ID|TYPE|COMMAND` |
+| POST | `/agent/heartbeat/{serial}?token=` | device token | MQTT-agent heartbeat over HTTP |
+| POST | `/agent/response/{serial}?token=` | device token | Command result over HTTP (alternative to MQTT) |
 | WS | `/agent/ws?enrollment_key=` or `?device_token=` | key or token | Container agent connection |
-| GET | `/agent/ws/status` | — | Connected agent serials |
-| POST | `/agent/ws/send/{serial}?command_type=&command=` | — | Send `fetch` or `exec` to a connected agent |
+| GET | `/agent/ws/status` | A | Connected agent serials |
+| POST | `/agent/ws/send/{serial}?command_type=&command=` | A | Send `fetch` or `exec` to a connected agent (any other type is a 400); each call is logged with the user |
+
+The three device-token endpoints answer 401 when the token is missing, wrong, or the device has none. Tokens are compared in constant time.
 
 The last two helper endpoints and the heartbeat/response endpoints have no authentication; see [Security](security.md#known-gaps).
 
@@ -241,10 +243,10 @@ The last two helper endpoints and the heartbeat/response endpoints have no authe
 | GET/DELETE | `/credentials/{id}` | A | No update endpoint |
 | GET/POST | `/sites` | U / A | |
 | GET/PUT/DELETE | `/sites/{id}` | U / A / A | |
-| GET | `/mac-vendor/lookup?mac=` | — | Vendor for one MAC |
-| POST | `/mac-vendor/lookup/batch` | — | Up to 100 MACs |
-| GET | `/mac-vendor/stats` | — | OUI database statistics |
-| POST | `/mac-vendor/update` | — | Re-download the IEEE OUI file |
+| GET | `/mac-vendor/lookup?mac=` | U | Vendor for one MAC |
+| POST | `/mac-vendor/lookup/batch` | U | Up to 100 MACs |
+| GET | `/mac-vendor/stats` | U | OUI database statistics |
+| POST | `/mac-vendor/update` | A | Re-download the IEEE OUI file |
 
 ## Rate limits
 

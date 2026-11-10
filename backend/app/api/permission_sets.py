@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, status, Request
 from sqlalchemy import select, func
 
-from app.api.deps import DB, CurrentSuperuser
+from app.api.deps import DB, CurrentSuperuser, CurrentUser
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.system_logger import system_logger
 from app.core.permissions import AVAILABLE_ACTIONS, ACTION_CATEGORIES
@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.get("/actions", response_model=AvailableActionsResponse)
-async def get_available_actions():
+async def get_available_actions(current_user: CurrentUser):
     """Get all available permission actions.
 
     Returns a list of all defined actions with their descriptions,

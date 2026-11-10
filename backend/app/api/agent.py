@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import CurrentAdmin
 from app.database import get_db, async_session_maker
 from app.models import Device, DeviceCommand, CommandStatus, PendingDevice, EnrollmentKey, ConnectionMode
 from app.core.agent_manager import agent_manager
@@ -80,6 +81,26 @@ class HeartbeatData(BaseModel):
 
 DB = Annotated[AsyncSession, Depends(get_db)]
 
+# Command types the admin relay endpoint may send to a container agent
+RELAY_COMMAND_TYPES = ("fetch", "exec")
+
+
+def device_token_valid(expected: str | None, presented: str | None) -> bool:
+    """True only when the device has a token and the caller presented the same one.
+
+    A device without a token cannot authenticate at all: every adopted agent is issued one,
+    so a missing token means the row was never adopted through the agent flow.
+    """
+    if not expected or not presented:
+        return False
+    return secrets.compare_digest(expected.encode(), presented.encode())
+
+
+def require_device_token(device: Device, token: str | None) -> None:
+    if not device_token_valid(device.device_token, token):
+        logger.warning(f"Rejected agent request for {device.serial}: missing or invalid device token")
+        raise HTTPException(status_code=401, detail="Invalid token")
+
 
 @router.get("/poll/{serial}", response_class=PlainTextResponse)
 async def poll_commands(
@@ -108,10 +129,7 @@ async def poll_commands(
         logger.warning(f"Unknown device polling: {serial}")
         raise HTTPException(status_code=404, detail="Device not found")
 
-    # Optional: Verify device token
-    if device.device_token and token != device.device_token:
-        logger.warning(f"Invalid token for device {serial}")
-        raise HTTPException(status_code=401, detail="Invalid token")
+    require_device_token(device, token)
 
     # Update last_seen
     device.last_seen = datetime.now(timezone.utc)
@@ -171,6 +189,8 @@ async def submit_heartbeat(
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
+    require_device_token(device, token)
+
     # Update device info
     device.last_seen = datetime.now(timezone.utc)
     device.status = "online"
@@ -213,6 +233,13 @@ async def submit_response(
     Agent submits command execution result.
     Alternative to MQTT response for HTTP-only setups.
     """
+    device = (await db.execute(
+        select(Device).where(and_(Device.serial == serial, Device.connection_mode == "agent"))
+    )).scalar_one_or_none()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    require_device_token(device, token)
+
     # Find the command
     result = await db.execute(
         select(DeviceCommand).where(
@@ -619,8 +646,8 @@ async def handle_agent_heartbeat(db: AsyncSession, serial: str, payload: dict):
 # ============== Helper Endpoints ==============
 
 @router.get("/ws/status")
-async def get_agent_ws_status():
-    """Get status of WebSocket agent connections."""
+async def get_agent_ws_status(current_user: CurrentAdmin):
+    """Get status of WebSocket agent connections. Requires admin."""
     return {
         "connected_count": agent_manager.get_connection_count(),
         "connected_serials": agent_manager.get_connected_serials(),
@@ -632,10 +659,19 @@ async def send_to_agent(
     serial: str,
     command_type: str = Query(default="fetch", description="Command type: fetch or exec"),
     command: str = Query(..., description="Command or resource to fetch"),
+    *,
+    current_user: CurrentAdmin,
 ):
-    """Send a command to a connected WebSocket agent."""
+    """Send a command to a connected WebSocket agent. Requires admin; every call is logged."""
+    if command_type not in RELAY_COMMAND_TYPES:
+        raise HTTPException(status_code=400, detail=f"command_type must be one of: {', '.join(RELAY_COMMAND_TYPES)}")
     if not agent_manager.is_connected(serial):
         raise HTTPException(status_code=404, detail="Agent not connected")
+
+    logger.info(
+        f"Agent relay by {current_user.username if current_user else 'anonymous'}: "
+        f"{command_type} {command!r} -> {serial}"
+    )
 
     command_id = secrets.token_hex(8)
     result = await agent_manager.send_command(

@@ -170,4 +170,4 @@ export ROSCTL_URL=ws://localhost:8000/api/v1/agent/ws ENROLLMENT_KEY=enroll_… 
 go run .
 ```
 
-**Integration scripts** in `tests/` are ad-hoc Python scripts (not a pytest suite) that exercise agent fetches, backups and command-id tracking against a running backend and a real CHR. They read `tests/.env` for the CHR address and credentials.
+**Backend tests** live in `backend/tests/` and run with `pytest` from `backend/`. They need no database, router or network: pure logic is tested directly, and `test_api_security.py` drives the real ASGI app with a stub database session to check which requests are let through. That file also requests every route without credentials and fails if anything outside its explicit public list answers with something other than 401, so a new endpoint cannot ship unauthenticated by accident.
