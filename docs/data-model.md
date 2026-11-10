@@ -189,6 +189,8 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 
 | Key | Default | Notes |
 |-----|---------|-------|
+| `container_agent_enabled` | `true` | Accept container-agent WebSocket connections ([Connection Modes](connection-modes.md#turning-the-agent-methods-off)) |
+| `mqtt_agent_enabled` | `true` | Run the MQTT broker client and the device-side HTTP endpoints |
 | `mqtt_public_host` | `""` | Broker address written into MQTT agent scripts |
 | `mqtt_public_port` | `1883` | |
 | `github_enabled`, `github_repo`, `github_token` | off | token encrypted |

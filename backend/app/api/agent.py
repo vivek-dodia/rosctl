@@ -23,6 +23,9 @@ from app.core.device_roles import apply_inferred_role
 from app.core.rate_limiter import ws_rate_limiter
 
 from app.core.system_logger import system_logger
+from app.core.transports import (
+    CONTAINER_DISABLED_REASON, MQTT_DISABLED_REASON, WS_CLOSE_DISABLED, transports,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -96,6 +99,12 @@ def device_token_valid(expected: str | None, presented: str | None) -> bool:
     return secrets.compare_digest(expected.encode(), presented.encode())
 
 
+def require_mqtt_agent_enabled() -> None:
+    """Guard for the device-side HTTP endpoints, which only the MQTT script agent uses."""
+    if not transports.mqtt_agent_enabled:
+        raise HTTPException(status_code=403, detail=MQTT_DISABLED_REASON)
+
+
 def require_device_token(device: Device, token: str | None) -> None:
     if not device_token_valid(device.device_token, token):
         logger.warning(f"Rejected agent request for {device.serial}: missing or invalid device token")
@@ -114,6 +123,7 @@ async def poll_commands(
 
     Called by RouterOS: /tool/fetch url="https://rosctl/api/v1/agent/poll/SERIAL?token=xxx"
     """
+    require_mqtt_agent_enabled()
     # Find device by serial
     result = await db.execute(
         select(Device).where(
@@ -176,6 +186,7 @@ async def submit_heartbeat(
     Agent submits rich heartbeat data.
     Alternative to MQTT heartbeat for HTTP-only setups.
     """
+    require_mqtt_agent_enabled()
     result = await db.execute(
         select(Device).where(
             and_(
@@ -233,6 +244,7 @@ async def submit_response(
     Agent submits command execution result.
     Alternative to MQTT response for HTTP-only setups.
     """
+    require_mqtt_agent_enabled()
     device = (await db.execute(
         select(Device).where(and_(Device.serial == serial, Device.connection_mode == "agent"))
     )).scalar_one_or_none()
@@ -292,6 +304,11 @@ async def agent_websocket(
     - {"type": "command", "payload": {"id": "...", "command": "..."}}
     - {"type": "fetch", "payload": {"id": "...", "resource": "..."}}
     """
+    # Method switched off in Settings: refuse before the handshake, whatever the credentials
+    if not transports.container_agent_enabled:
+        await websocket.close(code=WS_CLOSE_DISABLED, reason=CONTAINER_DISABLED_REASON)
+        return
+
     # Check rate limit before accepting connection
     allowed, reason = await ws_rate_limiter.check_rate_limit(websocket)
     if not allowed:

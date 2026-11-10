@@ -133,6 +133,22 @@ class AgentManager:
             logger.info(f"Agent unregistered: {serial}")
             return True
 
+    async def disconnect_all(self, code: int, reason: str) -> int:
+        """Close every agent socket. Each socket's handler then runs its normal cleanup
+        (unregister, mark the device offline). Returns how many sockets were closed."""
+        async with self._lock:
+            agents = list(self._agents.values())
+        closed = 0
+        for agent in agents:
+            try:
+                await agent.websocket.close(code=code, reason=reason)
+                closed += 1
+            except Exception as e:  # noqa: BLE001 - already closing or gone
+                logger.debug(f"Agent {agent.serial}: close failed: {e}")
+        if closed:
+            logger.info(f"Disconnected {closed} agent(s): {reason}")
+        return closed
+
     async def get_agent(self, serial: str) -> Optional[AgentConnection]:
         """Get agent by serial."""
         return self._agents.get(serial)

@@ -43,6 +43,7 @@ from app.core.netbox_scheduler import netbox_scheduler
 from app.core.kea_scheduler import kea_scheduler
 from app.core.wifi_scheduler import wifi_scheduler
 from app.core.routeros_pool import routeros_pool
+from app.core.transports import transports
 from app.core.rate_limiter import limiter, ws_rate_limiter
 
 config = get_settings()
@@ -167,8 +168,18 @@ async def lifespan(app: FastAPI):
 
     # Register MQTT handlers and start client
     register_handlers(mqtt_client)
-    await mqtt_client.start()
-    logger.info("MQTT client started")
+    # Agent connection methods can be switched off in Settings; honour that from the first second
+    try:
+        await transports.load(async_session_maker)
+    except Exception as e:  # noqa: BLE001 - fall back to the defaults rather than fail startup
+        logger.warning(f"Could not load agent connection settings: {type(e).__name__}: {e}")
+    if transports.mqtt_agent_enabled:
+        await mqtt_client.start()
+        logger.info("MQTT client started")
+    else:
+        logger.info("MQTT agent connections are disabled in Settings: broker client not started")
+    if not transports.container_agent_enabled:
+        logger.info("Container agent connections are disabled in Settings")
 
     # Start health check scheduler
     await health_scheduler.start()

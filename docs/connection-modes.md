@@ -87,6 +87,17 @@ Flow:
 
 Reconnection: the agent reconnects one second after a drop. Stale connections are detected with a 120-second read deadline refreshed by server pongs. On the controller, a reconnect replaces the registry entry and closes the old socket; the old handler's cleanup only removes the entry if it still owns it, so the device does not flip offline while the new socket is live.
 
+## Turning the agent methods off
+
+Settings → Agent Settings has one switch per inbound method (`container_agent_enabled`, `mqtt_agent_enabled`; both default to on). They take effect when saved, with no restart, and are read again at startup.
+
+| Switch off | What the controller does |
+|------------|--------------------------|
+| Container agent | Refuses `/agent/ws` before the handshake (close code 4403), whatever key or token is presented, and disconnects every connected agent. Agents keep retrying and reconnect by themselves once the switch is back on |
+| MQTT agent | Stops its broker client, so registrations, heartbeats and responses published to the broker are never read, and answers 403 on `/agent/poll`, `/agent/heartbeat` and `/agent/response`. Commands are no longer queued for script agents |
+
+Devices that use a disabled method go offline in rosctl after the agent timeout; their rows, tokens and history are kept. Direct mode is not affected. The MQTT switch does not stop the NanoMQ container itself: to close port 1883 as well, stop or remove the `mqtt` service in `docker-compose.yml`.
+
 ## How agent requests are routed
 
 When the UI asks for data from an agent-mode device (`POST /devices/{id}/command`):

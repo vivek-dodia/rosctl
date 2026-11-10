@@ -18,6 +18,7 @@ from app.core.device_roles import apply_inferred_role
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.core.permissions import user_may_write_resource
 from app.core.routeros_pool import device_pool_key, routeros_pool
+from app.core.transports import MQTT_DISABLED_REASON, transports
 from app.models import Device, DeviceCommand, CommandStatus, Site
 from app.models.credential import CredentialSet
 from app.schemas import (
@@ -1798,6 +1799,9 @@ async def execute_agent_command(device: Device, command: str, db) -> TerminalRes
             error="Device has no serial number configured.",
         )
 
+    if not transports.mqtt_agent_enabled:
+        return TerminalResponse(success=False, error=f"{MQTT_DISABLED_REASON} (Settings → Agent Settings)")
+
     try:
         # Create command record in database
         device_command = DeviceCommand(
@@ -1871,6 +1875,9 @@ async def execute_agent_fetch(device: Device, resource_path: str, db) -> RouterO
         return RouterOSResponse(success=True, data=normalize_agent_data(data))
 
     # Fall back to database polling for MQTT agents
+    if not transports.mqtt_agent_enabled:
+        reason = MQTT_DISABLED_REASON if transports.container_agent_enabled else "Agent connections are disabled"
+        return RouterOSResponse(success=False, error=f"Agent not connected. {reason} (Settings → Agent Settings)")
     try:
         device_command = DeviceCommand(
             command_id=str(uuid.uuid4()),

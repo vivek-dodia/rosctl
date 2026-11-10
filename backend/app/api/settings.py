@@ -21,6 +21,7 @@ from app.core.netbox_scheduler import netbox_scheduler
 from app.core.kea_client import KeaClient
 from app.core.kea_scheduler import kea_scheduler
 from app.core.device_roles import parse_role_overrides, remap_netbox_roles
+from app.core.transports import parse_flag, transports
 from app.database import async_session_maker
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,9 @@ router = APIRouter()
 
 # Default settings
 DEFAULT_SETTINGS = {
+    # Agent connection methods. Off closes the method completely (see core/transports.py)
+    "container_agent_enabled": "true",
+    "mqtt_agent_enabled": "true",
     "mqtt_public_host": "",
     "mqtt_public_port": "1883",
     "github_enabled": "false",
@@ -89,9 +93,13 @@ DEFAULT_SETTINGS = {
 class PublicSettingsResponse(BaseModel):
     mqtt_public_host: str
     mqtt_public_port: str
+    container_agent_enabled: bool
+    mqtt_agent_enabled: bool
 
 
 class SettingsResponse(BaseModel):
+    container_agent_enabled: bool
+    mqtt_agent_enabled: bool
     mqtt_public_host: str
     mqtt_public_port: str
     github_enabled: bool
@@ -143,6 +151,8 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    container_agent_enabled: bool | None = None
+    mqtt_agent_enabled: bool | None = None
     mqtt_public_host: str | None = None
     mqtt_public_port: str | None = None
     github_enabled: bool | None = None
@@ -220,6 +230,8 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         visible_menus = []
 
     return SettingsResponse(
+        container_agent_enabled=parse_flag(g("container_agent_enabled")),
+        mqtt_agent_enabled=parse_flag(g("mqtt_agent_enabled")),
         mqtt_public_host=g("mqtt_public_host"),
         mqtt_public_port=g("mqtt_public_port"),
         github_enabled=g("github_enabled") == "true",
@@ -292,6 +304,8 @@ async def get_public_settings(
     return PublicSettingsResponse(
         mqtt_public_host=settings.get("mqtt_public_host", DEFAULT_SETTINGS["mqtt_public_host"]),
         mqtt_public_port=settings.get("mqtt_public_port", DEFAULT_SETTINGS["mqtt_public_port"]),
+        container_agent_enabled=parse_flag(settings.get("container_agent_enabled")),
+        mqtt_agent_enabled=parse_flag(settings.get("mqtt_agent_enabled")),
     )
 
 
@@ -312,6 +326,13 @@ async def update_settings(
     current_user: User = Depends(require_admin),
 ):
     """Update settings (requires admin)."""
+    transports_changed = False
+    for key in ("container_agent_enabled", "mqtt_agent_enabled"):
+        value = getattr(data, key)
+        if value is not None:
+            await set_setting(db, key, "true" if value else "false")
+            transports_changed = True
+
     if data.mqtt_public_host is not None:
         await set_setting(db, "mqtt_public_host", data.mqtt_public_host)
 
@@ -430,6 +451,24 @@ async def update_settings(
         await set_setting(db, "visible_menus", json.dumps(data.visible_menus))
 
     await db.commit()
+
+    # Open or close the agent connection methods now, not at the next restart
+    if transports_changed:
+        current = await get_all_settings(db)
+        done = await transports.apply(
+            container_agent=parse_flag(current.get("container_agent_enabled")),
+            mqtt_agent=parse_flag(current.get("mqtt_agent_enabled")),
+        )
+        await system_logger.warning(
+            category="settings",
+            message=(
+                f"Agent connection methods: container agent "
+                f"{'enabled' if transports.container_agent_enabled else 'disabled'}, MQTT agent "
+                f"{'enabled' if transports.mqtt_agent_enabled else 'disabled'}"
+            ),
+            details=done,
+            user_id=current_user.id if current_user else None,
+        )
 
     # A changed role mapping re-classifies every adopted NetBox device (manual roles untouched)
     if remap_roles:
