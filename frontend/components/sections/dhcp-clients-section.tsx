@@ -7,7 +7,7 @@ import { formatDistanceToNow } from "date-fns"
 import { api, type KeaDeviceDhcpClients } from "@/lib/api"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SectionError } from "@/components/section-error"
-import { RelayPorts, splitCircuit } from "@/components/kea/relay-ports"
+import { RelayPorts, onuLabel, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
 import { VendorClassBadge } from "@/components/kea/shared"
 
 /**
@@ -83,10 +83,14 @@ export function DhcpClientsSection({ deviceId, refreshKey }: { deviceId: number;
               <TableBody>
                 {data.leases.map((l) => {
                   const [port, vlan] = splitCircuit(l.circuit_id)
+                  const onu = parseOnuCircuit(l.circuit_id)
                   return (
                     <TableRow key={l.id}>
-                      <TableCell><code className="text-xs">{port ?? "—"}</code></TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{vlan ?? "—"}</TableCell>
+                      <TableCell title={onu ? l.circuit_id ?? undefined : undefined}>
+                        <code className="text-xs whitespace-nowrap">{onu ? onuLabel(onu) : port ?? "—"}</code>
+                        {onu && <div className="text-[11px] text-muted-foreground">{onu.serial} · {onu.onuMac}</div>}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{onu ? "—" : vlan ?? "—"}</TableCell>
                       <TableCell><code className="text-xs">{l.mac}</code></TableCell>
                       <TableCell><code className="text-xs">{l.ip_address}</code></TableCell>
                       <TableCell className="text-sm max-w-[200px] truncate" title={l.hostname ?? undefined}>{l.hostname || <span className="text-muted-foreground">—</span>}</TableCell>
