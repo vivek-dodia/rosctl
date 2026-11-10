@@ -89,6 +89,7 @@ Verified against the current code.
 - Put everything behind a TLS-terminating reverse proxy; expose only the frontend (and `/api` through it). Do not publish 8000, 5432, 1883 or 8083 to the internet.
 - Override `SECRET_KEY`, `ADMIN_PASSWORD` and `CORS_ORIGINS` in `docker-compose.override.yml` ([Deployment](deployment.md#production-overrides)). Generate `SECRET_KEY` with at least 32 random bytes and never rotate it without a plan to re-enter secrets.
 - Set `LOG_LEVEL=INFO` and rotate or disable `backend/rosctl.log`.
+- Switch off the agent connection methods you do not use (Settings → Agent Settings). With both off, the only inbound surface left is the authenticated REST API and the user WebSockets.
 - Enable broker authentication in `mqtt/nanomq.conf` and update the generated MQTT agent script accordingly.
 - Create a dedicated RouterOS user for rosctl with the narrowest group that still permits the API calls you use, and firewall the API and SSH ports to the controller IP (snippet in [Connection Modes](connection-modes.md#direct-mode)).
 - Review `/api/v1/settings/logs` (category `auth`, `device`, `staging`) periodically; it is the audit trail.

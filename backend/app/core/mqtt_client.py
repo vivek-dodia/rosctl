@@ -35,20 +35,30 @@ class MQTTClient:
         """Register a handler for a topic pattern."""
         self._message_handlers[topic_pattern] = handler
 
+    @property
+    def running(self) -> bool:
+        """True while the client loop exists (connected or trying to reconnect)."""
+        return self._task is not None and not self._task.done()
+
     async def start(self):
-        """Start the MQTT client and message loop."""
+        """Start the MQTT client and message loop. Does nothing if it is already running."""
+        if self.running:
+            return
         self._task = asyncio.create_task(self._run())
         logger.info("MQTT client task started")
 
     async def stop(self):
-        """Stop the MQTT client."""
+        """Stop the MQTT client and disconnect from the broker."""
         if self._task:
             self._task.cancel()
             try:
                 await self._task
             except asyncio.CancelledError:
                 pass
+            self._task = None
         self._connected = False
+        self._client = None
+        self._cancel_pending_commands()
         logger.info("MQTT client stopped")
 
     async def _run(self):

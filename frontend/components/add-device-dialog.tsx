@@ -1208,6 +1208,21 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
                 <div className="flex items-center justify-center py-16">
                   <Loader2 className="h-6 w-6 animate-spin text-foreground" />
                 </div>
+              ) : settings && !settings.mqtt_agent_enabled ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
+                  <p className="text-foreground font-medium mb-2">MQTT Agent Connections Disabled</p>
+                  <p className="text-muted-foreground text-sm mb-4">
+                    This connection method is switched off. Enable it under Settings, Agent Settings.
+                  </p>
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center gap-2 text-sm font-medium text-foreground hover:underline"
+                    onClick={() => onOpenChange(false)}
+                  >
+                    Open Settings
+                  </Link>
+                </div>
               ) : !brokerHost ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
@@ -1328,6 +1343,21 @@ export function AddDeviceDialog({ open, onOpenChange, onDeviceAdded }: AddDevice
               {!mqttDataLoaded ? (
                 <div className="flex items-center justify-center py-16">
                   <Loader2 className="h-6 w-6 animate-spin text-foreground" />
+                </div>
+              ) : settings && !settings.container_agent_enabled ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
+                  <p className="text-foreground font-medium mb-2">Container Agent Connections Disabled</p>
+                  <p className="text-muted-foreground text-sm mb-4">
+                    This connection method is switched off. Enable it under Settings, Agent Settings.
+                  </p>
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center gap-2 text-sm font-medium text-foreground hover:underline"
+                    onClick={() => onOpenChange(false)}
+                  >
+                    Open Settings
+                  </Link>
                 </div>
               ) : !brokerHost ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">

@@ -194,7 +194,7 @@ Backups are manual; there is no schedule.
 | GET | `/agent/ws/status` | A | Connected agent serials |
 | POST | `/agent/ws/send/{serial}?command_type=&command=` | A | Send `fetch` or `exec` to a connected agent (any other type is a 400); each call is logged with the user |
 
-The three device-token endpoints answer 401 when the token is missing, wrong, or the device has none. Tokens are compared in constant time.
+The three device-token endpoints answer 401 when the token is missing, wrong, or the device has none. Tokens are compared in constant time. They answer 403 while the `mqtt_agent_enabled` setting is off, and the WebSocket is closed with code 4403 while `container_agent_enabled` is off. Both settings are booleans on `GET`/`PUT /settings` and are also returned by `GET /settings/public`.
 
 The last two helper endpoints and the heartbeat/response endpoints have no authentication; see [Security](security.md#known-gaps).
 

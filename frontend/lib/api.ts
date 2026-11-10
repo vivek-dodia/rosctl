@@ -1283,9 +1283,14 @@ export interface BulkActionResponse {
 export interface PublicSettings {
   mqtt_public_host: string;
   mqtt_public_port: string;
+  container_agent_enabled: boolean;
+  mqtt_agent_enabled: boolean;
 }
 
 export interface Settings {
+  /** Agent connection methods; false closes the method completely on the server */
+  container_agent_enabled: boolean;
+  mqtt_agent_enabled: boolean;
   mqtt_public_host: string;
   mqtt_public_port: string;
   github_enabled: boolean;
@@ -1338,6 +1343,8 @@ export interface Settings {
 }
 
 export interface SettingsUpdate {
+  container_agent_enabled?: boolean;
+  mqtt_agent_enabled?: boolean;
   mqtt_public_host?: string;
   mqtt_public_port?: string;
   github_enabled?: boolean;

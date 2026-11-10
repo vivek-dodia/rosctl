@@ -70,6 +70,9 @@ export default function SettingsPage() {
   // MQTT settings state
   const [mqttHost, setMqttHost] = useState("")
   const [mqttPort, setMqttPort] = useState("1883")
+  // Agent connection methods (false = closed on the server)
+  const [containerAgentEnabled, setContainerAgentEnabled] = useState(true)
+  const [mqttAgentEnabled, setMqttAgentEnabled] = useState(true)
   const [settingsLoading, setSettingsLoading] = useState(true)
   const [settingsSaving, setSettingsSaving] = useState(false)
   const [settingsError, setSettingsError] = useState<string | null>(null)
@@ -221,6 +224,8 @@ export default function SettingsPage() {
       const settings = await api.getSettings()
       setMqttHost(settings.mqtt_public_host)
       setMqttPort(settings.mqtt_public_port)
+      setContainerAgentEnabled(settings.container_agent_enabled)
+      setMqttAgentEnabled(settings.mqtt_agent_enabled)
       setGithubEnabled(settings.github_enabled)
       setGithubRepo(settings.github_repo)
       setGithubTokenSet(settings.github_token_set)
@@ -286,6 +291,8 @@ export default function SettingsPage() {
       setSettingsError(null)
       setSettingsSaved(false)
       await api.updateSettings({
+        container_agent_enabled: containerAgentEnabled,
+        mqtt_agent_enabled: mqttAgentEnabled,
         mqtt_public_host: mqttHost,
         mqtt_public_port: mqttPort,
       })
@@ -828,7 +835,7 @@ export default function SettingsPage() {
                 <div>
                   <h2 className="text-lg font-medium">Agent Settings</h2>
                   <p className="text-sm text-muted-foreground">
-                    Configure MQTT broker address for agent-based devices
+                    Turn the agent connection methods on or off and set the broker address
                   </p>
                 </div>
                 <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${expandedSections.has('agent') ? 'rotate-180' : ''}`} />
@@ -840,7 +847,50 @@ export default function SettingsPage() {
                 </div>
               ) : (
                 <div className="bg-card rounded-lg border border-border p-4 space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <Label htmlFor="container-agent-enabled" className="text-sm font-medium">
+                          Container agent connections
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Off refuses the agent WebSocket and disconnects every connected container agent
+                        </p>
+                      </div>
+                      <input
+                        id="container-agent-enabled"
+                        type="checkbox"
+                        checked={containerAgentEnabled}
+                        onChange={(e) => setContainerAgentEnabled(e.target.checked)}
+                        className="h-5 w-5 shrink-0"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <Label htmlFor="mqtt-agent-enabled" className="text-sm font-medium">
+                          MQTT agent connections
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Off disconnects rosctl from the MQTT broker and rejects agent polls, heartbeats and responses
+                        </p>
+                      </div>
+                      <input
+                        id="mqtt-agent-enabled"
+                        type="checkbox"
+                        checked={mqttAgentEnabled}
+                        onChange={(e) => setMqttAgentEnabled(e.target.checked)}
+                        className="h-5 w-5 shrink-0"
+                      />
+                    </div>
+                    {(!containerAgentEnabled || !mqttAgentEnabled) && (
+                      <p className="text-xs text-muted-foreground">
+                        Applies when you save. Devices using a disabled method show as offline until it is enabled
+                        again; direct-mode devices are not affected.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2 border-t border-border pt-4">
                     <div className="space-y-2">
                       <Label htmlFor="mqtt-host">MQTT Broker Host</Label>
                       <div className="flex items-center gap-2">
