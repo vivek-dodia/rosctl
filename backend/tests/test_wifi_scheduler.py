@@ -1,7 +1,7 @@
 """WiFi collector helpers."""
 import pytest
 
-from app.core.wifi_scheduler import _int, _truthy, band_bucket
+from app.core.wifi_scheduler import WEAK_SIGNAL_DBM, _int, _truthy, band_bucket, signal_stats
 
 
 @pytest.mark.parametrize("band,bucket", [
@@ -22,3 +22,19 @@ def test_int_tolerates_routeros_suffixes():
     assert _int("-61") == -61
     assert _int("-61@HT20-8") == -61
     assert _int(None) is None and _int("") is None and _int("n/a") is None
+
+
+def test_signal_stats_mean_and_weak_count():
+    assert signal_stats([-50, -60, -80, -76]) == (-66, 2)
+    # Exactly at the threshold is not weak
+    assert signal_stats([WEAK_SIGNAL_DBM, WEAK_SIGNAL_DBM - 1]) == (-76, 1)
+
+
+def test_signal_stats_ignores_missing_and_bogus_readings():
+    assert signal_stats([None, -60, 0, -70]) == (-65, 0)
+
+
+def test_signal_stats_is_none_without_data():
+    # "No data" must not be stored as an average of zero or as zero weak clients
+    assert signal_stats([]) == (None, None)
+    assert signal_stats([None, None]) == (None, None)

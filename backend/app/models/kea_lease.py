@@ -91,3 +91,6 @@ class WifiApSample(Base):
     clients_2g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     clients_5g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     clients_6g: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Signal quality at sample time: mean client signal (dBm) and how many were below the weak threshold
+    signal_avg: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clients_weak: Mapped[int | None] = mapped_column(Integer, nullable=True)

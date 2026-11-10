@@ -86,6 +86,8 @@ class WifiHistoryPoint(BaseModel):
     clients_2g: int | None
     clients_5g: int | None
     clients_6g: int | None
+    signal_avg: int | None = None    # mean client signal in the bucket (dBm); None before this was collected
+    clients_weak: int | None = None  # most clients below -75 dBm seen in the bucket
 
 
 class WifiHistoryResponse(BaseModel):

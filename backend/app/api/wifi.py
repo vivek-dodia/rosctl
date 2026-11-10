@@ -459,6 +459,8 @@ async def get_wifi_history(
             func.max(WifiApSample.clients_2g).cast(Integer),
             func.max(WifiApSample.clients_5g).cast(Integer),
             func.max(WifiApSample.clients_6g).cast(Integer),
+            func.round(func.avg(WifiApSample.signal_avg)).cast(Integer),
+            func.max(WifiApSample.clients_weak).cast(Integer),
         )
         .where(WifiApSample.device_id == device_id, WifiApSample.sampled_at >= since)
         .group_by(bucket)
@@ -467,8 +469,11 @@ async def get_wifi_history(
     return WifiHistoryResponse(
         range=range, bucket_seconds=step, since=since, first_sample_at=first,
         points=[
-            WifiHistoryPoint(t=t, clients=int(c or 0), authorized=int(a or 0), clients_2g=g2, clients_5g=g5, clients_6g=g6)
-            for t, c, a, g2, g5, g6 in rows
+            WifiHistoryPoint(
+                t=t, clients=int(c or 0), authorized=int(a or 0), clients_2g=g2, clients_5g=g5, clients_6g=g6,
+                signal_avg=sig, clients_weak=weak,
+            )
+            for t, c, a, g2, g5, g6, sig, weak in rows
         ],
     )
 

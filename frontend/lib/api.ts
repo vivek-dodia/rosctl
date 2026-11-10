@@ -1563,6 +1563,10 @@ export interface WifiHistoryPoint {
   clients_2g: number | null;
   clients_5g: number | null;
   clients_6g: number | null;
+  /** Mean client signal in the bucket (dBm); null for samples taken before it was collected */
+  signal_avg: number | null;
+  /** Most clients below -75 dBm seen in the bucket */
+  clients_weak: number | null;
 }
 
 export interface WifiHistoryResponse {

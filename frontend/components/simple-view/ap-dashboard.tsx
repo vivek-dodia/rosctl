@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ApClientsChart } from "@/components/simple-view/ap-clients-chart"
+import { ApWifiHealth } from "@/components/simple-view/ap-wifi-health"
 import {
   Loader2, Wifi, WifiOff, Globe, Users, Cpu, Activity, Lock, Unlock, Shield,
   ArrowUpCircle, Terminal as TerminalIcon, SlidersHorizontal, Thermometer, Clock,
@@ -178,6 +179,9 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 // ---------------------------------------------------------------------------
 // dashboard
 // ---------------------------------------------------------------------------
+
+// Stable reference so the health card does not recompute while the summary is still loading
+const EMPTY_CLIENTS: WifiClient[] = []
 
 export function ApDashboard({ device, refreshKey, onOpenAdvanced }: ApDashboardProps) {
   const [wifi, setWifi] = useState<WifiSummary | null>(null)
@@ -431,6 +435,9 @@ export function ApDashboard({ device, refreshKey, onOpenAdvanced }: ApDashboardP
           )}
         </Card>
       </div>
+
+      {/* Signal quality of the connected devices right now */}
+      <ApWifiHealth clients={wifi?.clients ?? EMPTY_CLIENTS} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Connected devices */}
