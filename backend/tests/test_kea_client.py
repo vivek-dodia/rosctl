@@ -30,6 +30,24 @@ class TestParseRelayAgentInfo:
         ctx = {"ISC": {"relay-agent-info": {"sub-options": "0x" + "01" + "04" + "00010203" + "02" + "02" + "4142"}}}
         assert parse_relay_agent_info(ctx) == ("0x00010203", "AB", "0x01040001020302024142")
 
+    def test_typed_header_is_dropped(self):
+        # OLT: circuit-id = type 2, 54 bytes of text (PON-ONU id-OLT MAC-ONU MAC-ONU serial);
+        # remote-id = type 0, 6 bytes (the OLT's MAC)
+        text = "1-10-5c-e9-31-c6-75-3c-F0-A7-31-A1-19-DA-TPLG-31A119DA"
+        circuit_tlv = "0138" + "0236" + text.encode().hex()
+        remote_tlv = "0208" + "0006" + "5ce931c6753c"
+        circuit, remote, _ = parse_relay_agent_info({"ISC": {"relay-agent-info": {"sub-options": "0x" + circuit_tlv + remote_tlv}}})
+        assert circuit == text
+        assert remote == "5c:e9:31:c6:75:3c"
+        assert normalize_mac(remote) == "5C:E9:31:C6:75:3C"
+
+    def test_six_binary_bytes_are_a_mac(self):
+        ctx = {"ISC": {"relay-agent-info": {"sub-options": "0x" + "0104" + "00010001" + "0206" + "5ce931c6753c"}}}
+        assert parse_relay_agent_info(ctx)[:2] == ("0x00010001", "5c:e9:31:c6:75:3c")
+        # circuit-id that is itself a MAC
+        ctx = {"ISC": {"relay-agent-info": {"sub-options": "0x" + "0106" + "789a18b64a9a" + "0206" + "e4fac4b25ff4"}}}
+        assert parse_relay_agent_info(ctx)[:2] == ("78:9a:18:b6:4a:9a", "e4:fa:c4:b2:5f:f4")
+
     def test_truncated_blob_does_not_raise(self):
         ctx = {"ISC": {"relay-agent-info": {"sub-options": "0x010F7366"}}}
         circuit, remote, raw = parse_relay_agent_info(ctx)
