@@ -26,6 +26,9 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | Dashboard role filter with fleet composition chips | ✅ |
 | Kea DHCP integration: addresses for NetBox access points without a primary IP, lease-following for adopted APs, hostname-pattern discovery for non-NetBox hosts | ✅ (pending test against production Kea) |
 | Kea DHCP Leases page: per-site CGNAT prefix usage from NetBox prefixes × Kea leases | ✅ basic version (usage only) |
+| Server-side enforcement of `staging_enabled` and permission-set `*:write` actions on `/resource` and staging | ✅ |
+| Authenticated agent relay, device-token checks on the device-side HTTP endpoints, authenticated MAC vendor and permission catalog endpoints | ✅ |
+| RouterOS API session reuse for read paths | ✅ |
 
 ## Planned
 
@@ -57,10 +60,8 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 
 ### Backend
 
-- Enforce `staging_enabled` and permission-set `*:write` actions server-side
-- Authenticate the agent helper and device-side endpoints (see [Security → Known gaps](security.md#known-gaps))
 - Conflict detection for staged changes (`original_state` is stored; comparison is not implemented)
-- RouterOS connection reuse and moving blocking API calls off the event loop
+- Extend RouterOS session reuse beyond `/command` and interface traffic (WiFi summary, schedulers); move the remaining blocking API calls (`/resource`, reboot, package operations) off the event loop
 - Prune `device_commands`; use or drop `audit_logs`
 - Log rotation for `rosctl.log`
 - Scheduled backups and config diffs

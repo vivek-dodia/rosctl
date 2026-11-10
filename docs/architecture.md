@@ -42,7 +42,7 @@ rosctl is a RouterOS fleet controller. A FastAPI backend and a Next.js frontend 
 |-----------|------------|-------|
 | Backend | FastAPI 0.115+, Uvicorn, Python 3.12 | Single process; all background services are in-process singletons |
 | Database | PostgreSQL 16, SQLAlchemy 2.0 async, asyncpg, Alembic | Pool size 10, max overflow 5, 30-min recycle, pre-ping |
-| RouterOS API | `RouterOS-api` (Python) | A new connection is opened per request; no backend-side pooling |
+| RouterOS API | `RouterOS-api` (Python) | Reads through `/command` and the interface traffic endpoint reuse idle sessions from `core/routeros_pool.py` (up to 4 idle per device, closed after 30 s idle, one retry on a fresh session if a reused one is dead). Writes, connection tests and the schedulers open their own connection per call |
 | SSH | asyncssh | Terminal proxy, config export (`/export`), RoMON discovery and chaining |
 | MQTT client | aiomqtt | Subscribes to registration, heartbeat and response topics; reconnects every 5s |
 | SNMP | pysnmp-lextudio | Optional health checks; a single module-level `SnmpEngine` is reused |

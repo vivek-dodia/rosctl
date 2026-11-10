@@ -42,6 +42,7 @@ from app.core.health_scheduler import health_scheduler
 from app.core.netbox_scheduler import netbox_scheduler
 from app.core.kea_scheduler import kea_scheduler
 from app.core.wifi_scheduler import wifi_scheduler
+from app.core.routeros_pool import routeros_pool
 from app.core.rate_limiter import limiter, ws_rate_limiter
 
 config = get_settings()
@@ -191,9 +192,12 @@ async def lifespan(app: FastAPI):
     ws_rate_limiter.start_cleanup_task()
     logger.info("WebSocket rate limiter started")
 
+    await routeros_pool.start()
+
     yield
 
     # Shutdown
+    await routeros_pool.stop()
     ws_rate_limiter.stop_cleanup_task()
     logger.info("WebSocket rate limiter stopped")
     await netbox_scheduler.stop()

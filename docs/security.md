@@ -35,9 +35,15 @@ Three roles (`superuser`, `admin`, `viewer`) plus optional permission sets with 
 | `backup:create`, `backup:delete`, `backup:github` | backups |
 | `terminal` | direct-mode and RoMON terminal WebSockets |
 | Non-viewer | agent terminal WebSocket |
-| Any authenticated user | `/command`, `/resource`, RoMON discover, staging a change, reading everything |
+| The resource's `*:write` action | `/resource` and staging a change (see below) |
+| Device staging flag | `/resource` answers 409 while `staging_enabled` is set on the device, for every role |
+| Role `admin`+ | agent relay (`/agent/ws/status`, `/agent/ws/send`), `POST /mac-vendor/update` |
+| Device token | `/agent/poll`, `/agent/heartbeat`, `/agent/response` |
+| Any authenticated user | `/command` (read-only), RoMON discover, MAC vendor lookups, the permission catalog, reading everything |
 
-The per-section `*:write` actions (`vlans:write`, `bridge-ports:write`, …), `backup:download` and `system-reboot` exist in the catalog but are **not** checked by the backend. The frontend uses `canWrite()` to show or hide controls, so a permission set restricts the UI, not the API. Similarly, a device's `staging_enabled` flag is honoured by the frontend; `POST /devices/{id}/resource` writes immediately for any authenticated user.
+Every writable resource path maps to one `*:write` action in `RESOURCE_WRITE_ACTIONS` (`core/permissions.py`), for example `/interface/vlan` → `vlans:write` and `/ip/firewall/filter` → `ip-firewall:write`. `POST /devices/{id}/resource` and `POST /devices/{id}/staging/changes` both call `User.can_write()` with that action, so viewers cannot write or propose changes, and a permission set limits a user to its actions at the API, not only in the UI. A path without a mapping is refused. While a device has `staging_enabled`, direct `/resource` writes are refused with 409 and the change has to be staged, approved and executed.
+
+Still not checked by the backend: `backup:download` and `system-reboot` (reboot, shutdown, DNS flush and package operations require role `admin`+ instead), and the catalog actions for sections whose resources are not writable through `/resource` yet.
 
 ## Configuration write guards
 
@@ -69,23 +75,20 @@ See [API Reference](api.md#rate-limits). REST limits are per IP via slowapi; Web
 
 Verified against the current code.
 
-1. **Unauthenticated agent helper endpoints.** `GET /api/v1/agent/ws/status` lists connected agents and `POST /api/v1/agent/ws/send/{serial}` sends an arbitrary `exec` or `fetch` to any connected container agent, with no authentication. Block these at the reverse proxy until they are protected.
-2. **Unauthenticated device-side endpoints.** `POST /agent/heartbeat/{serial}` and `POST /agent/response/{serial}` accept a `token` but do not verify it. `GET /agent/poll/{serial}` verifies the token only if the device has one. `POST /enrollment/validate` and all `/mac-vendor/*` endpoints (including `POST /update`, which downloads from IEEE) are open.
-3. **Staging is advisory at the API level.** See [Authorization](#what-is-enforced-server-side).
-4. **Permission-set `*:write` actions are UI-only.** A viewer with a permission set can still call `/resource` directly.
-5. **Secrets in query strings.** Enrollment keys and device tokens travel in WebSocket query parameters and the MQTT agent's poll URL, so they appear in proxy and access logs.
-6. **Anonymous MQTT.** `mqtt/nanomq.conf` sets `allow_anonymous = true` with no ACLs or TLS. Anyone who can reach port 1883 can publish heartbeats or registrations for any serial.
-7. **MQTT agent script executes arbitrary commands.** `cli` and `script` command types run through `:execute`. Combined with (1) and (6), protect the controller's network perimeter.
-8. **Development defaults in `docker-compose.yml`.** `SECRET_KEY=dev-secret-key-change-in-production`, `ADMIN_PASSWORD=admin`, Postgres `rosctl/rosctl` exposed on host port 5432, `LOG_LEVEL=DEBUG`.
-9. **Minimum password length is 4.**
-10. **Agent API user is created with `group=full`** by the generated setup scripts and the agent README.
+1. **`POST /enrollment/validate` is unauthenticated** because an agent has no credentials before adoption. It is rate limited to 10 requests per minute per IP and no longer counts against a key's `max_uses`, but it still tells a caller whether a key is valid.
+2. **Staging execute does not repeat the serial check** that `/resource` performs before writing.
+3. **Secrets in query strings.** Enrollment keys and device tokens travel in WebSocket query parameters and the MQTT agent's poll URL, so they appear in proxy and access logs.
+4. **Anonymous MQTT.** `mqtt/nanomq.conf` sets `allow_anonymous = true` with no ACLs or TLS. Anyone who can reach port 1883 can publish heartbeats or registrations for any serial.
+5. **MQTT agent script executes arbitrary commands.** `cli` and `script` command types run through `:execute`. Combined with (4), protect the controller's network perimeter.
+6. **Development defaults in `docker-compose.yml`.** `SECRET_KEY=dev-secret-key-change-in-production`, `ADMIN_PASSWORD=admin`, Postgres `rosctl/rosctl` exposed on host port 5432, `LOG_LEVEL=DEBUG`.
+7. **Minimum password length is 8** for new and changed passwords, with no complexity rule; existing shorter passwords keep working until changed.
+8. **Agent API user is created with `group=full`** by the generated setup scripts and the agent README.
 
 ## Hardening checklist
 
 - Put everything behind a TLS-terminating reverse proxy; expose only the frontend (and `/api` through it). Do not publish 8000, 5432, 1883 or 8083 to the internet.
 - Override `SECRET_KEY`, `ADMIN_PASSWORD` and `CORS_ORIGINS` in `docker-compose.override.yml` ([Deployment](deployment.md#production-overrides)). Generate `SECRET_KEY` with at least 32 random bytes and never rotate it without a plan to re-enter secrets.
 - Set `LOG_LEVEL=INFO` and rotate or disable `backend/rosctl.log`.
-- Deny `/api/v1/agent/ws/status` and `/api/v1/agent/ws/send/` at the proxy.
 - Enable broker authentication in `mqtt/nanomq.conf` and update the generated MQTT agent script accordingly.
 - Create a dedicated RouterOS user for rosctl with the narrowest group that still permits the API calls you use, and firewall the API and SSH ports to the controller IP (snippet in [Connection Modes](connection-modes.md#direct-mode)).
 - Review `/api/v1/settings/logs` (category `auth`, `device`, `staging`) periodically; it is the audit trail.

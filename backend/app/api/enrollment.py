@@ -791,7 +791,9 @@ class ValidateEnrollmentResponse(BaseModel):
 
 
 @router.post("/validate", response_model=ValidateEnrollmentResponse)
+@limiter.limit(RATE_LIMITS["enrollment_validate"])
 async def validate_enrollment(
+    request: Request,
     data: ValidateEnrollmentRequest,
     db: AsyncSession = Depends(get_db),
 ):
@@ -821,10 +823,9 @@ async def validate_enrollment(
             message="Enrollment key usage limit reached"
         )
 
-    # Increment usage
-    key.uses += 1
-    await db.commit()
-
+    # Checking a key is not a use of it: only a registration counts against max_uses
+    # (the agent WebSocket handler increments it). Counting here let any unauthenticated
+    # caller exhaust a key.
     return ValidateEnrollmentResponse(
         valid=True,
         org_id=key.org_id,

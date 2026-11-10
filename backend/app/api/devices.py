@@ -16,6 +16,8 @@ from app.core.security import encrypt_credential, decrypt_credential
 from app.core.kea_client import normalize_mac
 from app.core.device_roles import apply_inferred_role
 from app.core.rate_limiter import limiter, RATE_LIMITS
+from app.core.permissions import user_may_write_resource
+from app.core.routeros_pool import device_pool_key, routeros_pool
 from app.models import Device, DeviceCommand, CommandStatus, Site
 from app.models.credential import CredentialSet
 from app.schemas import (
@@ -1168,12 +1170,14 @@ async def execute_command(
     if device.connection_mode == "agent":
         return await execute_agent_fetch(device, resource_path, db)
 
+    pool_key = device_pool_key(device)
+
     def _execute_command_sync():
-        connection = get_api_connection(device)
-        api = connection.get_api()
-        resource = api.get_resource(resource_path)
-        data = resource.get()
-        connection.disconnect()
+        # Read-only (print) path: reuse a pooled session instead of logging in per request
+        data = routeros_pool.run_read(
+            pool_key, lambda: get_api_connection(device),
+            lambda api: api.get_resource(resource_path).get(),
+        )
         # Normalize keys in thread to avoid blocking event loop
         result_data = []
         for item in data:
@@ -1339,6 +1343,21 @@ async def execute_resource_action(
                 success=False,
                 error=f"ID is required for {action_request.action} action",
             )
+
+    # Permission: viewers cannot write, and a permission set limits writes to its actions
+    allowed, required_action = user_may_write_resource(current_user, resource_path)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Permission denied: {required_action or 'write access'} required",
+        )
+
+    # Staging: when it is on for the device, changes must go through review
+    if device.staging_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Staging is enabled for this device: stage the change for approval instead of writing directly",
+        )
 
     # Agent mode not supported for write operations yet
     if device.connection_mode == "agent":
@@ -1630,14 +1649,13 @@ async def get_interface_traffic(
 
     # Direct API connection for non-agent devices
     try:
-        connection = get_api_connection(device)
-        api = connection.get_api()
-
-        # Get interface statistics - includes rx-byte, tx-byte, etc.
-        resource = api.get_resource("/interface")
-        interfaces = resource.get()
-
-        connection.disconnect()
+        # Interface statistics (rx-byte, tx-byte, ...). Polled every few seconds by the
+        # traffic charts, so it runs off the event loop on a pooled session.
+        pool_key = device_pool_key(device)
+        interfaces = await asyncio.to_thread(
+            routeros_pool.run_read, pool_key, lambda: get_api_connection(device),
+            lambda api: api.get_resource("/interface").get(),
+        )
 
         # Find the specific interface
         target_interface = None

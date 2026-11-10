@@ -3,6 +3,10 @@ from enum import Enum
 from uuid import UUID
 from pydantic import BaseModel, Field
 
+# Applies to new and changed passwords only; login does not enforce it, so existing
+# shorter passwords keep working until they are next changed.
+MIN_PASSWORD_LENGTH = 8
+
 
 class UserRoleEnum(str, Enum):
     """User roles matching backend UserRole."""
@@ -17,20 +21,20 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: str = Field(..., min_length=4)
+    password: str = Field(..., min_length=MIN_PASSWORD_LENGTH)
     role: UserRoleEnum = UserRoleEnum.VIEWER
 
 
 class UserCreateByAdmin(UserBase):
     """Schema for admin creating users - allows setting role."""
-    password: str = Field(..., min_length=4)
+    password: str = Field(..., min_length=MIN_PASSWORD_LENGTH)
     role: UserRoleEnum = UserRoleEnum.VIEWER
 
 
 class UserUpdate(BaseModel):
     username: str | None = Field(default=None, min_length=3, max_length=100)
     email: str | None = None
-    password: str | None = Field(default=None, min_length=4)
+    password: str | None = Field(default=None, min_length=MIN_PASSWORD_LENGTH)
     role: UserRoleEnum | None = None
     is_active: bool | None = None
     permission_set_id: int | None = None  # Set to 0 or explicit None to clear

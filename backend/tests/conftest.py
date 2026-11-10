@@ -7,6 +7,8 @@ import os
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
+# A developer .env may switch authentication off; the security tests need it on
+os.environ["AUTH_DISABLED"] = "false"
 
 import pytest  # noqa: E402
 

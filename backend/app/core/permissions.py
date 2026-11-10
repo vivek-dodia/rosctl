@@ -15,6 +15,7 @@ AVAILABLE_ACTIONS = {
     # =========================================================================
     # NETWORK
     # =========================================================================
+    "interfaces:write": "Manage interfaces (enable/disable, edit)",
     "vlans:write": "Manage VLANs (add/edit/delete)",
     "bonding:write": "Manage bonding interfaces",
     "tunnels:write": "Manage tunnels",
@@ -141,6 +142,7 @@ AVAILABLE_ACTIONS = {
 # Group actions by category for UI display
 ACTION_CATEGORIES = {
     "Network": [
+        "interfaces:write",
         "vlans:write",
         "bonding:write",
         "tunnels:write",
@@ -229,6 +231,60 @@ ACTION_CATEGORIES = {
         "device:delete",
     ],
 }
+
+
+# Which permission action guards writes to each RouterOS resource path accepted by
+# POST /devices/{id}/resource and by staging. Every writable path must appear here:
+# an unmapped path is refused rather than silently allowed (tests enforce the mapping
+# stays complete).
+RESOURCE_WRITE_ACTIONS = {
+    "/interface": "interfaces:write",
+    "/interface/vlan": "vlans:write",
+    "/interface/bridge": "bridge:write",
+    "/interface/bridge/port": "bridge-ports:write",
+    "/interface/bridge/vlan": "bridge-vlans:write",
+    "/interface/bonding": "bonding:write",
+    "/interface/list": "interface-lists:write",
+    "/interface/list/member": "interface-lists:write",
+    "/ip/address": "ip-addresses:write",
+    "/ip/route": "ip-routes:write",
+    "/ip/pool": "ip-pools:write",
+    "/ip/firewall/filter": "ip-firewall:write",
+    "/ip/firewall/nat": "firewall-nat:write",
+    "/ip/firewall/mangle": "firewall-mangle:write",
+    "/ip/firewall/raw": "firewall-raw:write",
+    "/ip/firewall/address-list": "firewall-address-lists:write",
+    "/ip/dns/static": "ip-dns:write",
+    "/ip/dhcp-server": "ip-dhcp-server:write",
+    "/ip/dhcp-server/network": "dhcp-networks:write",
+    "/ip/dhcp-server/lease": "dhcp-leases:write",
+    "/queue/simple": "queues:write",
+    "/queue/tree": "queues:write",
+    "/system/scheduler": "system-scheduler:write",
+    "/system/script": "system-scripts:write",
+    "/ppp/secret": "ppp-secrets:write",
+    "/ppp/profile": "ppp-profiles:write",
+    "/ip/traffic-flow/target": "traffic-flow:write",
+    "/tool/netwatch": "netwatch:write",
+}
+
+
+def resource_write_action(resource_path: str) -> str | None:
+    """The permission action required to write to a resource path, or None if unmapped."""
+    return RESOURCE_WRITE_ACTIONS.get(resource_path.strip())
+
+
+def user_may_write_resource(user, resource_path: str) -> tuple[bool, str | None]:
+    """Whether `user` may write to `resource_path`; returns (allowed, required_action).
+
+    `user` is None only when AUTH_DISABLED is set, which bypasses every check.
+    """
+    if user is None:
+        return True, None
+    action = resource_write_action(resource_path)
+    if action is None:
+        return False, None
+    return user.can_write(action), action
 
 
 def get_action_description(action: str) -> str:
