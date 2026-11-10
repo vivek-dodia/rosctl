@@ -51,14 +51,31 @@ _RELAY_SUBOPT_CIRCUIT_ID = 1
 _RELAY_SUBOPT_REMOTE_ID = 2
 
 
+def _printable(raw: bytes) -> str | None:
+    if raw and all(32 <= b < 127 for b in raw):
+        return raw.decode("ascii")
+    return None
+
+
 def _decode_relay_value(raw: bytes) -> str:
-    """Relay agents usually send printable ASCII (port names, MAC strings); otherwise keep hex."""
-    try:
-        text = raw.decode("ascii")
-    except UnicodeDecodeError:
-        return "0x" + raw.hex()
-    if text and all(32 <= ord(ch) < 127 for ch in text):
+    """
+    Relay agents usually send printable ASCII (port names, MAC strings); otherwise keep hex.
+
+    Some relays (OLTs, Cisco-style switches) wrap the value in a type + length header of its own:
+    ``02 36 "1-10-5c-e9-…"`` is type 2 (string), 54 bytes; ``00 06 <mac>`` is type 0, 6 bytes.
+    The header is dropped when its length byte accounts for exactly the rest of the value.
+    Six binary bytes read as a MAC address (the relay's own, or the ONU/CPE a circuit-id names).
+    """
+    text = _printable(raw)
+    if text is not None:
         return text
+    if len(raw) > 2 and raw[0] <= 2 and raw[1] == len(raw) - 2:
+        raw = raw[2:]
+        text = _printable(raw)
+        if text is not None:
+            return text
+    if len(raw) == 6:
+        return ":".join(f"{b:02x}" for b in raw)
     return "0x" + raw.hex()
 
 
