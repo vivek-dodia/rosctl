@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 const RANGES: { key: KeaHistoryRange; label: string }[] = [
   { key: "24h", label: "24h" }, { key: "7d", label: "7 days" }, { key: "30d", label: "30 days" }, { key: "90d", label: "90 days" },
 ]
-const COLORS = { total: "hsl(221, 83%, 53%)", g2: "hsl(32, 95%, 50%)", g5: "hsl(142, 76%, 36%)", g6: "hsl(280, 70%, 55%)" }
+const COLORS = { total: "hsl(221, 83%, 53%)", g2: "hsl(32, 95%, 50%)", g5: "hsl(142, 76%, 36%)", g6: "hsl(280, 70%, 55%)", weak: "hsl(0, 72%, 51%)" }
 
 function tick(range: KeaHistoryRange) {
   return (v: string) => {
@@ -32,6 +32,8 @@ function ChartTooltip({ active, payload, range }: { active?: boolean; payload?: 
       {p.clients_2g != null && <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.g2 }} />2.4 GHz <span className="ml-auto tabular-nums">{p.clients_2g}</span></div>}
       {p.clients_5g != null && <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.g5 }} />5 GHz <span className="ml-auto tabular-nums">{p.clients_5g}</span></div>}
       {p.clients_6g != null && p.clients_6g > 0 && <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.g6 }} />6 GHz <span className="ml-auto tabular-nums">{p.clients_6g}</span></div>}
+      {p.clients_weak != null && p.clients_weak > 0 && <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.weak }} />Weak signal <span className="ml-auto tabular-nums">{p.clients_weak}</span></div>}
+      {p.signal_avg != null && <div className="text-muted-foreground">average signal {p.signal_avg} dBm</div>}
       {p.authorized !== p.clients && <div className="text-muted-foreground">{p.authorized} authorized</div>}
     </div>
   )
@@ -58,6 +60,9 @@ export function ApClientsChart({ deviceId }: { deviceId: number }) {
   const points = data?.points ?? []
   const peak = points.reduce((m, p) => Math.max(m, p.clients), 0)
   const has6g = points.some((p) => (p.clients_6g ?? 0) > 0)
+  // Signal data exists only for samples taken after the collector started recording it
+  const hasWeak = points.some((p) => (p.clients_weak ?? 0) > 0)
+  const peakWeak = points.reduce((m, p) => Math.max(m, p.clients_weak ?? 0), 0)
 
   return (
     <div className="bg-card rounded-lg border border-border">
@@ -67,6 +72,7 @@ export function ApClientsChart({ deviceId }: { deviceId: number }) {
           <p className="text-xs text-muted-foreground">
             {data?.first_sample_at ? `Collecting since ${formatDistanceToNow(new Date(data.first_sample_at), { addSuffix: true })}` : "No history yet"}
             {points.length > 0 ? ` · peak ${peak}` : ""}
+            {hasWeak ? ` · up to ${peakWeak} with weak signal` : ""}
           </p>
         </div>
         <div className="flex items-center bg-secondary rounded-lg p-0.5">
@@ -109,6 +115,7 @@ export function ApClientsChart({ deviceId }: { deviceId: number }) {
               <Area type="monotone" dataKey="clients_2g" stroke={COLORS.g2} strokeWidth={1} fill="none" isAnimationActive={false} />
               <Area type="monotone" dataKey="clients_5g" stroke={COLORS.g5} strokeWidth={1} fill="none" isAnimationActive={false} />
               {has6g && <Area type="monotone" dataKey="clients_6g" stroke={COLORS.g6} strokeWidth={1} fill="none" isAnimationActive={false} />}
+              {hasWeak && <Area type="monotone" dataKey="clients_weak" stroke={COLORS.weak} strokeWidth={1} strokeDasharray="4 3" fill="none" connectNulls isAnimationActive={false} />}
             </AreaChart>
           </ResponsiveContainer>
         )}
@@ -118,6 +125,7 @@ export function ApClientsChart({ deviceId }: { deviceId: number }) {
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.g2 }} />2.4 GHz</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.g5 }} />5 GHz</span>
         {has6g && <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.g6 }} />6 GHz</span>}
+        {hasWeak && <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: COLORS.weak }} />Weak signal</span>}
       </div>
     </div>
   )

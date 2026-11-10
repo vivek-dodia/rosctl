@@ -29,6 +29,8 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | Server-side enforcement of `staging_enabled` and permission-set `*:write` actions on `/resource` and staging | ✅ |
 | Authenticated agent relay, device-token checks on the device-side HTTP endpoints, authenticated MAC vendor and permission catalog endpoints | ✅ |
 | RouterOS API session reuse for read paths | ✅ |
+| Settings switches that close the container-agent and MQTT-agent connection methods | ✅ |
+| WiFi health on the access point Simple view: signal distribution, per-band averages, weak and stuck clients, weak-signal trend | ✅ |
 
 ## Planned
 

@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `029`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`, `031` adds `devices.netbox_status`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `032`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`, `031` adds `devices.netbox_status`, `032` adds signal columns to `wifi_ap_samples`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 
@@ -165,7 +165,7 @@ Every active IPv4 lease as last seen in Kea, keyed by `(mac, ip_address)` (uniqu
 
 ## wifi_ap_samples
 
-One row per access point per WiFi collector run (every `wifi_collect_interval` minutes, default 5), for the "connected devices over time" chart on the AP's Simple view: `device_id` (FK `devices`, CASCADE), `sampled_at`, `clients`, `authorized`, `clients_2g` / `clients_5g` / `clients_6g` (from the registration table's `band`). Purged after 90 days.
+One row per access point per WiFi collector run (every `wifi_collect_interval` minutes, default 5), for the "connected devices over time" chart on the AP's Simple view: `device_id` (FK `devices`, CASCADE), `sampled_at`, `clients`, `authorized`, `clients_2g` / `clients_5g` / `clients_6g` (from the registration table's `band`), `signal_avg` (mean client signal in dBm) and `clients_weak` (clients below -75 dBm). The two signal columns are null when no client reported a signal and on rows written before migration `032`. Purged after 90 days.
 
 `devices.interface_macs` (JSON list of upper-case MACs from `/interface`) is refreshed by the device-info fetch and by the WiFi collector, so option-82 remote-ids and registration-table entries can be mapped back to the switch or AP they came from.
 

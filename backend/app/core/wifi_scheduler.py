@@ -64,6 +64,22 @@ def _int(value) -> int | None:
         return None
 
 
+# A client below this is at the edge of the cell: low rates, retries, and it drags airtime
+# for everyone else. Same threshold the AP page uses for "weak".
+WEAK_SIGNAL_DBM = -75
+
+
+def signal_stats(signals: list[int | None]) -> tuple[int | None, int | None]:
+    """(mean signal in dBm, clients below WEAK_SIGNAL_DBM) over the clients that report a signal.
+
+    Both are None when no client reports one, so "no data" is not stored as "all good".
+    """
+    known = [s for s in signals if s is not None and s < 0]
+    if not known:
+        return None, None
+    return round(sum(known) / len(known)), sum(1 for s in known if s < WEAK_SIGNAL_DBM)
+
+
 def _read_ap_sync(device: Device, password: str) -> dict:
     """Worker thread: registration table and interface MACs over one API connection."""
     connection = routeros_api.RouterOsApiPool(
@@ -248,9 +264,11 @@ class WifiScheduler:
                     stamped = await session.execute(stamp, params)
                     result["leases_updated"] += max(stamped.rowcount or 0, 0)  # -1 = driver gives no count for executemany
 
+                signal_avg, clients_weak = signal_stats([_int(row.get("signal")) for row in clients])
                 session.add(WifiApSample(
                     device_id=ap.id, sampled_at=now, clients=len(clients), authorized=authorized,
                     clients_2g=per_band["2g"], clients_5g=per_band["5g"], clients_6g=per_band["6g"],
+                    signal_avg=signal_avg, clients_weak=clients_weak,
                 ))
 
             await session.execute(
