@@ -15,6 +15,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { SectionError } from "@/components/section-error"
 import { MacAddress } from "@/components/mac-address"
 import { roleLabel } from "@/lib/device-roles"
+import { circuitShort } from "@/components/kea/relay-ports"
 
 /**
  * Simplified, consumer-style dashboard for access points and CPEs.
@@ -474,7 +475,7 @@ export function ApDashboard({ device, refreshKey, onOpenAdvanced }: ApDashboardP
                           {ip && <span className="font-mono">{ip} · </span>}
                           {c.vendor && !c.lease_device_id && <span>{c.vendor} · </span>}
                           {bandShort(c.band)}{c.interface ? ` · ${c.interface}` : ""}
-                          {c.circuit_id && <span title="DHCP option 82: relay port"> · port {c.circuit_id}</span>}
+                          {c.circuit_id && <span title={`DHCP option 82: relay port ${c.circuit_id}`}> · {circuitShort(c.circuit_id)}</span>}
                         </div>
                       </div>
                     </div>

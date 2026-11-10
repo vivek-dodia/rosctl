@@ -9,18 +9,42 @@ import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MISPLACED_HINT, MISPLACED_LABEL, VendorClassBadge } from "@/components/kea/shared"
+import { onuLabel, parseOnuCircuit } from "@/components/kea/relay-ports"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
 
 function toCsv(rows: KeaLease[]): string {
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
-  const header = ["mac", "ip_address", "hostname", "vendor", "vendor_class", "circuit_id", "remote_id", "prefix", "site", "kea_subnet_id", "active", "first_seen", "last_seen", "expires_at", "device_id"]
-  const lines = rows.map((l) => [
-    l.mac, l.ip_address, l.hostname, l.vendor, l.vendor_class, l.circuit_id, l.remote_id, l.prefix, l.site_name, l.kea_subnet_id,
-    l.active ? "yes" : "no", l.first_seen, l.last_seen, l.expires_at, l.device_id,
-  ].map(esc).join(","))
+  const header = ["mac", "ip_address", "hostname", "vendor", "vendor_class", "circuit_id", "remote_id", "pon", "onu_id", "onu_mac", "onu_serial", "prefix", "site", "kea_subnet_id", "active", "first_seen", "last_seen", "expires_at", "device_id"]
+  const lines = rows.map((l) => {
+    const onu = parseOnuCircuit(l.circuit_id)
+    return [
+      l.mac, l.ip_address, l.hostname, l.vendor, l.vendor_class, l.circuit_id, l.remote_id,
+      onu?.pon, onu?.onu, onu?.onuMac, onu?.serial, l.prefix, l.site_name, l.kea_subnet_id,
+      l.active ? "yes" : "no", l.first_seen, l.last_seen, l.expires_at, l.device_id,
+    ].map(esc).join(",")
+  })
   return [header.join(","), ...lines].join("\n")
+}
+
+/** Option 82: the relay port (or, behind an OLT, the PON port and ONU) and the relay itself. */
+function RelayCell({ lease: l }: { lease: KeaLease }) {
+  if (!l.circuit_id && !l.remote_id) {
+    return <span className="text-xs text-muted-foreground" title="No option 82 on this lease (relay not sending it, or store-extended-info off)">—</span>
+  }
+  const onu = parseOnuCircuit(l.circuit_id)
+  return (
+    <div className="min-w-0" title={`Option 82${onu ? `\ncircuit-id ${l.circuit_id}` : ""}${l.relay_info ? `\nsub-options ${l.relay_info}` : ""}`}>
+      {onu ? (
+        <>
+          <code className="text-xs whitespace-nowrap">{onuLabel(onu)}</code>
+          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onu.serial} · {onu.onuMac}</div>
+        </>
+      ) : l.circuit_id && <code className="text-xs">{l.circuit_id}</code>}
+      {l.remote_id && <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">via {l.remote_id}</div>}
+    </div>
+  )
 }
 
 /**
@@ -203,14 +227,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
                     </div>
                   </TableCell>
                   <TableCell>
-                    {l.circuit_id || l.remote_id ? (
-                      <div className="min-w-0" title={`Option 82${l.relay_info ? `\nsub-options ${l.relay_info}` : ""}`}>
-                        {l.circuit_id && <code className="text-xs">{l.circuit_id}</code>}
-                        {l.remote_id && <div className="text-[11px] text-muted-foreground truncate max-w-[160px]">via {l.remote_id}</div>}
-                      </div>
-                    ) : (
-                      <span className="text-xs text-muted-foreground" title="No option 82 on this lease (relay not sending it, or store-extended-info off)">—</span>
-                    )}
+                    <RelayCell lease={l} />
                   </TableCell>
                   <TableCell>
                     {l.ap_device_id ? (
