@@ -98,6 +98,25 @@ class WifiHistoryResponse(BaseModel):
     points: list[WifiHistoryPoint]
 
 
+class BusiestAp(BaseModel):
+    device_id: int
+    name: str
+    peak_clients: int          # most clients connected at once in the window
+    peak_at: datetime
+
+
+class WifiFleetStats(BaseModel):
+    """WiFi usage across the access points in a dashboard scope."""
+    ap_count: int                      # access points in scope
+    aps_reporting: int                 # of those, how many have a sample in the last 20 minutes
+    connected_now: int                 # clients on those APs at their latest sample
+    unique_24h: int                    # distinct client devices seen on an AP in the last 24 hours
+    unique_7d: int
+    busiest_24h: BusiestAp | None = None
+    busiest_7d: BusiestAp | None = None
+    collecting_since: datetime | None = None
+
+
 class WifiUplink(BaseModel):
     interface: str | None = None
     status: str | None = None

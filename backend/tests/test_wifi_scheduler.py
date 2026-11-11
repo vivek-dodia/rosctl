@@ -38,3 +38,20 @@ def test_signal_stats_is_none_without_data():
     # "No data" must not be stored as an average of zero or as zero weak clients
     assert signal_stats([]) == (None, None)
     assert signal_stats([None, None]) == (None, None)
+
+
+def test_pick_busiest_ap():
+    from datetime import datetime, timezone
+
+    from app.api.wifi import pick_busiest
+
+    t1 = datetime(2026, 11, 10, 9, 0, tzinfo=timezone.utc)
+    t2 = datetime(2026, 11, 10, 20, 0, tzinfo=timezone.utc)
+    rows = [(1, "ap-lobby", 14, t1), (2, "ap-gym", 31, t1), (3, "ap-roof", 31, t2), (4, None, 2, t2)]
+    best = pick_busiest(rows)
+    # Ties go to the most recent peak
+    assert (best.device_id, best.name, best.peak_clients, best.peak_at) == (3, "ap-roof", 31, t2)
+    assert pick_busiest([(4, None, 2, t2)]).name == "Device 4"
+    # An AP that never had a client is not "busiest"
+    assert pick_busiest([(1, "ap-lobby", 0, t1)]) is None
+    assert pick_busiest([]) is None
