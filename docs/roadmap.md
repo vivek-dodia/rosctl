@@ -32,6 +32,7 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | Settings switches that close the container-agent and MQTT-agent connection methods | ✅ |
 | WiFi health on the access point Simple view: signal distribution, per-band averages, weak and stuck clients, weak-signal trend | ✅ |
 | Switch Simple view: the front panel drawn port by port with link, PoE, optics, VLANs and what is connected (LLDP neighbours, DHCP leases, managed devices), verified against CRS326 and CRS112 units | ✅ |
+| Router Simple view: active and standby uplinks with throughput, OSPF and BGP state, busiest interfaces, DHCP pools and relays, connection table, hardware health; verified against two CCR2004 units (BGP mapped from documentation only) | ✅ |
 | Dashboard WiFi usage for access-point roles: connected now, distinct clients over 24 hours and 7 days, busiest AP | ✅ |
 | `oob` role class with an LTE Simple view: modem registration and signal, uplink path, WireGuard tunnel state, RoMON neighbours, month-to-date LTE / WireGuard usage | ✅ (LTE `monitor` field mapping not yet verified against a live modem) |
 

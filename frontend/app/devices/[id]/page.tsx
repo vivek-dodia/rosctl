@@ -14,6 +14,7 @@ import { StagingProvider } from "@/contexts/staging-context"
 import { ApDashboard } from "@/components/simple-view/ap-dashboard"
 import { OobDashboard } from "@/components/simple-view/oob-dashboard"
 import { SwitchDashboard } from "@/components/simple-view/switch-dashboard"
+import { RouterDashboard } from "@/components/simple-view/router-dashboard"
 import { hasSimpleView, loadViewMode, saveViewMode, simpleViewKind, type DeviceViewMode } from "@/lib/device-roles"
 import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
@@ -664,6 +665,8 @@ export default function DevicePage() {
                 <OobDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
               ) : simpleViewKind(device.role) === "switch" ? (
                 <SwitchDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
+              ) : simpleViewKind(device.role) === "router" ? (
+                <RouterDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
               ) : (
                 <ApDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
               )}
