@@ -58,8 +58,8 @@ const roleIcons: Record<UserRole, typeof Shield> = {
   viewer: Eye,
 }
 
-type PingRole = "router" | "switch" | "ap" | "cpe" | "other"
-const PING_ROLE_LABEL: Record<PingRole, string> = { router: "Routers", switch: "Switches", ap: "Access points", cpe: "CPEs", other: "Other" }
+type PingRole = "router" | "switch" | "ap" | "cpe" | "oob" | "other"
+const PING_ROLE_LABEL: Record<PingRole, string> = { router: "Routers", switch: "Switches", ap: "Access points", cpe: "CPEs", oob: "OOB / LTE", other: "Other" }
 
 export default function SettingsPage() {
   const { user: currentUser, canManageUsers, canManageDevices } = useAuth()
@@ -98,7 +98,7 @@ export default function SettingsPage() {
   const [healthCheckInterval, setHealthCheckInterval] = useState("5")
   const [agentTimeoutThreshold, setAgentTimeoutThreshold] = useState("2")
   // Ping cadence per device role (seconds)
-  const [pingIntervals, setPingIntervals] = useState<Record<PingRole, string>>({ router: "30", switch: "60", ap: "120", cpe: "300", other: "120" })
+  const [pingIntervals, setPingIntervals] = useState<Record<PingRole, string>>({ router: "30", switch: "60", ap: "120", cpe: "300", oob: "120", other: "120" })
   const [snmpSaving, setSnmpSaving] = useState(false)
   const [snmpError, setSnmpError] = useState<string | null>(null)
   const [snmpSaved, setSnmpSaved] = useState(false)
@@ -240,6 +240,7 @@ export default function SettingsPage() {
         switch: settings.health_ping_interval_switch ?? "60",
         ap: settings.health_ping_interval_ap ?? "120",
         cpe: settings.health_ping_interval_cpe ?? "300",
+        oob: settings.health_ping_interval_oob ?? "120",
         other: settings.health_ping_interval_other ?? "120",
       })
       setAgentTimeoutThreshold(settings.agent_timeout_threshold)
@@ -366,6 +367,7 @@ export default function SettingsPage() {
         health_ping_interval_switch: pingIntervals.switch,
         health_ping_interval_ap: pingIntervals.ap,
         health_ping_interval_cpe: pingIntervals.cpe,
+        health_ping_interval_oob: pingIntervals.oob,
         health_ping_interval_other: pingIntervals.other,
       }
 
@@ -1174,7 +1176,7 @@ export default function SettingsPage() {
                         <div className="space-y-2">
                           <Label>Ping cadence by role</Label>
                           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                            {(["router", "switch", "ap", "cpe", "other"] as PingRole[]).map((role) => (
+                            {(["router", "switch", "ap", "cpe", "oob", "other"] as PingRole[]).map((role) => (
                               <div key={role} className="space-y-1">
                                 <span className="text-xs text-muted-foreground">{PING_ROLE_LABEL[role]}</span>
                                 <div className="flex items-center gap-1">

@@ -61,8 +61,8 @@ PING_CHECK_INTERVAL = 30  # seconds: the loop tick; each device is pinged at its
 # Ping cadence per device role (seconds) and consecutive failures before "offline". Core gear is
 # watched closely; hundreds of APs/CPEs are not worth a ping every 30 s and would only flap.
 # Overridable through the health_ping_interval_<role> settings. Unknown role → router tier.
-ROLE_PING_INTERVALS: dict[str, int] = {"router": 30, "switch": 60, "ap": 120, "cpe": 300, "other": 120}
-ROLE_FAILURE_THRESHOLDS: dict[str, int] = {"router": 3, "switch": 3, "ap": 2, "cpe": 2, "other": 3}
+ROLE_PING_INTERVALS: dict[str, int] = {"router": 30, "switch": 60, "ap": 120, "cpe": 300, "oob": 120, "other": 120}
+ROLE_FAILURE_THRESHOLDS: dict[str, int] = {"router": 3, "switch": 3, "ap": 2, "cpe": 2, "oob": 3, "other": 3}
 ROLE_SETTING_KEYS: dict[str, str] = {role: f"health_ping_interval_{role}" for role in ROLE_PING_INTERVALS}
 
 # Concurrency limit for parallel health checks

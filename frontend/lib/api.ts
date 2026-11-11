@@ -521,6 +521,11 @@ class ApiClient {
   }
 
   // Connected clients over time for an access point (WiFi collector samples)
+  /** LTE modem, WireGuard tunnels, default routes and month-to-date usage for an out-of-band device. */
+  async getOobSummary(deviceId: number): Promise<OobSummary> {
+    return this.request<OobSummary>(`/devices/${deviceId}/oob`);
+  }
+
   async getWifiHistory(deviceId: number, range: KeaHistoryRange): Promise<WifiHistoryResponse> {
     return this.request<WifiHistoryResponse>(`/devices/${deviceId}/wifi/history?range=${range}`);
   }
@@ -1310,6 +1315,7 @@ export interface Settings {
   health_ping_interval_switch: string;
   health_ping_interval_ap: string;
   health_ping_interval_cpe: string;
+  health_ping_interval_oob: string;
   health_ping_interval_other: string;
   // NetBox settings
   netbox_enabled: boolean;
@@ -1363,6 +1369,7 @@ export interface SettingsUpdate {
   health_ping_interval_switch?: string;
   health_ping_interval_ap?: string;
   health_ping_interval_cpe?: string;
+  health_ping_interval_oob?: string;
   health_ping_interval_other?: string;
   // NetBox settings
   netbox_enabled?: boolean;
@@ -1569,6 +1576,110 @@ export interface WifiHistoryPoint {
   signal_avg: number | null;
   /** Most clients below -75 dBm seen in the bucket */
   clients_weak: number | null;
+}
+
+// Out-of-band (LTE) device summary
+export interface LteModem {
+  name: string;
+  running: boolean;
+  disabled: boolean;
+  comment: string | null;
+  /** False when the modem did not answer `monitor`; the live fields below are then null */
+  monitor_available: boolean;
+  status: string | null;
+  registration_status: string | null;
+  operator: string | null;
+  access_technology: string | null;
+  primary_band: string | null;
+  ca_band: string | null;
+  session_uptime: string | null;
+  rssi: number | null;
+  rsrp: number | null;
+  rsrq: number | null;
+  sinr: number | null;
+  cqi: number | null;
+  cell_id: string | null;
+  enb_id: string | null;
+  phy_cellid: string | null;
+  lac: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  revision: string | null;
+  imei: string | null;
+  iccid: string | null;
+  apn: string | null;
+  ip_address: string | null;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
+export interface WireguardPeer {
+  name: string | null;
+  interface: string | null;
+  endpoint: string | null;
+  allowed_address: string | null;
+  disabled: boolean;
+  last_handshake: string | null;
+  /** Seconds since the last handshake; null = never */
+  last_handshake_seconds: number | null;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
+export interface WireguardTunnel {
+  name: string;
+  running: boolean;
+  disabled: boolean;
+  listen_port: number | null;
+  ip_address: string | null;
+  rx_bytes: number;
+  tx_bytes: number;
+  peers: WireguardPeer[];
+}
+
+export interface DefaultRoute {
+  gateway: string | null;
+  interface: string | null;
+  distance: number | null;
+  via_lte: boolean;
+}
+
+export interface OobUsageDay {
+  day: string;
+  rx_bytes: number;
+  tx_bytes: number;
+}
+
+export interface OobInterfaceUsage {
+  interface: string;
+  kind: "lte" | "wireguard" | string;
+  rx_bytes: number;
+  tx_bytes: number;
+  total_bytes: number;
+  days: OobUsageDay[];
+}
+
+export interface OobMonthUsage {
+  /** UTC calendar month, "2026-11" */
+  month: string;
+  interfaces: OobInterfaceUsage[];
+  lte_total_bytes: number;
+  projected_lte_bytes: number | null;
+  collecting_since: string | null;
+  last_sample_at: string | null;
+  includes_live: boolean;
+}
+
+export interface OobSummary {
+  /** False when the device could not be read; `usage` is still filled from stored samples */
+  success: boolean;
+  error: string | null;
+  fetched_at: string | null;
+  modems: LteModem[];
+  tunnels: WireguardTunnel[];
+  default_routes: DefaultRoute[];
+  romon_enabled: boolean | null;
+  usage: OobMonthUsage;
 }
 
 export interface WifiHistoryResponse {

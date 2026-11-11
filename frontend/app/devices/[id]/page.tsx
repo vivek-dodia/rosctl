@@ -12,7 +12,8 @@ import { api, Device } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { StagingProvider } from "@/contexts/staging-context"
 import { ApDashboard } from "@/components/simple-view/ap-dashboard"
-import { hasSimpleView, loadViewMode, saveViewMode, type DeviceViewMode } from "@/lib/device-roles"
+import { OobDashboard } from "@/components/simple-view/oob-dashboard"
+import { hasSimpleView, loadViewMode, saveViewMode, simpleViewKind, type DeviceViewMode } from "@/lib/device-roles"
 import { Loader2, Terminal as TerminalIcon, ShieldX } from "lucide-react"
 
 // Lazy-load all section components - only the active section gets imported
@@ -658,7 +659,11 @@ export default function DevicePage() {
                 viewMode={viewMode}
                 onViewModeChange={handleViewModeChange}
               />
-              <ApDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
+              {simpleViewKind(device.role) === "oob" ? (
+                <OobDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
+              ) : (
+                <ApDashboard device={device} refreshKey={refreshKey} onOpenAdvanced={openAdvanced} />
+              )}
             </main>
           ) : (
             <main className="flex gap-4 p-4 pt-14 min-h-full">

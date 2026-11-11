@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `032`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`, `031` adds `devices.netbox_status`, `032` adds signal columns to `wifi_ap_samples`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `033`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`, `031` adds `devices.netbox_status`, `032` adds signal columns to `wifi_ap_samples`, `033` adds `interface_usage_days`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 
@@ -22,7 +22,7 @@ Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security
 | staging_enabled | bool, default true | |
 | staging_require_different_approver | bool, default false | |
 | netbox_id (unique), device_role | | NetBox import; `device_role` is the raw NetBox role name |
-| role | varchar(20), indexed | Normalized: `router`, `switch`, `ap`, `cpe`, `other`; null = unassigned. Drives the Simple/Advanced device view and the dashboard filter |
+| role | varchar(20), indexed | Normalized behaviour class: `router`, `switch`, `ap`, `cpe`, `oob`, `other`; null = unassigned. Decides which Simple view a device opens in (WiFi for `ap`/`cpe`, LTE for `oob`), its ping cadence, and which collectors read it. Never shown as the device's role; that is `device_role` |
 | role_source | varchar(20) | `manual` (set in Add/Edit Device), `netbox` (mapped from `device_role`), `kea` (hostname pattern at import), `inferred` (from board name). Manual, NetBox and Kea values are never overwritten by inference |
 | mac_address | varchar(17), indexed | Management MAC from the Kea lease. Set on adoption of Kea-resolved devices; the Kea sync uses it to follow the device when its lease address changes |
 | status | varchar(20) | `online`, `offline`, `unknown` |
@@ -163,6 +163,12 @@ Every active IPv4 lease as last seen in Kea, keyed by `(mac, ip_address)` (uniqu
 | device_id | FK `devices` (SET NULL): the adopted rosctl device with this MAC, when any |
 | ap_device_id, ap_interface, ap_ssid, ap_signal, ap_seen_at | the access point this client was last seen on, stamped by the WiFi collector from the AP's registration table (FK `devices`, SET NULL). Kept after the client leaves; `ap_seen_at` says how fresh it is |
 
+## interface_usage_days
+
+Month-to-date data usage for out-of-band (LTE) devices. One row per device, interface and UTC day: `device_id` (FK `devices`, CASCADE), `interface`, `kind` (`lte` or `wireguard`), `day`, `rx_bytes`, `tx_bytes`, `last_rx`, `last_tx`, `updated_at`; unique on (`device_id`, `interface`, `day`).
+
+RouterOS counters count from boot, so the OOB usage collector (`core/oob_usage.py`) samples `/interface` on every online direct-mode device whose role is `oob` and adds the growth since its previous sample to that day's row. `last_rx` / `last_tx` keep the raw counter of that sample; the newest row per interface is the baseline for the next one. A counter lower than the baseline means a reboot, and the new value is counted in full. The first sample of an interface only sets the baseline. Rows older than 400 days are purged.
+
 ## wifi_ap_samples
 
 One row per access point per WiFi collector run (every `wifi_collect_interval` minutes, default 5), for the "connected devices over time" chart on the AP's Simple view: `device_id` (FK `devices`, CASCADE), `sampled_at`, `clients`, `authorized`, `clients_2g` / `clients_5g` / `clients_6g` (from the registration table's `band`), `signal_avg` (mean client signal in dBm) and `clients_weak` (clients below -75 dBm). The two signal columns are null when no client reported a signal and on rows written before migration `032`. Purged after 90 days.
@@ -196,7 +202,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `github_enabled`, `github_repo`, `github_token` | off | token encrypted |
 | `snmp_enabled`, `snmp_version`, `snmp_community`, `snmp_port` | off, `v2c`, `""`, `161` | community encrypted |
 | `health_check_interval` | `5` | minutes, SNMP cycle |
-| `health_ping_interval_router` / `_switch` / `_ap` / `_cpe` / `_other` | `30` / `60` / `120` / `300` / `120` | seconds between pings per device role (minimum 30) |
+| `health_ping_interval_router` / `_switch` / `_ap` / `_cpe` / `_oob` / `_other` | `30` / `60` / `120` / `300` / `120` / `120` | seconds between pings per device role (minimum 30) |
 | `agent_timeout_threshold` | `2` | minutes without heartbeat before offline |
 | `system_log_retention_days` | `7` | read by the health scheduler |
 | `netbox_enabled`, `netbox_url`, `netbox_token` | off | token encrypted |
@@ -210,6 +216,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL |
 | `kea_username`, `kea_password` | `""` | Optional HTTP Basic auth for the Control Agent; password encrypted |
 | `kea_sync_interval` | `15` | minutes |
+| `oob_usage_enabled`, `oob_usage_interval` | `true`, `30` | OOB usage collector: LTE / WireGuard byte counters on `oob`-role devices → `interface_usage_days` (minutes, minimum 5). Not exposed in the settings UI or `PUT /settings` yet; change the rows in `system_settings` |
 | `wifi_collect_enabled`, `wifi_collect_interval` | `true`, `5` | WiFi collector: AP registration tables → lease ↔ AP link and per-AP client samples (minutes) |
 | `kea_match_netbox` | `true` | Resolve addresses for NetBox access points |
 | `kea_netbox_role` | `Access Point` | Required NetBox role for the match; empty disables it |

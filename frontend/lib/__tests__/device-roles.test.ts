@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEVICE_ROLES, effectiveRole, hasSimpleView, roleClassLabel, roleFilterLabel, roleLabel, sortRoleFilterValues } from "@/lib/device-roles"
+import { DEVICE_ROLES, effectiveRole, hasSimpleView, roleClassLabel, roleFilterLabel, roleLabel, simpleViewKind, sortRoleFilterValues } from "@/lib/device-roles"
 
 describe("device roles", () => {
   it("shows the NetBox role exactly as set, and nothing when the device has none", () => {
@@ -30,12 +30,18 @@ describe("device roles", () => {
     expect(roleFilterLabel("Access Switch")).toBe("Access Switch")
     expect(roleFilterLabel("unassigned")).toBe("No NetBox role")
     expect(roleFilterLabel("all")).toBe("All roles")
-    expect(DEVICE_ROLES).toHaveLength(5) // the behaviour classes still exist for Edit Device
+    expect(DEVICE_ROLES.map((r) => r.value)).toEqual(["router", "switch", "ap", "cpe", "oob", "other"]) // behaviour classes, for Edit Device
   })
 
-  it("offers the simple view to APs and CPEs only", () => {
+  it("offers the simple view to APs, CPEs and out-of-band boxes", () => {
     expect(hasSimpleView("ap")).toBe(true)
     expect(hasSimpleView("cpe")).toBe(true)
+    expect(hasSimpleView("oob")).toBe(true)
+    expect(hasSimpleView("switch")).toBe(false)
+    expect(simpleViewKind("ap")).toBe("wifi")
+    expect(simpleViewKind("cpe")).toBe("wifi")
+    expect(simpleViewKind("oob")).toBe("oob")
+    expect(simpleViewKind("router")).toBeNull()
     expect(hasSimpleView("router")).toBe(false)
     expect(hasSimpleView(null)).toBe(false)
   })

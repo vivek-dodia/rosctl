@@ -31,6 +31,7 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | RouterOS API session reuse for read paths | ✅ |
 | Settings switches that close the container-agent and MQTT-agent connection methods | ✅ |
 | WiFi health on the access point Simple view: signal distribution, per-band averages, weak and stuck clients, weak-signal trend | ✅ |
+| `oob` role class with an LTE Simple view: modem registration and signal, uplink path, WireGuard tunnel state, RoMON neighbours, month-to-date LTE / WireGuard usage | ✅ (LTE `monitor` field mapping not yet verified against a live modem) |
 
 ## Planned
 

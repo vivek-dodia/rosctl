@@ -51,6 +51,7 @@ DEFAULT_SETTINGS = {
     "health_ping_interval_switch": "60",
     "health_ping_interval_ap": "120",
     "health_ping_interval_cpe": "300",
+    "health_ping_interval_oob": "120",
     "health_ping_interval_other": "120",
     # NetBox Integration settings
     "netbox_enabled": "false",
@@ -74,6 +75,9 @@ DEFAULT_SETTINGS = {
     # WiFi client collector: reads AP registration tables to tie clients to APs and chart clients over time
     "wifi_collect_enabled": "true",
     "wifi_collect_interval": "5",  # minutes
+    # OOB usage collector: samples LTE / WireGuard byte counters on `oob`-role devices for month-to-date usage
+    "oob_usage_enabled": "true",
+    "oob_usage_interval": "30",  # minutes (minimum 5); every read travels over the metered link
     "kea_subnet_filter": "",  # comma-separated Kea subnet IDs and/or CIDRs; empty = all subnets
     "kea_match_netbox": "true",  # active NetBox devices of the role below with no primary IP get their address from a lease
     "kea_netbox_role": "Access Point",  # required: only this NetBox role is DHCP-addressed; empty disables the match
@@ -116,6 +120,7 @@ class SettingsResponse(BaseModel):
     health_ping_interval_switch: str
     health_ping_interval_ap: str
     health_ping_interval_cpe: str
+    health_ping_interval_oob: str
     health_ping_interval_other: str
     # NetBox settings
     netbox_enabled: bool
@@ -169,6 +174,7 @@ class SettingsUpdate(BaseModel):
     health_ping_interval_switch: str | None = None
     health_ping_interval_ap: str | None = None
     health_ping_interval_cpe: str | None = None
+    health_ping_interval_oob: str | None = None
     health_ping_interval_other: str | None = None
     # NetBox settings
     netbox_enabled: bool | None = None
@@ -247,6 +253,7 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         health_ping_interval_switch=g("health_ping_interval_switch"),
         health_ping_interval_ap=g("health_ping_interval_ap"),
         health_ping_interval_cpe=g("health_ping_interval_cpe"),
+        health_ping_interval_oob=g("health_ping_interval_oob"),
         health_ping_interval_other=g("health_ping_interval_other"),
         netbox_enabled=g("netbox_enabled") == "true",
         netbox_role_map=g("netbox_role_map") or "{}",
@@ -376,7 +383,7 @@ async def update_settings(
         await set_setting(db, "agent_timeout_threshold", data.agent_timeout_threshold)
 
     # Per-role ping cadence (seconds). Clamped to the scheduler's 30 s tick; non-numeric input is ignored
-    for role in ("router", "switch", "ap", "cpe", "other"):
+    for role in ("router", "switch", "ap", "cpe", "oob", "other"):
         value = getattr(data, f"health_ping_interval_{role}")
         if value is not None and value.strip().isdigit():
             await set_setting(db, f"health_ping_interval_{role}", str(max(30, int(value.strip()))))

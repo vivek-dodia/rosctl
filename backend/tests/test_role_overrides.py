@@ -2,10 +2,13 @@
 from app.core.device_roles import map_netbox_role, parse_role_overrides
 
 
-def test_oob_is_a_router_by_default():
-    # Out-of-band LTE management boxes carry a site-specific role name; without an override they
-    # used to fall through to board inference and show as "Unassigned"
-    assert map_netbox_role("OOB-lte") == "router"
+def test_oob_roles_get_their_own_class():
+    # Out-of-band LTE management boxes: their own class drives the LTE Simple view and the
+    # monthly usage collector
+    assert map_netbox_role("OOB-lte") == "oob"
+    assert map_netbox_role("oob router") == "oob"      # not mistaken for a core router
+    assert map_netbox_role("Out-of-band") == "oob"
+    assert map_netbox_role("Router") == "router"
 
 
 def test_override_wins_over_builtin_patterns():
