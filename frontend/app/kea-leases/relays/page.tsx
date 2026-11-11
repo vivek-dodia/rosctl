@@ -8,7 +8,7 @@ import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { api, type KeaRelay, type KeaRelaysResponse } from "@/lib/api"
-import { RelayPorts } from "@/components/kea/relay-ports"
+import { RelayPorts, parseOnuCircuit } from "@/components/kea/relay-ports"
 import { Tile } from "@/components/kea/shared"
 import { cn } from "@/lib/utils"
 
@@ -101,6 +101,8 @@ export default function KeaRelaysPage() {
                     <ul className="divide-y divide-border">
                       {visible.map((r: KeaRelay) => {
                         const isOpen = open.has(r.remote_id)
+                        // An OLT can name itself in its circuit-ids; use that when no rosctl device matches
+                        const oltName = r.device_id ? null : r.ports.map((p) => parseOnuCircuit(p.circuit_id)?.oltName).find(Boolean)
                         return (
                           <li key={r.remote_id}>
                             <button type="button" onClick={() => toggle(r.remote_id)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50">
@@ -109,6 +111,8 @@ export default function KeaRelaysPage() {
                                 <div className="flex items-center gap-2 flex-wrap">
                                   {r.device_id ? (
                                     <Link href={`/devices/${r.device_id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:underline">{r.device_name}</Link>
+                                  ) : oltName ? (
+                                    <span className="font-medium" title="Name the OLT sends in its option 82 circuit-ids">{oltName}</span>
                                   ) : (
                                     <span className="font-medium text-muted-foreground" title="No rosctl device has this MAC on an interface — adopt the switch, or refresh its device info">Unknown relay</span>
                                   )}
