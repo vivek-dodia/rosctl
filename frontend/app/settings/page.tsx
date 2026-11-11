@@ -97,6 +97,7 @@ export default function SettingsPage() {
   const [snmpPort, setSnmpPort] = useState("161")
   const [healthCheckInterval, setHealthCheckInterval] = useState("5")
   const [agentTimeoutThreshold, setAgentTimeoutThreshold] = useState("2")
+  const [firmwareMinVersion, setFirmwareMinVersion] = useState("7.20")
   // Ping cadence per device role (seconds)
   const [pingIntervals, setPingIntervals] = useState<Record<PingRole, string>>({ router: "30", switch: "60", ap: "120", cpe: "300", oob: "120", other: "120" })
   const [snmpSaving, setSnmpSaving] = useState(false)
@@ -244,6 +245,7 @@ export default function SettingsPage() {
         other: settings.health_ping_interval_other ?? "120",
       })
       setAgentTimeoutThreshold(settings.agent_timeout_threshold)
+      setFirmwareMinVersion(settings.firmware_min_version || "7.20")
       // NetBox settings
       setNetboxEnabled(settings.netbox_enabled)
       setNetboxUrl(settings.netbox_url)
@@ -363,6 +365,7 @@ export default function SettingsPage() {
         snmp_port: snmpPort,
         health_check_interval: healthCheckInterval,
         agent_timeout_threshold: agentTimeoutThreshold,
+        firmware_min_version: firmwareMinVersion.trim(),
         health_ping_interval_router: pingIntervals.router,
         health_ping_interval_switch: pingIntervals.switch,
         health_ping_interval_ap: pingIntervals.ap,
@@ -1212,6 +1215,19 @@ export default function SettingsPage() {
                           </div>
                           <p className="text-xs text-muted-foreground">
                             Mark agent devices offline if no heartbeat
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="firmware-min-version">Minimum RouterOS version</Label>
+                          <Input
+                            id="firmware-min-version"
+                            value={firmwareMinVersion}
+                            onChange={(e) => setFirmwareMinVersion(e.target.value)}
+                            placeholder="7.20"
+                            className="w-28"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Devices on an older release are flagged as needing an update. 7.20 accepts every 7.20.x and newer.
                           </p>
                         </div>
                       </div>

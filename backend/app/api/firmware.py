@@ -10,6 +10,8 @@ from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Depends
+
+from app.api.deps import DB
 from pydantic import BaseModel
 
 from app.models import User
@@ -71,10 +73,25 @@ def compare_versions(current: str, latest: str) -> bool:
     return parse_version(current) < parse_version(latest)
 
 
-# How many minor releases a device may trail the long-term release before it is flagged.
-# Long-term is the baseline a production fleet is expected to track; one minor behind it
-# (7.23.x when long-term is 7.24.y) is routine and not worth a warning.
-ALLOWED_MINOR_LAG = 1
+# A device needs an update only when it runs something older than the fleet's minimum
+# acceptable release (the `firmware_min_version` setting). Being behind the newest build is
+# normal and not worth a warning; being below the floor is.
+MIN_VERSION_SETTING = "firmware_min_version"
+DEFAULT_MIN_VERSION = "7.20"
+_MIN_VERSION_PATTERN = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+
+
+def valid_min_version(value: str | None) -> bool:
+    """A minimum is "major.minor" or "major.minor.patch"."""
+    return bool(value) and bool(_MIN_VERSION_PATTERN.match(value.strip()))
+
+
+async def load_min_version(db) -> str:
+    """The configured minimum release, falling back to the default when unset or malformed."""
+    from app.core.netbox_scheduler import get_setting_value
+
+    value = (await get_setting_value(db, MIN_VERSION_SETTING, DEFAULT_MIN_VERSION) or "").strip()
+    return value if valid_min_version(value) else DEFAULT_MIN_VERSION
 
 
 def update_target(current: str, stable: str | None, long_term: str | None) -> tuple[str | None, str | None]:
@@ -86,21 +103,21 @@ def update_target(current: str, stable: str | None, long_term: str | None) -> tu
     return None, None
 
 
-def is_outdated(current: str, target: str | None, allowed_minor_lag: int = ALLOWED_MINOR_LAG) -> bool:
-    """True when `current` trails `target` by more than the allowed number of minor releases.
+def is_outdated(current: str, minimum: str | None = DEFAULT_MIN_VERSION) -> bool:
+    """True when `current` is older than the minimum acceptable release.
 
-    Patch releases are ignored: with a lag of 1 and a 7.24.6 target, 7.24.0 and 7.23.2 are
-    fine, 7.22.x is outdated. An older major version is always outdated. An unparseable
-    version is never flagged, because a warning nobody can act on is noise.
+    A "major.minor" minimum ignores patch releases: with 7.20, every 7.20.x passes and 7.19.6
+    does not. A "major.minor.patch" minimum is compared exactly. An unparseable version is
+    never flagged, because a warning nobody can act on is noise.
     """
-    if not current or not target:
+    if not current or not valid_min_version(minimum):
         return False
-    cur, tgt = parse_version(current), parse_version(target)
-    if cur == (0, 0, 0) or tgt == (0, 0, 0) or len(cur) < 2 or len(tgt) < 2:
+    cur, floor = parse_version(current), parse_version(minimum)
+    if cur == (0, 0, 0) or len(cur) < 2:
         return False
-    if cur[0] != tgt[0]:
-        return cur[0] < tgt[0]
-    return cur[1] < tgt[1] - allowed_minor_lag
+    width = len(floor)
+    padded = (cur + (0, 0, 0))[:width]
+    return padded < floor
 
 
 async def fetch_latest_versions() -> FirmwareVersionsResponse:
@@ -197,18 +214,21 @@ class FirmwareCheckResponse(BaseModel):
     latest_version: Optional[str] = None
     channel: Optional[str] = None
     link: Optional[str] = None
+    minimum_version: Optional[str] = None  # the floor `update_available` was judged against
 
 
 @router.post("/check", response_model=FirmwareCheckResponse)
 async def check_firmware_update(
     request: FirmwareCheckRequest,
+    db: DB,
     current_user: User = Depends(get_current_user),
 ):
-    """Check if a firmware update is available for a given version."""
+    """Whether a version is below the fleet's minimum release, and what to upgrade to."""
     versions = await fetch_latest_versions()
     current = clean_version(request.current_version)
+    minimum = await load_min_version(db)
 
-    # Measured against long-term, with ALLOWED_MINOR_LAG minor releases of slack
+    # Flagged only below the minimum; the suggested target is long-term (stable without one)
     target, channel = update_target(
         current,
         versions.stable.version if versions.stable else None,
@@ -217,14 +237,17 @@ async def check_firmware_update(
     if target:
         release = versions.long_term if channel == "long-term" else versions.stable
         return FirmwareCheckResponse(
-            update_available=is_outdated(current, target),
+            update_available=is_outdated(current, minimum),
+            minimum_version=minimum,
             current_version=current,
             latest_version=target,
             channel=channel,
             link=release.link if release else None,
         )
 
+    # No feed data: still judge against the floor, there is just no version to suggest
     return FirmwareCheckResponse(
-        update_available=False,
+        update_available=is_outdated(current, minimum),
         current_version=current,
+        minimum_version=minimum,
     )

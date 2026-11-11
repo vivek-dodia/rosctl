@@ -1310,6 +1310,8 @@ export interface Settings {
   snmp_port: string;
   health_check_interval: string;
   agent_timeout_threshold: string;
+  /** Devices on a RouterOS release older than this are flagged as needing an update ("7.20") */
+  firmware_min_version: string;
   // Ping cadence per device role, seconds (minimum 30)
   health_ping_interval_router: string;
   health_ping_interval_switch: string;
@@ -1365,6 +1367,7 @@ export interface SettingsUpdate {
   snmp_port?: string;
   health_check_interval?: string;
   agent_timeout_threshold?: string;
+  firmware_min_version?: string;
   health_ping_interval_router?: string;
   health_ping_interval_switch?: string;
   health_ping_interval_ap?: string;

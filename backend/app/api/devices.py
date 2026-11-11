@@ -603,7 +603,7 @@ async def get_dashboard_stats(
     ``role`` narrows every figure to one normalized role (router, switch, ap,
     cpe, other, or ``unassigned``). ``role_counts`` is always fleet-wide.
     """
-    from app.api.firmware import fetch_latest_versions, clean_version, is_outdated, update_target
+    from app.api.firmware import fetch_latest_versions, clean_version, is_outdated, load_min_version, update_target
 
     role = role.strip().lower() if role else None
     if role == "all":
@@ -660,12 +660,13 @@ async def get_dashboard_stats(
     version_rows = version_result.all()
 
     # Check which devices need updates
+    min_version = await load_min_version(db)
     outdated_devices = []
     for dev_id, dev_name, dev_identity, dev_version, dev_role in version_rows:
         current = clean_version(dev_version)
-        # Same rule as /firmware/check: long-term is the baseline, one minor release of slack
+        # Same rule as /firmware/check: only devices below the configured minimum release
         target, _channel = update_target(current, latest_stable, latest_lts)
-        if is_outdated(current, target):
+        if is_outdated(current, min_version):
             outdated_devices.append(DeviceUpdateInfo(
                 id=dev_id,
                 name=dev_name,

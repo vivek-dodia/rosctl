@@ -202,6 +202,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `github_enabled`, `github_repo`, `github_token` | off | token encrypted |
 | `snmp_enabled`, `snmp_version`, `snmp_community`, `snmp_port` | off, `v2c`, `""`, `161` | community encrypted |
 | `health_check_interval` | `5` | minutes, SNMP cycle |
+| `firmware_min_version` | `7.20` | Devices on an older RouterOS release are flagged as needing an update (`major.minor` or `major.minor.patch`) |
 | `health_ping_interval_router` / `_switch` / `_ap` / `_cpe` / `_oob` / `_other` | `30` / `60` / `120` / `300` / `120` / `120` | seconds between pings per device role (minimum 30) |
 | `agent_timeout_threshold` | `2` | minutes without heartbeat before offline |
 | `system_log_retention_days` | `7` | read by the health scheduler |
