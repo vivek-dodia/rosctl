@@ -312,7 +312,7 @@ export function OobDashboardView({
                 {!modem.monitor_available && <p className="text-xs text-muted-foreground">The modem did not report live signal figures.</p>}
               </div>
               <div>
-                <Row label="Registration" value={modem.registration_status ?? "-"} />
+                <Row label="Registration" value={modem.registration_status ?? modem.status ?? "-"} />
                 <Row label="Operator" value={modem.operator ?? "-"} />
                 <Row label="Technology" value={modem.access_technology ?? "-"} />
                 <Row label="Band" value={<span title={modem.primary_band ?? undefined}>{modem.primary_band?.split(" ")[0] ?? "-"}{modem.ca_band ? ` + ${modem.ca_band.split(" ")[0]}` : ""}</span>} />
