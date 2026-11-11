@@ -239,7 +239,7 @@ The last two helper endpoints and the heartbeat/response endpoints have no authe
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | GET | `/firmware` | U | Latest stable and long-term RouterOS versions from the MikroTik RSS feed (cached 1 h) |
-| POST | `/firmware/check` | U | Compare a version (v6 against long-term, v7 against stable) |
+| POST | `/firmware/check` | U | Whether a version needs an update. Measured against the long-term release (stable when the feed has none): `update_available` is true only when the version is more than one minor release behind it, or on an older major. Patch releases are ignored, so with long-term at 7.24.6 both 7.24.0 and 7.23.x pass and 7.22.x is flagged. The dashboard's outdated list uses the same rule |
 | GET/POST | `/credentials` | A | List (optional `type=api|ssh`) / create credential set |
 | GET/DELETE | `/credentials/{id}` | A | No update endpoint |
 | GET/POST | `/sites` | U / A | |

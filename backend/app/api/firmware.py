@@ -71,6 +71,38 @@ def compare_versions(current: str, latest: str) -> bool:
     return parse_version(current) < parse_version(latest)
 
 
+# How many minor releases a device may trail the long-term release before it is flagged.
+# Long-term is the baseline a production fleet is expected to track; one minor behind it
+# (7.23.x when long-term is 7.24.y) is routine and not worth a warning.
+ALLOWED_MINOR_LAG = 1
+
+
+def update_target(current: str, stable: str | None, long_term: str | None) -> tuple[str | None, str | None]:
+    """(version, channel) a device is measured against: long-term, else stable when the feed has none."""
+    if long_term:
+        return long_term, "long-term"
+    if stable:
+        return stable, "stable"
+    return None, None
+
+
+def is_outdated(current: str, target: str | None, allowed_minor_lag: int = ALLOWED_MINOR_LAG) -> bool:
+    """True when `current` trails `target` by more than the allowed number of minor releases.
+
+    Patch releases are ignored: with a lag of 1 and a 7.24.6 target, 7.24.0 and 7.23.2 are
+    fine, 7.22.x is outdated. An older major version is always outdated. An unparseable
+    version is never flagged, because a warning nobody can act on is noise.
+    """
+    if not current or not target:
+        return False
+    cur, tgt = parse_version(current), parse_version(target)
+    if cur == (0, 0, 0) or tgt == (0, 0, 0) or len(cur) < 2 or len(tgt) < 2:
+        return False
+    if cur[0] != tgt[0]:
+        return cur[0] < tgt[0]
+    return cur[1] < tgt[1] - allowed_minor_lag
+
+
 async def fetch_latest_versions() -> FirmwareVersionsResponse:
     """Fetch latest versions from MikroTik RSS feed."""
     global _cache, _cache_time
@@ -176,31 +208,21 @@ async def check_firmware_update(
     versions = await fetch_latest_versions()
     current = clean_version(request.current_version)
 
-    # Determine which channel to compare against based on major version
-    major_version = current.split(".")[0] if current else "7"
-
-    if major_version == "6":
-        # Compare against long-term for v6
-        if versions.long_term:
-            update_available = compare_versions(current, versions.long_term.version)
-            return FirmwareCheckResponse(
-                update_available=update_available,
-                current_version=current,
-                latest_version=versions.long_term.version,
-                channel="long-term",
-                link=versions.long_term.link,
-            )
-    else:
-        # Compare against stable for v7+
-        if versions.stable:
-            update_available = compare_versions(current, versions.stable.version)
-            return FirmwareCheckResponse(
-                update_available=update_available,
-                current_version=current,
-                latest_version=versions.stable.version,
-                channel="stable",
-                link=versions.stable.link,
-            )
+    # Measured against long-term, with ALLOWED_MINOR_LAG minor releases of slack
+    target, channel = update_target(
+        current,
+        versions.stable.version if versions.stable else None,
+        versions.long_term.version if versions.long_term else None,
+    )
+    if target:
+        release = versions.long_term if channel == "long-term" else versions.stable
+        return FirmwareCheckResponse(
+            update_available=is_outdated(current, target),
+            current_version=current,
+            latest_version=target,
+            channel=channel,
+            link=release.link if release else None,
+        )
 
     return FirmwareCheckResponse(
         update_available=False,

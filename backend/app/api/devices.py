@@ -603,7 +603,7 @@ async def get_dashboard_stats(
     ``role`` narrows every figure to one normalized role (router, switch, ap,
     cpe, other, or ``unassigned``). ``role_counts`` is always fleet-wide.
     """
-    from app.api.firmware import fetch_latest_versions, compare_versions, clean_version
+    from app.api.firmware import fetch_latest_versions, clean_version, is_outdated, update_target
 
     role = role.strip().lower() if role else None
     if role == "all":
@@ -663,29 +663,17 @@ async def get_dashboard_stats(
     outdated_devices = []
     for dev_id, dev_name, dev_identity, dev_version, dev_role in version_rows:
         current = clean_version(dev_version)
-        major = current.split(".")[0] if current else "7"
-
-        # v6 compares to LTS, v7+ compares to stable
-        if major == "6" and latest_lts:
-            if compare_versions(current, latest_lts):
-                outdated_devices.append(DeviceUpdateInfo(
-                    id=dev_id,
-                    name=dev_name,
-                    identity=dev_identity,
-                    current_version=current,
-                    latest_version=latest_lts,
-                    role=dev_role,
-                ))
-        elif latest_stable:
-            if compare_versions(current, latest_stable):
-                outdated_devices.append(DeviceUpdateInfo(
-                    id=dev_id,
-                    name=dev_name,
-                    identity=dev_identity,
-                    current_version=current,
-                    latest_version=latest_stable,
-                    role=dev_role,
-                ))
+        # Same rule as /firmware/check: long-term is the baseline, one minor release of slack
+        target, _channel = update_target(current, latest_stable, latest_lts)
+        if is_outdated(current, target):
+            outdated_devices.append(DeviceUpdateInfo(
+                id=dev_id,
+                name=dev_name,
+                identity=dev_identity,
+                current_version=current,
+                latest_version=target,
+                role=dev_role,
+            ))
 
     stats = DashboardStats(
         total_devices=total,
