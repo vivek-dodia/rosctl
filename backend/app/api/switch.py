@@ -304,9 +304,60 @@ def build_ports(
         )
         ports.append(port)
 
+    ports = merge_qsfp_lanes(ports)
     order = {"rj45": 0, "combo": 1, "sfp": 2, "sfp+": 3, "sfp28": 4, "qsfp": 5, "other": 6}
     ports.sort(key=lambda p: (order.get(p.kind, 9), p.number if p.number is not None else 10_000, p.name))
     return ports
+
+
+_LANE = re.compile(r"^(.*?)-(\d+)$")
+
+
+def format_rate(mbps: int | None) -> str | None:
+    if not mbps:
+        return None
+    if mbps >= 1000:
+        gbps = mbps / 1000
+        return f"{int(gbps) if gbps == int(gbps) else gbps:g}Gbps"
+    return f"{mbps}Mbps"
+
+
+def merge_qsfp_lanes(ports: list[SwitchPort]) -> list[SwitchPort]:
+    """Collapse the four lane interfaces of a QSFP cage (qsfpplus1-1 … qsfpplus1-4) into one port.
+
+    RouterOS exposes every lane as its own ethernet interface, but on the front panel it is a
+    single cage. The merged port is up when any lane is, its speed is the sum of the lanes
+    that are up (4 x 10G reads as 40Gbps), and counters are added together.
+    """
+    merged: list[SwitchPort] = []
+    cages: dict[tuple[str, int | None], list[SwitchPort]] = {}
+    for port in ports:
+        match = _LANE.match(port.default_name or port.name) if port.kind == "qsfp" else None
+        if not match:
+            merged.append(port)
+            continue
+        cages.setdefault((match.group(1), port.number), []).append(port)
+
+    for (base, number), lanes in cages.items():
+        lanes.sort(key=lambda p: p.name)
+        up = [p for p in lanes if p.running]
+        lead = (up or lanes)[0]
+        rate_mbps = sum(p.rate_mbps or 0 for p in up) or None
+        max_mbps = sum(p.max_rate_mbps or 0 for p in lanes) or None
+        merged.append(lead.model_copy(update={
+            "name": base, "default_name": base, "number": number, "lanes": [p.name for p in lanes],
+            "running": bool(up), "disabled": all(p.disabled for p in lanes),
+            "status": "link-ok" if up else lead.status,
+            "rate": format_rate(rate_mbps), "rate_mbps": rate_mbps, "max_rate_mbps": max_mbps,
+            "comment": next((p.comment for p in lanes if p.comment), None),
+            "link_downs": max((p.link_downs or 0 for p in lanes), default=0),
+            "rx_bytes": sum(p.rx_bytes for p in lanes), "tx_bytes": sum(p.tx_bytes for p in lanes),
+            "rx_errors": sum(p.rx_errors for p in lanes), "tx_errors": sum(p.tx_errors for p in lanes),
+            "is_uplink": any(p.is_uplink for p in lanes),
+            "stp_role": next((p.stp_role for p in lanes if p.stp_role), None),
+            "sfp": next((p.sfp for p in lanes if p.sfp and p.sfp.present), lead.sfp),
+        }))
+    return merged
 
 
 def build_health(rows: list[dict]) -> SwitchHealth:
@@ -420,14 +471,16 @@ def attach_connections(
 ) -> None:
     """Fill neighbour, hosts and issues on each port. Managed devices are listed first."""
     for port in ports:
-        neighbor = neighbors.get(port.name)
+        # A merged QSFP cage answers for its lane interfaces too
+        names = [port.name, *port.lanes]
+        neighbor = next((neighbors[n] for n in names if n in neighbors), None)
         if neighbor is not None:
             match = devices_by_mac.get(neighbor.mac_address or "") or devices_by_identity.get((neighbor.identity or "").lower())
             if match:
                 neighbor.device_id, neighbor.device_name = match[0], match[1]
             port.neighbor = neighbor
 
-        macs = hosts.get(port.name, [])
+        macs = list(dict.fromkeys(mac for n in names for mac in hosts.get(n, [])))
         port.hosts_count = len(macs)
         named: list[PortHost] = []
         for mac in macs:
@@ -492,7 +545,7 @@ async def get_switch_summary(request: Request, device_id: int, db: DB, current_u
         data["interfaces"], data["ethernet"], data["monitors"], data["poe_config"], data["poe_monitor"],
         data["bridge_ports"], data["vlans"],
     )
-    physical = {p.name for p in ports}
+    physical = {name for p in ports for name in (p.name, *p.lanes)}
     hosts = {port: macs for port, macs in hosts_by_port(data["hosts"]).items() if port in physical}
     neighbors = neighbors_by_port(data["neighbors"], physical)
     devices_by_mac, devices_by_identity = await _device_index(db, device.id)

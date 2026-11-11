@@ -9,7 +9,9 @@ from app.api.switch import (
     build_ports,
     build_sfp,
     hosts_by_port,
+    format_rate,
     max_advertised_mbps,
+    merge_qsfp_lanes,
     neighbors_by_port,
     port_issues,
     port_kind,
@@ -280,3 +282,53 @@ def test_build_health():
     assert health.psu_voltages == {"psu1": 28.5, "psu2": 0.0}
     assert health.fans == {"fan1": 4200}
     assert build_health([{"name": "cpu-temperature", "value": "64"}]).temperature_c == 64.0
+
+
+def test_format_rate():
+    assert format_rate(40000) == "40Gbps"
+    assert format_rate(10000) == "10Gbps"
+    assert format_rate(2500) == "2.5Gbps"
+    assert format_rate(100) == "100Mbps"
+    assert format_rate(None) is None and format_rate(0) is None
+
+
+def lane(cage: int, n: int, **extra) -> SwitchPort:
+    name = f"qsfpplus{cage}-{n}"
+    base = dict(name=name, default_name=name, kind="qsfp", number=cage, max_rate_mbps=10000)
+    base.update(extra)
+    return SwitchPort(**base)
+
+
+def test_qsfp_lanes_collapse_into_one_port_per_cage():
+    up = dict(running=True, status="link-ok", rate="10Gbps", rate_mbps=10000, rx_bytes=100, tx_bytes=10)
+    ports = [
+        port(name="ether48", number=48),
+        lane(1, 1, **up, is_uplink=True, stp_role="root-port", comment="to core"), lane(1, 2, **up), lane(1, 3, **up), lane(1, 4, **up, rx_errors=3),
+        lane(2, 1), lane(2, 2), lane(2, 3), lane(2, 4),
+        SwitchPort(name="sfp-sfpplus1", default_name="sfp-sfpplus1", kind="sfp+", number=1),
+    ]
+    merged = {p.name: p for p in merge_qsfp_lanes(ports)}
+    assert set(merged) == {"ether48", "qsfpplus1", "qsfpplus2", "sfp-sfpplus1"}      # 10 interfaces, 4 ports
+    q1, q2 = merged["qsfpplus1"], merged["qsfpplus2"]
+    assert q1.lanes == ["qsfpplus1-1", "qsfpplus1-2", "qsfpplus1-3", "qsfpplus1-4"]
+    assert (q1.running, q1.rate, q1.rate_mbps, q1.max_rate_mbps, q1.number) == (True, "40Gbps", 40000, 40000, 1)
+    assert (q1.rx_bytes, q1.tx_bytes, q1.rx_errors, q1.is_uplink, q1.comment) == (400, 40, 3, True, "to core")
+    assert (q2.running, q2.rate, q2.number) == (False, None, 2)
+    assert merged["ether48"].lanes == [] and merged["sfp-sfpplus1"].lanes == []
+
+
+def test_qsfp_cage_with_one_lane_up_reports_that_lane():
+    merged = merge_qsfp_lanes([lane(1, 1), lane(1, 2, running=True, rate="10Gbps", rate_mbps=10000), lane(1, 3), lane(1, 4)])
+    assert len(merged) == 1 and (merged[0].running, merged[0].rate) == (True, "10Gbps")
+
+
+def test_merged_cage_collects_hosts_and_neighbour_from_its_lanes():
+    ports = merge_qsfp_lanes([lane(1, 1, running=True), lane(1, 2, running=True), lane(1, 3), lane(1, 4)])
+    hosts = {"qsfpplus1-1": ["02:00:00:00:00:01", "02:00:00:00:00:02"], "qsfpplus1-2": ["02:00:00:00:00:02", "02:00:00:00:00:03"]}
+    neighbors = neighbors_by_port(
+        [{"interface": "qsfpplus1-1,bridge", "identity": "site.CORE", "mac-address": "02:AA:00:00:00:09", "discovered-by": "lldp"}],
+        {"qsfpplus1", "qsfpplus1-1", "qsfpplus1-2"},
+    )
+    attach_connections(ports, hosts, neighbors, {}, {}, {})
+    assert ports[0].hosts_count == 3                      # the MAC seen on two lanes counts once
+    assert ports[0].neighbor.identity == "site.CORE"

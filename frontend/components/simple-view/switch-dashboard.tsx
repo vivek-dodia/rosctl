@@ -12,7 +12,7 @@ import { roleLabel } from "@/lib/device-roles"
 import { formatBytes } from "@/lib/lte-health"
 import {
   PORT_TONE_LABEL, hostName, layoutFaceplate, linkSummary, opticSummary, poeSummary, portConnection, portLabel,
-  isSlowLink, portTone, slowLinkNote, vlanSummary, type FaceplateColumn, type PortTone,
+  faceplateSize, isSlowLink, portTone, slowLinkNote, vlanSummary, type FaceplateColumn, type PortTone,
 } from "@/lib/switch-view"
 import { cn } from "@/lib/utils"
 
@@ -98,8 +98,17 @@ function PortDetails({ port }: { port: SwitchPort }) {
 }
 
 /** One port: a recessed jack (or cage) with its link LED, lifted slightly on hover. */
-function Jack({ port, flipped, align, selected, onSelect }: {
+/** Jack dimensions: "sm" keeps a 48-port panel inside the card */
+type JackSize = "md" | "sm"
+const COPPER_BOX: Record<JackSize, string> = { md: "h-11 w-11 gap-1 rounded-[4px] p-[3px]", sm: "h-[26px] w-[26px] gap-0.5 rounded-[3px] p-[2px]" }
+const CAGE_BOX: Record<JackSize, string> = { md: "h-9 w-[4.25rem] gap-1 rounded-[3px] p-[3px]", sm: "h-[26px] w-12 gap-0.5 rounded-[3px] p-[2px]" }
+const SLOT_BOX: Record<JackSize, { copper: string; cage: string }> = {
+  md: { copper: "h-11 w-11", cage: "h-9 w-[4.25rem]" }, sm: { copper: "h-[26px] w-[26px]", cage: "h-[26px] w-12" },
+}
+
+function Jack({ port, flipped, align, selected, size, onSelect }: {
   port: SwitchPort
+  size: JackSize
   /** Bottom-row jacks are upside down on real hardware: latch and LED at the bottom */
   flipped: boolean
   /** Which edge the hover card hugs, so it never leaves the chassis sideways */
@@ -111,8 +120,10 @@ function Jack({ port, flipped, align, selected, onSelect }: {
   const copper = port.kind === "rj45" || port.kind === "combo"
   const powered = port.poe?.status === "powered-on"
   const empty = port.sfp !== null && !port.sfp.present
-  const led = <span className={cn("h-1 w-4 rounded-full transition-colors", TONE_LED[tone])} />
-  const label = <span className="text-[10px] leading-none text-zinc-400 tabular-nums select-none">{portLabel(port)}</span>
+  const small = size === "sm"
+  const led = <span className={cn("rounded-full transition-colors", small ? "h-[3px] w-2.5" : "h-1 w-4", TONE_LED[tone])} />
+  const label = <span className={cn("leading-none text-zinc-400 tabular-nums select-none", small ? "text-[9px]" : "text-[10px]")}>{portLabel(port)}</span>
+  const glyph = small ? "h-2.5 w-2.5" : "h-4 w-4"
 
   return (
     <div className="group relative flex flex-col items-center gap-1">
@@ -126,9 +137,9 @@ function Jack({ port, flipped, align, selected, onSelect }: {
           "relative flex items-center justify-center transition-transform duration-150 outline-none",
           "group-hover:-translate-y-0.5 group-hover:scale-110 focus-visible:scale-110",
           flipped ? "flex-col-reverse" : "flex-col",
-          copper ? "h-11 w-11 gap-1 rounded-[4px]" : "h-9 w-[4.25rem] gap-1 rounded-[3px]",
+          copper ? COPPER_BOX[size] : CAGE_BOX[size],
           // The metal shield around the opening: lit edge on top, shadow below
-          "bg-gradient-to-b from-zinc-500 to-zinc-700 p-[3px]",
+          "bg-gradient-to-b from-zinc-500 to-zinc-700",
           "shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_2px_3px_rgba(0,0,0,0.6)]",
           selected && "ring-2 ring-blue-400 ring-offset-1 ring-offset-zinc-800",
           tone === "issue" && !selected && "ring-1 ring-red-500",
@@ -145,10 +156,10 @@ function Jack({ port, flipped, align, selected, onSelect }: {
         )}>
           {copper && (
             // Latch notch of an RJ45 jack
-            <span className={cn("absolute left-1/2 -translate-x-1/2 h-1.5 w-4 bg-zinc-800", flipped ? "bottom-0 rounded-t-[1px]" : "top-0 rounded-b-[1px]")} />
+            <span className={cn("absolute left-1/2 -translate-x-1/2 bg-zinc-800", small ? "h-1 w-2" : "h-1.5 w-4", flipped ? "bottom-0 rounded-t-[1px]" : "top-0 rounded-b-[1px]")} />
           )}
-          {powered && <Zap className="absolute inset-0 m-auto h-4 w-4 text-amber-400 drop-shadow-[0_0_3px_rgba(251,191,36,0.9)]" />}
-          {port.is_uplink && !powered && <ArrowUpFromLine className="absolute inset-0 m-auto h-4 w-4 text-blue-400" />}
+          {powered && <Zap className={cn("absolute inset-0 m-auto text-amber-400 drop-shadow-[0_0_3px_rgba(251,191,36,0.9)]", glyph)} />}
+          {port.is_uplink && !powered && <ArrowUpFromLine className={cn("absolute inset-0 m-auto text-blue-400", glyph)} />}
         </span>
         {led}
       </button>
@@ -166,9 +177,10 @@ function Jack({ port, flipped, align, selected, onSelect }: {
   )
 }
 
-function PortBank({ columns, rows, copper, offset, total, selected, onSelect }: {
+function PortBank({ columns, rows, copper, size, offset, total, selected, onSelect }: {
   columns: FaceplateColumn[]
   rows: 1 | 2
+  size: JackSize
   /** Sizes the empty slot of a half-filled column like the ports around it */
   copper: boolean
   /** Index of this bank's first column across the whole faceplate, for hover-card alignment */
@@ -178,19 +190,19 @@ function PortBank({ columns, rows, copper, offset, total, selected, onSelect }: 
   onSelect: (name: string) => void
 }) {
   return (
-    <div className="flex items-stretch gap-1.5">
+    <div className={cn("flex items-stretch", size === "sm" ? "gap-1" : "gap-1.5")}>
       {columns.map((column, idx) => {
         const position = (offset + idx) / Math.max(1, total - 1)
         const align = position < 0.34 ? "left" : position > 0.66 ? "right" : "center"
         return (
           // A gap after every fourth column, as on the real panel
-          <div key={(column.bottom ?? column.top)!.name} className={cn("flex flex-col justify-end gap-2", idx > 0 && idx % 4 === 0 && "ml-3")}>
+          <div key={(column.bottom ?? column.top)!.name} className={cn("flex flex-col justify-end", size === "sm" ? "gap-1.5" : "gap-2", idx > 0 && idx % 4 === 0 && (size === "sm" ? "ml-2" : "ml-3"))}>
             {/* Top row: even numbers, latch up. Bottom row: odd numbers, upside down as on the real panel */}
             {rows === 2 && (column.top
-              ? <Jack port={column.top} flipped={false} align={align} selected={selected === column.top.name} onSelect={onSelect} />
-              : <span aria-hidden className={copper ? "h-11 w-11" : "h-9 w-[4.25rem]"} />)}
+              ? <Jack port={column.top} flipped={false} align={align} size={size} selected={selected === column.top.name} onSelect={onSelect} />
+              : <span aria-hidden className={copper ? SLOT_BOX[size].copper : SLOT_BOX[size].cage} />)}
             {column.bottom && (
-              <Jack port={column.bottom} flipped={rows === 2} align={align} selected={selected === column.bottom.name} onSelect={onSelect} />
+              <Jack port={column.bottom} flipped={rows === 2} align={align} size={size} selected={selected === column.bottom.name} onSelect={onSelect} />
             )}
           </div>
         )
@@ -206,12 +218,14 @@ export function SwitchFaceplate({ summary, selected, onSelect }: {
 }) {
   const layout = useMemo(() => layoutFaceplate(summary.ports), [summary.ports])
   const total = layout.copper.length + layout.optics.length
+  const size = faceplateSize(layout)
   return (
     // No overflow clipping here: the hover cards hang below the chassis
     <div className="pb-1">
       {/* Chassis: brushed dark metal with a lit top edge and a soft drop shadow for depth */}
       <div className={cn(
-        "relative flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl px-6 py-5",
+        "relative flex flex-wrap items-center gap-y-4 rounded-xl py-5",
+        size === "sm" ? "gap-x-4 px-4" : "gap-x-6 px-6",
         "bg-gradient-to-b from-zinc-700 via-zinc-800 to-zinc-900",
         "shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_-2px_0_rgba(0,0,0,0.5)_inset,0_10px_24px_-8px_rgba(0,0,0,0.7)]",
         "border border-zinc-950",
@@ -222,11 +236,13 @@ export function SwitchFaceplate({ summary, selected, onSelect }: {
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_5px_1px_rgba(52,211,153,0.8)]" /> PWR
           </span>
         </div>
-        {layout.copper.length > 0 && <PortBank columns={layout.copper} rows={layout.copperRows} copper offset={0} total={total} selected={selected} onSelect={onSelect} />}
+        {/* A dense panel puts the model name on its own line so the port row gets the full width */}
+        {size === "sm" && <span aria-hidden className="basis-full h-0" />}
+        {layout.copper.length > 0 && <PortBank columns={layout.copper} rows={layout.copperRows} copper size={size} offset={0} total={total} selected={selected} onSelect={onSelect} />}
         {layout.optics.length > 0 && (
           <div className="flex items-center gap-5 ml-auto">
             <span className="h-10 w-px bg-zinc-600/60" />
-            <PortBank columns={layout.optics} rows={layout.opticRows} copper={false} offset={layout.copper.length} total={total} selected={selected} onSelect={onSelect} />
+            <PortBank columns={layout.optics} rows={layout.opticRows} copper={false} size={size} offset={layout.copper.length} total={total} selected={selected} onSelect={onSelect} />
           </div>
         )}
       </div>
@@ -313,7 +329,8 @@ export function SwitchDashboardView({ device, summary, resource, firmware, selec
   const heroText = !reachable
     ? (device.status === "offline" ? "Device is offline" : "Device is not answering")
     : uplinkDown ? "The uplink is down"
-    : problems.length > 0 ? `${problems.length} port${problems.length === 1 ? " needs" : "s need"} attention`
+    // Same count as the "Needs attention" tile: faults plus links below full speed
+    : problems.length > 0 ? `${problems.length + slow.length} port${problems.length + slow.length === 1 ? " needs" : "s need"} attention`
     : slow.length > 0 ? `${slow.length} port${slow.length === 1 ? " is" : "s are"} linked below full speed`
     : "All ports look healthy"
 

@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea, oob, switch
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea, oob, switch, router_view
 from app.core.device_roles import backfill_roles, remap_netbox_roles
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
@@ -285,6 +285,7 @@ app.include_router(romon.router, prefix="/api/v1", tags=["romon"])
 app.include_router(wifi.router, prefix="/api/v1", tags=["wifi"])
 app.include_router(oob.router, prefix="/api/v1", tags=["oob"])
 app.include_router(switch.router, prefix="/api/v1", tags=["switch"])
+app.include_router(router_view.router, prefix="/api/v1", tags=["router"])
 app.include_router(kea.router, prefix="/api/v1/kea", tags=["kea"])
 
 
