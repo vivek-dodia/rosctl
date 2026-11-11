@@ -9,19 +9,19 @@ import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MISPLACED_HINT, MISPLACED_LABEL, VendorClassBadge } from "@/components/kea/shared"
-import { onuLabel, parseOnuCircuit } from "@/components/kea/relay-ports"
+import { onuDetail, onuLabel, parseOnuCircuit } from "@/components/kea/relay-ports"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
 
 function toCsv(rows: KeaLease[]): string {
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
-  const header = ["mac", "ip_address", "hostname", "vendor", "vendor_class", "circuit_id", "remote_id", "pon", "onu_id", "onu_mac", "onu_serial", "prefix", "site", "kea_subnet_id", "active", "first_seen", "last_seen", "expires_at", "device_id"]
+  const header = ["mac", "ip_address", "hostname", "vendor", "vendor_class", "circuit_id", "remote_id", "olt_name", "pon", "onu_id", "onu_mac", "onu_serial", "prefix", "site", "kea_subnet_id", "active", "first_seen", "last_seen", "expires_at", "device_id"]
   const lines = rows.map((l) => {
     const onu = parseOnuCircuit(l.circuit_id)
     return [
       l.mac, l.ip_address, l.hostname, l.vendor, l.vendor_class, l.circuit_id, l.remote_id,
-      onu?.pon, onu?.onu, onu?.onuMac, onu?.serial, l.prefix, l.site_name, l.kea_subnet_id,
+      onu?.oltName, onu?.pon, onu?.onu, onu?.onuMac, onu?.serial, l.prefix, l.site_name, l.kea_subnet_id,
       l.active ? "yes" : "no", l.first_seen, l.last_seen, l.expires_at, l.device_id,
     ].map(esc).join(",")
   })
@@ -39,10 +39,12 @@ function RelayCell({ lease: l }: { lease: KeaLease }) {
       {onu ? (
         <>
           <code className="text-xs whitespace-nowrap">{onuLabel(onu)}</code>
-          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onu.serial} · {onu.onuMac}</div>
+          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onuDetail(onu)}</div>
         </>
       ) : l.circuit_id && <code className="text-xs">{l.circuit_id}</code>}
-      {l.remote_id && <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">via {l.remote_id}</div>}
+      {(onu?.oltName || l.remote_id) && (
+        <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">via {[onu?.oltName, l.remote_id].filter(Boolean).join(" · ")}</div>
+      )}
     </div>
   )
 }

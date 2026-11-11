@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { circuitShort, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
+import { circuitShort, onuDetail, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
 
 describe("splitCircuit", () => {
   it("splits MikroTik port:vlan circuit-ids", () => {
@@ -21,16 +21,28 @@ describe("splitCircuit", () => {
 })
 
 describe("parseOnuCircuit", () => {
-  const onu = { pon: 1, onu: 10, onuMac: "f0:a7:31:a1:19:da", serial: "TPLG-31A119DA" }
-  it("reads the five-field template (with the OLT MAC)", () => {
+  const onu = { pon: 1, onu: 10, onuMac: "f0:a7:31:a1:19:da", serial: "TPLG-31A119DA", oltMac: null, oltName: null }
+  it("reads the OLT MAC template", () => {
     expect(parseOnuCircuit("1-10-5c-e9-31-c6-75-3c-F0-A7-31-A1-19-DA-TPLG-31A119DA")).toEqual({ ...onu, oltMac: "5c:e9:31:c6:75:3c" })
   })
-  it("reads the four-field template", () => {
-    expect(parseOnuCircuit("1-10-F0-A7-31-A1-19-DA-TPLG-31A119DA")).toEqual({ ...onu, oltMac: null })
-    expect(parseOnuCircuit("8-127-F0-A7-31-A1-19-DA-ABCD12345678")).toEqual({ pon: 8, onu: 127, onuMac: "f0:a7:31:a1:19:da", serial: "ABCD12345678", oltMac: null })
+  it("reads the OLT name template", () => {
+    expect(parseOnuCircuit("3-3-000005.001.OLT02-24-2F-D0-38-05-82-TPLG-D0380582")).toEqual(
+      { pon: 3, onu: 3, onuMac: "24:2f:d0:38:05:82", serial: "TPLG-D0380582", oltMac: null, oltName: "000005.001.OLT02" })
+    expect(parseOnuCircuit("6-0-site-a-OLT-02-F0-A7-31-A1-20-0C-TPLG-31A1200C")).toMatchObject({ pon: 6, onu: 0, oltName: "site-a-OLT-02", onuMac: "f0:a7:31:a1:20:0c" })
+  })
+  it("reads the template without an OLT field", () => {
+    expect(parseOnuCircuit("1-10-F0-A7-31-A1-19-DA-TPLG-31A119DA")).toEqual(onu)
+    expect(parseOnuCircuit("8-127-F0-A7-31-A1-19-DA-HWTC-1A2B3C4D")).toMatchObject({ pon: 8, onu: 127, serial: "HWTC-1A2B3C4D", oltMac: null, oltName: null })
+  })
+  it("accepts an ONU that reports no MAC", () => {
+    expect(parseOnuCircuit("4-31-5c-e9-31-c6-74-4e--TPLG-5F2014D6")).toEqual(
+      { pon: 4, onu: 31, onuMac: null, serial: "TPLG-5F2014D6", oltMac: "5c:e9:31:c6:74:4e", oltName: null })
+    expect(parseOnuCircuit("4-31-000005.001.OLT02--TPLG-5F2014D6")).toMatchObject({ onuMac: null, oltName: "000005.001.OLT02", oltMac: null })
+    expect(parseOnuCircuit("4-31--TPLG-5F2014D6")).toMatchObject({ onuMac: null, oltName: null, oltMac: null, serial: "TPLG-5F2014D6" })
+    expect(onuDetail(parseOnuCircuit("4-31--TPLG-5F2014D6")!)).toBe("TPLG-5F2014D6")
   })
   it("ignores other circuit-ids", () => {
-    for (const c of ["sfp-sfpplus2:50", "78:9a:18:b6:4a:9a", "0x00010001", "1-10-TPLG-31A119DA", "", null, undefined]) {
+    for (const c of ["sfp-sfpplus2:50", "78:9a:18:b6:4a:9a", "0x00010001", "1-10-TPLG", "8-127-F0-A7-31-A1-19-DA-ABCD12345678", "000007.076.SW01 eth 0/14:1076", "", null, undefined]) {
       expect(parseOnuCircuit(c)).toBeNull()
     }
   })
