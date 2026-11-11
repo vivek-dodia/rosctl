@@ -101,6 +101,12 @@ describe("OobDashboardView", () => {
     expect(html).toContain("LTE is down: not registered (searching)")
   })
 
+  it("does not call LTE down just because the running flag is missing", () => {
+    const html = render({ summary: summary({ modems: [{ ...modem, running: false, registration_status: null, status: null }] }) })
+    expect(html).toContain("LTE is up on Example Mobile")
+    expect(html).not.toContain("LTE is down")
+  })
+
   it("flags a dead tunnel while LTE itself is fine", () => {
     const s = summary()
     s.tunnels[0].peers[0].last_handshake_seconds = 4000

@@ -56,6 +56,29 @@ export interface LteHealth {
 }
 
 const REGISTERED = new Set(["registered", "roaming"])
+// `status` values that mean the modem has no usable service
+const STATUS_DOWN = /no[\s-]?service|not[\s-]|disconnect|search|denied|fail|init|sim|pin|lock/
+
+/**
+ * Whether the modem is attached to a network.
+ *
+ * RouterOS versions and modem firmwares do not all report the same fields, and the interface
+ * "running" flag is missing on some, so no single field is required. The link is down only
+ * when a field says so; otherwise any positive sign (registered, status connected, an open
+ * session, a serving operator, the running flag) counts as up. Returns null when the modem
+ * says nothing either way.
+ */
+export function lteAttached(modem: LteModem): { attached: boolean | null; why: string | null } {
+  const registration = (modem.registration_status ?? "").trim().toLowerCase()
+  const status = (modem.status ?? "").trim().toLowerCase()
+  if (registration && registration !== "unknown" && !REGISTERED.has(registration)) {
+    return { attached: false, why: `not registered (${registration})` }
+  }
+  if (REGISTERED.has(registration) || status === "connected") return { attached: true, why: null }
+  if (status && STATUS_DOWN.test(status)) return { attached: false, why: status }
+  if (modem.session_uptime || modem.operator || modem.running) return { attached: true, why: null }
+  return { attached: null, why: null }
+}
 
 export function lteHealth(modem: LteModem | null | undefined): LteHealth {
   if (!modem) return { state: "none", signal: null, summary: "No LTE modem found", ok: false }
@@ -66,13 +89,16 @@ export function lteHealth(modem: LteModem | null | undefined): LteHealth {
       summary: modem.running ? "The modem is not reporting its state" : "LTE is down",
     }
   }
-  const registration = (modem.registration_status ?? "").toLowerCase()
+  const registration = (modem.registration_status ?? "").trim().toLowerCase()
   const signal = worstQuality([
     metricQuality("rsrp", modem.rsrp), metricQuality("rsrq", modem.rsrq), metricQuality("sinr", modem.sinr),
   ])
-  if (!REGISTERED.has(registration) || !modem.running) {
-    const why = registration && !REGISTERED.has(registration) ? `not registered (${registration})` : "no data session"
+  const { attached, why } = lteAttached(modem)
+  if (attached === false) {
     return { state: "down", signal, summary: `LTE is down: ${why}`, ok: false }
+  }
+  if (attached === null) {
+    return { state: "unknown", signal, summary: "The modem is not reporting whether it is registered", ok: false }
   }
   const operator = modem.operator ? ` on ${modem.operator}` : ""
   if (registration === "roaming") {

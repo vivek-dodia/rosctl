@@ -72,11 +72,31 @@ describe("lteHealth", () => {
   it("reports roaming", () => {
     expect(lteHealth(modem({ registration_status: "roaming" }))).toMatchObject({ state: "roaming", ok: true })
   })
-  it("is down when not registered or without a session", () => {
+  it("is down only when the modem says so", () => {
     expect(lteHealth(modem({ registration_status: "searching" }))).toMatchObject({
       state: "down", ok: false, summary: "LTE is down: not registered (searching)",
     })
-    expect(lteHealth(modem({ running: false })).summary).toBe("LTE is down: no data session")
+    expect(lteHealth(modem({ registration_status: null, status: "no-service", operator: null }))).toMatchObject({
+      state: "down", summary: "LTE is down: no-service",
+    })
+  })
+  it("does not need the running flag: a registered modem is up", () => {
+    // Reported from a Chateau on RouterOS 7.22: operator and signal present, tunnel up, running flag absent
+    expect(lteHealth(modem({ running: false }))).toMatchObject({ state: "connected", ok: true })
+  })
+  it("accepts any positive sign when registration is not reported", () => {
+    const bare = { registration_status: null, status: null, running: false, session_uptime: null }
+    expect(lteHealth(modem({ ...bare, operator: "Twilio", rsrp: -80, rsrq: -12, sinr: 9 }))).toMatchObject({
+      state: "connected", signal: "fair", summary: "LTE is up on Twilio",
+    })
+    expect(lteHealth(modem({ ...bare, operator: null, session_uptime: "3d4h" })).state).toBe("connected")
+    expect(lteHealth(modem({ ...bare, operator: null, status: "connected" })).state).toBe("connected")
+    expect(lteHealth(modem({ ...bare, operator: null, running: true })).state).toBe("connected")
+  })
+  it("says unknown rather than down when the modem reports nothing either way", () => {
+    const h = lteHealth(modem({ registration_status: null, status: null, running: false, session_uptime: null, operator: null }))
+    expect(h).toMatchObject({ state: "unknown", ok: false })
+    expect(h.summary).not.toContain("down")
   })
   it("handles a missing, disabled or silent modem", () => {
     expect(lteHealth(null).state).toBe("none")
