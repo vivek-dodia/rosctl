@@ -22,6 +22,7 @@ from app.core.kea_client import KeaClient
 from app.core.kea_scheduler import kea_scheduler
 from app.core.device_roles import parse_role_overrides, remap_netbox_roles
 from app.core.transports import parse_flag, transports
+from app.api.firmware import valid_min_version
 from app.database import async_session_maker
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ DEFAULT_SETTINGS = {
     "snmp_port": "161",
     "health_check_interval": "5",  # minutes
     "agent_timeout_threshold": "2",  # minutes
+    # Devices running a RouterOS release older than this are flagged as needing an update
+    "firmware_min_version": "7.20",
     # Ping cadence per device role (seconds, ≥ 30). Core gear is watched closely; APs and CPEs less often.
     "health_ping_interval_router": "30",
     "health_ping_interval_switch": "60",
@@ -116,6 +119,7 @@ class SettingsResponse(BaseModel):
     snmp_port: str
     health_check_interval: str
     agent_timeout_threshold: str
+    firmware_min_version: str
     health_ping_interval_router: str
     health_ping_interval_switch: str
     health_ping_interval_ap: str
@@ -170,6 +174,7 @@ class SettingsUpdate(BaseModel):
     snmp_port: str | None = None
     health_check_interval: str | None = None
     agent_timeout_threshold: str | None = None
+    firmware_min_version: str | None = None
     health_ping_interval_router: str | None = None
     health_ping_interval_switch: str | None = None
     health_ping_interval_ap: str | None = None
@@ -249,6 +254,7 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         snmp_port=g("snmp_port"),
         health_check_interval=g("health_check_interval"),
         agent_timeout_threshold=g("agent_timeout_threshold"),
+        firmware_min_version=g("firmware_min_version"),
         health_ping_interval_router=g("health_ping_interval_router"),
         health_ping_interval_switch=g("health_ping_interval_switch"),
         health_ping_interval_ap=g("health_ping_interval_ap"),
@@ -381,6 +387,15 @@ async def update_settings(
 
     if data.agent_timeout_threshold is not None:
         await set_setting(db, "agent_timeout_threshold", data.agent_timeout_threshold)
+
+    if data.firmware_min_version is not None:
+        minimum = data.firmware_min_version.strip()
+        if not valid_min_version(minimum):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Minimum RouterOS version must look like 7.20 or 7.20.4",
+            )
+        await set_setting(db, "firmware_min_version", minimum)
 
     # Per-role ping cadence (seconds). Clamped to the scheduler's 30 s tick; non-numeric input is ignored
     for role in ("router", "switch", "ap", "cpe", "oob", "other"):
