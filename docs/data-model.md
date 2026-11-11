@@ -22,7 +22,7 @@ Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security
 | staging_enabled | bool, default true | |
 | staging_require_different_approver | bool, default false | |
 | netbox_id (unique), device_role | | NetBox import; `device_role` is the raw NetBox role name |
-| role | varchar(20), indexed | Normalized behaviour class: `router`, `switch`, `ap`, `cpe`, `oob`, `other`; null = unassigned. Decides which Simple view a device opens in (WiFi for `ap`/`cpe`, LTE for `oob`), its ping cadence, and which collectors read it. Never shown as the device's role; that is `device_role` |
+| role | varchar(20), indexed | Normalized behaviour class: `router`, `switch`, `ap`, `cpe`, `oob`, `other`; null = unassigned. Decides which Simple view a device opens in (WiFi for `ap`/`cpe`, LTE for `oob`, the front panel for `switch`), its ping cadence, and which collectors read it. Never shown as the device's role; that is `device_role` |
 | role_source | varchar(20) | `manual` (set in Add/Edit Device), `netbox` (mapped from `device_role`), `kea` (hostname pattern at import), `inferred` (from board name). Manual, NetBox and Kea values are never overwritten by inference |
 | mac_address | varchar(17), indexed | Management MAC from the Kea lease. Set on adoption of Kea-resolved devices; the Kea sync uses it to follow the device when its lease address changes |
 | status | varchar(20) | `online`, `offline`, `unknown` |

@@ -521,9 +521,20 @@ class ApiClient {
   }
 
   // Connected clients over time for an access point (WiFi collector samples)
+  /** Every physical port of a switch with link, PoE, optics, VLANs and connected devices. */
+  async getSwitchSummary(deviceId: number): Promise<SwitchSummary> {
+    return this.request<SwitchSummary>(`/devices/${deviceId}/switch`);
+  }
+
   /** LTE modem, WireGuard tunnels, default routes and month-to-date usage for an out-of-band device. */
   async getOobSummary(deviceId: number): Promise<OobSummary> {
     return this.request<OobSummary>(`/devices/${deviceId}/oob`);
+  }
+
+  /** WiFi usage across the access points in a dashboard scope (role filter, or every AP). */
+  async getWifiFleetStats(role?: string | null): Promise<WifiFleetStats> {
+    const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
+    return this.request<WifiFleetStats>(`/wifi/fleet-stats${qs}`);
   }
 
   async getWifiHistory(deviceId: number, range: KeaHistoryRange): Promise<WifiHistoryResponse> {
@@ -1579,6 +1590,123 @@ export interface WifiHistoryPoint {
   signal_avg: number | null;
   /** Most clients below -75 dBm seen in the bucket */
   clients_weak: number | null;
+}
+
+export interface BusiestAp {
+  device_id: number;
+  name: string;
+  /** Most clients connected at once in the window */
+  peak_clients: number;
+  peak_at: string;
+}
+
+export interface WifiFleetStats {
+  ap_count: number;
+  aps_reporting: number;
+  connected_now: number;
+  /** Distinct client devices seen on an AP in the last 24 hours / 7 days */
+  unique_24h: number;
+  unique_7d: number;
+  busiest_24h: BusiestAp | null;
+  busiest_7d: BusiestAp | null;
+  collecting_since: string | null;
+}
+
+// Switch Simple view
+export interface PortPoe {
+  mode: string | null;
+  /** powered-on | waiting-for-load | short-circuit | overload | … */
+  status: string | null;
+  watts: number | null;
+  voltage: number | null;
+  current_ma: number | null;
+}
+
+export interface PortSfp {
+  present: boolean;
+  vendor: string | null;
+  part_number: string | null;
+  serial: string | null;
+  wavelength_nm: number | null;
+  temperature_c: number | null;
+  tx_power_dbm: number | null;
+  rx_power_dbm: number | null;
+  rx_loss: boolean | null;
+  tx_fault: boolean | null;
+}
+
+export interface PortNeighbor {
+  identity: string | null;
+  board: string | null;
+  version: string | null;
+  mac_address: string | null;
+  address: string | null;
+  remote_port: string | null;
+  discovered_by: string | null;
+  device_id: number | null;
+  device_name: string | null;
+}
+
+export interface PortHost {
+  mac_address: string;
+  vendor: string | null;
+  hostname: string | null;
+  ip_address: string | null;
+  lease_id: number | null;
+  device_id: number | null;
+  device_name: string | null;
+  device_role: string | null;
+}
+
+export interface SwitchPort {
+  name: string;
+  default_name: string | null;
+  /** rj45 | sfp | sfp+ | sfp28 | qsfp | combo | other */
+  kind: string;
+  number: number | null;
+  comment: string | null;
+  disabled: boolean;
+  running: boolean;
+  status: string | null;
+  rate: string | null;
+  rate_mbps: number | null;
+  max_rate_mbps: number | null;
+  full_duplex: boolean | null;
+  link_downs: number | null;
+  last_link_up: string | null;
+  last_link_down: string | null;
+  rx_bytes: number;
+  tx_bytes: number;
+  rx_errors: number;
+  tx_errors: number;
+  pvid: number | null;
+  mode: string | null;
+  tagged_vlans: number[];
+  stp_role: string | null;
+  is_uplink: boolean;
+  poe: PortPoe | null;
+  sfp: PortSfp | null;
+  neighbor: PortNeighbor | null;
+  /** All MACs learned on the port; `hosts` holds only the first few */
+  hosts_count: number;
+  hosts: PortHost[];
+  issues: string[];
+}
+
+export interface SwitchSummary {
+  success: boolean;
+  error: string | null;
+  fetched_at: string | null;
+  model: string | null;
+  ports: SwitchPort[];
+  ports_up: number;
+  ports_total: number;
+  hosts_total: number;
+  has_poe: boolean;
+  poe_watts: number | null;
+  poe_ports_powered: number;
+  uplinks: string[];
+  health: { temperature_c: number | null; psu_voltages: Record<string, number>; fans: Record<string, number> };
 }
 
 // Out-of-band (LTE) device summary

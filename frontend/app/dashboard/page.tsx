@@ -4,7 +4,8 @@ import { Suspense, useEffect, useState, useCallback, useMemo } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
-import { api, DashboardResponse } from "@/lib/api"
+import Link from "next/link"
+import { api, type BusiestAp, type DashboardResponse, type WifiFleetStats } from "@/lib/api"
 import { roleFilterLabel, sortRoleFilterValues } from "@/lib/device-roles"
 import {
   Loader2,
@@ -22,6 +23,7 @@ import {
   Boxes,
   HelpCircle,
   Layers,
+  Users,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -61,12 +63,20 @@ function DashboardContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  // WiFi usage for the selected role; only shown when that role actually contains access points
+  const [wifiStats, setWifiStats] = useState<WifiFleetStats | null>(null)
 
   const fetchDashboard = useCallback(async (showLoading = true) => {
     try {
       if (showLoading) setLoading(true)
       setError(null)
       const result = await api.getDashboard(roleFilter)
+      if (roleFilter === "all") {
+        setWifiStats(null)
+      } else {
+        // Secondary figures: a failure here must not take the dashboard down
+        api.getWifiFleetStats(roleFilter).then(setWifiStats).catch(() => setWifiStats(null))
+      }
       setData(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch dashboard data")
@@ -293,6 +303,11 @@ function DashboardContent() {
                   </div>
                 </div>
 
+                {/* WiFi usage, when the selected role is made of access points */}
+                {roleFilter !== "all" && wifiStats && wifiStats.ap_count > 0 && (
+                  <WifiUsageRow stats={wifiStats} />
+                )}
+
                 {/* Second Row - Connection Modes */}
                 <div className="grid gap-4 md:grid-cols-2">
                   {/* Direct Mode */}
@@ -456,6 +471,54 @@ function DashboardContent() {
 }
 
 // useSearchParams() must sit under a Suspense boundary for static prerendering (same pattern as /devices)
+function BusiestApLine({ label, ap }: { label: string; ap: BusiestAp | null }) {
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      {ap ? (
+        <span className="min-w-0 text-right truncate">
+          <Link href={`/devices/${ap.device_id}`} className="text-foreground hover:underline">{ap.name}</Link>
+          <span className="text-muted-foreground"> · peak {ap.peak_clients}</span>
+        </span>
+      ) : (
+        <span className="text-muted-foreground">no clients seen</span>
+      )}
+    </div>
+  )
+}
+
+/** People served by the access points in scope: now, over a day, over a week, and the busiest AP. */
+function WifiUsageRow({ stats }: { stats: WifiFleetStats }) {
+  const tiles = [
+    { label: "Connected now", value: stats.connected_now, sub: `${stats.aps_reporting} of ${stats.ap_count} access points reporting` },
+    { label: "People connected, last 24 hours", value: stats.unique_24h, sub: "distinct client devices" },
+    { label: "People connected, last 7 days", value: stats.unique_7d, sub: "distinct client devices" },
+  ]
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <div key={tile.label} className="bg-card rounded-lg border border-border p-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-muted">
+              <Users className="h-5 w-5 text-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground truncate">{tile.label}</p>
+              <p className="text-2xl font-semibold tabular-nums">{tile.value.toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground truncate">{tile.sub}</p>
+            </div>
+          </div>
+        </div>
+      ))}
+      <div className="bg-card rounded-lg border border-border p-4 flex flex-col justify-center gap-2">
+        <p className="text-sm text-muted-foreground">Busiest access point</p>
+        <BusiestApLine label="24 hours" ap={stats.busiest_24h} />
+        <BusiestApLine label="7 days" ap={stats.busiest_7d} />
+      </div>
+    </div>
+  )
+}
+
 export default function DashboardPage() {
   return (
     <Suspense fallback={

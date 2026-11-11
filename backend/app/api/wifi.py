@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import Integer, func, select
 
 from app.api.deps import DB, CurrentUser
-from app.api.devices import execute_agent_fetch, get_api_connection, sanitize_error_message
+from app.api.devices import display_role_filter, execute_agent_fetch, get_api_connection, sanitize_error_message
 from app.api.kea import HISTORY_RANGES, HistoryRange
 from app.core.kea_client import normalize_mac
 from app.core.rate_limiter import limiter, RATE_LIMITS
@@ -26,6 +26,8 @@ from app.core.system_logger import system_logger
 from app.models import Device
 from app.models.kea_lease import KeaLeaseRecord, WifiApSample
 from app.schemas.wifi import (
+    BusiestAp,
+    WifiFleetStats,
     WifiClient,
     WifiHistoryPoint,
     WifiHistoryResponse,
@@ -435,6 +437,96 @@ async def _enrich_clients_from_leases(db, summary: WifiSummary) -> None:
             client.lease_id = lease.id
             client.lease_device_id = lease.device_id
             client.lease_device_name = (dev_name or dev_identity or dev_host) if lease.device_id else None
+
+
+# A sample older than this no longer says who is connected "now" (the collector runs every 5 minutes)
+LIVE_SAMPLE_MAX_AGE = timedelta(minutes=20)
+
+
+def pick_busiest(rows: list[tuple]) -> BusiestAp | None:
+    """The AP with the highest peak from (device_id, name, clients, sampled_at) rows.
+
+    Rows are every sample that equals its AP's own peak; ties between APs go to the most
+    recent peak, and an AP that never had a client is not "busiest".
+    """
+    best = None
+    for device_id, name, clients, sampled_at in rows:
+        if not clients:
+            continue
+        if best is None or (clients, sampled_at) > (best[2], best[3]):
+            best = (device_id, name, clients, sampled_at)
+    if best is None:
+        return None
+    return BusiestAp(device_id=best[0], name=best[1] or f"Device {best[0]}", peak_clients=int(best[2]), peak_at=best[3])
+
+
+@router.get("/wifi/fleet-stats", response_model=WifiFleetStats)
+async def get_wifi_fleet_stats(
+    db: DB, current_user: CurrentUser,
+    role: str | None = Query(None, max_length=100, description="Dashboard role filter (display role); omitted = every access point"),
+):
+    """
+    How many people the access points served: connected now, distinct client devices over the
+    last 24 hours and 7 days, and the busiest AP in each window.
+
+    "Distinct" counts client MAC addresses with an active Kea lease that the WiFi collector saw
+    on an AP in the window. Phones that randomise their MAC per network still count once per
+    network; a device that re-randomises is counted again.
+    """
+    now = datetime.now(timezone.utc)
+    ap_query = select(Device.id).where(Device.role == "ap")
+    scope = role.strip() if role else ""
+    if scope and scope.lower() != "all":
+        ap_query = ap_query.where(display_role_filter(scope))
+    ap_ids = list((await db.execute(ap_query)).scalars().all())
+    if not ap_ids:
+        return WifiFleetStats(ap_count=0, aps_reporting=0, connected_now=0, unique_24h=0, unique_7d=0)
+
+    # Connected now: each AP's newest recent sample
+    newest = (
+        select(WifiApSample.device_id, func.max(WifiApSample.sampled_at).label("at"))
+        .where(WifiApSample.device_id.in_(ap_ids), WifiApSample.sampled_at >= now - LIVE_SAMPLE_MAX_AGE)
+        .group_by(WifiApSample.device_id)
+        .subquery()
+    )
+    reporting, connected = (await db.execute(
+        select(func.count(), func.coalesce(func.sum(WifiApSample.clients), 0))
+        .join(newest, (WifiApSample.device_id == newest.c.device_id) & (WifiApSample.sampled_at == newest.c.at))
+    )).one()
+
+    async def unique_since(since: datetime) -> int:
+        return (await db.execute(
+            select(func.count(func.distinct(KeaLeaseRecord.mac)))
+            .where(KeaLeaseRecord.ap_device_id.in_(ap_ids), KeaLeaseRecord.ap_seen_at >= since)
+        )).scalar() or 0
+
+    async def busiest_since(since: datetime) -> BusiestAp | None:
+        peaks = (
+            select(WifiApSample.device_id, func.max(WifiApSample.clients).label("peak"))
+            .where(WifiApSample.device_id.in_(ap_ids), WifiApSample.sampled_at >= since)
+            .group_by(WifiApSample.device_id)
+            .subquery()
+        )
+        rows = (await db.execute(
+            select(WifiApSample.device_id, func.coalesce(Device.identity, Device.name, Device.host),
+                   WifiApSample.clients, func.max(WifiApSample.sampled_at))
+            .join(peaks, (WifiApSample.device_id == peaks.c.device_id) & (WifiApSample.clients == peaks.c.peak))
+            .join(Device, Device.id == WifiApSample.device_id)
+            .where(WifiApSample.sampled_at >= since)
+            .group_by(WifiApSample.device_id, Device.identity, Device.name, Device.host, WifiApSample.clients)
+        )).all()
+        return pick_busiest(rows)
+
+    collecting_since = (await db.execute(
+        select(func.min(WifiApSample.sampled_at)).where(WifiApSample.device_id.in_(ap_ids))
+    )).scalar_one_or_none()
+    day, week = now - timedelta(hours=24), now - timedelta(days=7)
+    return WifiFleetStats(
+        ap_count=len(ap_ids), aps_reporting=int(reporting or 0), connected_now=int(connected or 0),
+        unique_24h=await unique_since(day), unique_7d=await unique_since(week),
+        busiest_24h=await busiest_since(day), busiest_7d=await busiest_since(week),
+        collecting_since=collecting_since,
+    )
 
 
 @router.get("/devices/{device_id}/wifi/history", response_model=WifiHistoryResponse)
