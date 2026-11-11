@@ -277,6 +277,40 @@ async def fetch_device_info(device: Device) -> dict:
     return result
 
 
+# A device NetBox marks as anything but "active" (planned, staged, decommissioning, offline,
+# inventory, failed) is not expected to answer, so it must not be reported as an outage.
+# Devices rosctl has no NetBox status for count as in service.
+IN_SERVICE_STATUS = "active"
+STATUS_FILTER_NOT_IN_SERVICE = "inactive"
+IN_SERVICE = func.coalesce(func.lower(func.nullif(func.trim(Device.netbox_status), "")), IN_SERVICE_STATUS) == IN_SERVICE_STATUS
+
+
+def is_in_service(netbox_status: str | None) -> bool:
+    """Python twin of the IN_SERVICE SQL expression."""
+    return (netbox_status or "").strip().lower() in ("", IN_SERVICE_STATUS)
+
+
+def summarize_status_counts(rows) -> dict[str, int]:
+    """Fold (status, connection_mode, in_service, count) rows into the dashboard figures.
+
+    Devices that are not in service are counted once, as `inactive`, and left out of
+    online / offline / unknown so a planned or decommissioned device never shows as down.
+    """
+    out = {"total": 0, "online": 0, "offline": 0, "unknown": 0, "inactive": 0, "agent": 0, "direct": 0}
+    for row_status, row_mode, in_service, cnt in rows:
+        out["total"] += cnt
+        out["agent" if row_mode == "agent" else "direct"] += cnt
+        if not in_service:
+            out["inactive"] += cnt
+        elif row_status == "online":
+            out["online"] += cnt
+        elif row_status == "offline":
+            out["offline"] += cnt
+        else:
+            out["unknown"] += cnt
+    return out
+
+
 def get_api_connection(device: Device):
     """Create a RouterOS API connection to a device."""
     password = decrypt_credential(device.api_password) if device.api_password else ""
@@ -366,8 +400,11 @@ async def list_devices(
     """
     base = select(Device).outerjoin(Site, Site.id == Device.site_id)
 
-    if status_filter:
-        base = base.where(Device.status == status_filter)
+    if status_filter == STATUS_FILTER_NOT_IN_SERVICE:
+        base = base.where(~IN_SERVICE)
+    elif status_filter:
+        # Online / offline / unknown describe devices that are meant to be running
+        base = base.where(Device.status == status_filter, IN_SERVICE)
     if group:
         base = base.where(Device.group == group)
     if site_id is not None:
@@ -525,6 +562,7 @@ class DashboardStats(BaseModel):
     online_count: int
     offline_count: int
     unknown_count: int
+    inactive_count: int = 0  # NetBox status other than active; excluded from the three counts above
     online_percentage: float
     direct_mode_count: int
     agent_mode_count: int
@@ -584,34 +622,28 @@ async def get_dashboard_stats(
     role_counts = merge_role_counts(role_rows)
 
     # Use SQL aggregation for status/mode counts instead of loading all objects
+    in_service = IN_SERVICE.label("in_service")
     count_query = select(
         Device.status,
         Device.connection_mode,
+        in_service,
         func.count().label("cnt"),
-    ).group_by(Device.status, Device.connection_mode)
+    ).group_by(Device.status, Device.connection_mode, in_service)
     if (clause := _role_clause()) is not None:
         count_query = count_query.where(clause)
-    count_result = await db.execute(count_query)
-    count_rows = count_result.all()
+    counts = summarize_status_counts((await db.execute(count_query)).all())
 
-    total = 0
-    online = 0
-    offline = 0
-    agent_mode = 0
-    direct_mode = 0
-    for row_status, row_mode, cnt in count_rows:
-        total += cnt
-        if row_status == "online":
-            online += cnt
-        elif row_status == "offline":
-            offline += cnt
-        if row_mode == "agent":
-            agent_mode += cnt
-        else:
-            direct_mode += cnt
-    unknown = total - online - offline
+    total = counts["total"]
+    online = counts["online"]
+    offline = counts["offline"]
+    unknown = counts["unknown"]
+    inactive = counts["inactive"]
+    agent_mode = counts["agent"]
+    direct_mode = counts["direct"]
 
-    online_percentage = (online / total * 100) if total > 0 else 0.0
+    # Share of the devices that are supposed to be up
+    expected_up = total - inactive
+    online_percentage = (online / expected_up * 100) if expected_up > 0 else 0.0
 
     # Fetch latest firmware versions
     firmware = await fetch_latest_versions()
@@ -660,6 +692,7 @@ async def get_dashboard_stats(
         online_count=online,
         offline_count=offline,
         unknown_count=unknown,
+        inactive_count=inactive,
         online_percentage=round(online_percentage, 1),
         direct_mode_count=direct_mode,
         agent_mode_count=agent_mode,

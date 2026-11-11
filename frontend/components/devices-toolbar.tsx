@@ -78,7 +78,7 @@ export function DevicesToolbar({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline">
-              Status: {statusFilter === "all" ? "All" : statusFilter}
+              Status: {statusFilter === "all" ? "All" : statusFilter === "inactive" ? "Not in service" : statusFilter}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
@@ -93,6 +93,9 @@ export function DevicesToolbar({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onStatusChange("warning")}>
               Warning
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onStatusChange("inactive")} title="NetBox status other than active: planned, decommissioning, …">
+              Not in service
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

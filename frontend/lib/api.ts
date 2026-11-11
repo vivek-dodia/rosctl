@@ -1052,6 +1052,8 @@ export interface DashboardStats {
   online_count: number;
   offline_count: number;
   unknown_count: number;
+  /** NetBox status other than active (planned, decommissioning, …); not counted as online, offline or unknown */
+  inactive_count: number;
   online_percentage: number;
   direct_mode_count: number;
   agent_mode_count: number;
