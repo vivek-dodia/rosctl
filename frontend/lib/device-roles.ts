@@ -1,12 +1,13 @@
 import type { Device } from "@/lib/api"
 
-export type DeviceRole = "router" | "switch" | "ap" | "cpe" | "other"
+export type DeviceRole = "router" | "switch" | "ap" | "cpe" | "oob" | "other"
 
 export const DEVICE_ROLES: { value: DeviceRole; label: string; description: string }[] = [
   { value: "router", label: "Router", description: "Core, edge or gateway router" },
   { value: "switch", label: "Switch", description: "CRS/CSS or other switching device" },
   { value: "ap", label: "Access Point", description: "WiFi access point (cAP, hAP, wAP…)" },
   { value: "cpe", label: "CPE", description: "Customer premises device" },
+  { value: "oob", label: "OOB / LTE", description: "Out-of-band management box with an LTE uplink" },
   { value: "other", label: "Other", description: "Anything else" },
 ]
 
@@ -51,7 +52,16 @@ export function sortRoleFilterValues(counts: Record<string, number>): string[] {
 
 /** Roles that get the simplified (eero-style) device view. */
 export function hasSimpleView(role: string | null | undefined): boolean {
-  return role === "ap" || role === "cpe"
+  return simpleViewKind(role) !== null
+}
+
+export type SimpleViewKind = "wifi" | "oob"
+
+/** Which Simple dashboard a role opens: the WiFi one for APs and CPEs, the LTE one for OOB boxes. */
+export function simpleViewKind(role: string | null | undefined): SimpleViewKind | null {
+  if (role === "ap" || role === "cpe") return "wifi"
+  if (role === "oob") return "oob"
+  return null
 }
 
 export type DeviceViewMode = "simple" | "advanced"

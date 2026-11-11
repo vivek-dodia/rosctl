@@ -10,7 +10,7 @@ inference or a NetBox sync.
 import json
 import re
 
-ROLES: tuple[str, ...] = ("router", "switch", "ap", "cpe", "other")
+ROLES: tuple[str, ...] = ("router", "switch", "ap", "cpe", "oob", "other")
 ROLE_SOURCES: tuple[str, ...] = ("manual", "netbox", "kea", "inferred")
 
 # Sources that carry operator intent and must never be replaced by board inference.
@@ -37,6 +37,12 @@ _BOARD_PATTERNS: tuple[tuple[str, str], ...] = (
 
 # Substrings of NetBox role names (lower-cased), checked in order.
 _NETBOX_PATTERNS: tuple[tuple[str, str], ...] = (
+    # Out-of-band management boxes (e.g. "OOB-lte") get their own class: an LTE-centred Simple
+    # view, and their metered link is sampled for monthly usage. Checked first so a name like
+    # "OOB router" is not taken for a core router.
+    ("oob", "oob"),
+    ("out-of-band", "oob"),
+    ("out of band", "oob"),
     ("access point", "ap"),
     ("access-point", "ap"),
     ("wireless ap", "ap"),
@@ -48,7 +54,6 @@ _NETBOX_PATTERNS: tuple[tuple[str, str], ...] = (
     ("edge", "router"),
     ("gateway", "router"),
     ("firewall", "router"),
-    ("oob", "router"),  # out-of-band management devices (e.g. "OOB-lte") are routers
 )
 
 
