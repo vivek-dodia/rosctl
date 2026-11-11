@@ -223,7 +223,17 @@ function DashboardContent() {
                       </div>
                       <div>
                         <p className="text-sm text-muted-foreground">{totalLabel}</p>
-                        <p className="text-2xl font-semibold">{data.stats.total_devices}</p>
+                        <div className="flex items-baseline gap-2">
+                          <p className="text-2xl font-semibold">{data.stats.total_devices}</p>
+                          {data.stats.inactive_count > 0 && (
+                            <span
+                              className="text-sm text-muted-foreground"
+                              title="Planned, decommissioning or otherwise not active in NetBox. Not counted as online or offline."
+                            >
+                              {data.stats.inactive_count} not in service
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </button>
