@@ -1664,6 +1664,8 @@ export interface SwitchPort {
   /** rj45 | sfp | sfp+ | sfp28 | qsfp | combo | other */
   kind: string;
   number: number | null;
+  /** QSFP cage: the per-lane interfaces merged into this port */
+  lanes: string[];
   comment: string | null;
   disabled: boolean;
   running: boolean;

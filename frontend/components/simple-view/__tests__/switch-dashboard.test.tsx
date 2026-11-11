@@ -5,7 +5,7 @@ import { SwitchDashboardView, type SwitchDashboardViewProps } from "@/components
 
 function port(extra: Partial<SwitchPort> = {}): SwitchPort {
   return {
-    name: "ether1", default_name: "ether1", kind: "rj45", number: 1, comment: null, disabled: false, running: false,
+    name: "ether1", default_name: "ether1", kind: "rj45", number: 1, lanes: [], comment: null, disabled: false, running: false,
     status: "no-link", rate: null, rate_mbps: null, max_rate_mbps: 1000, full_duplex: null, link_downs: 0,
     last_link_up: null, last_link_down: null, rx_bytes: 0, tx_bytes: 0, rx_errors: 0, tx_errors: 0,
     pvid: 1002, mode: "access", tagged_vlans: [], stp_role: null, is_uplink: false, poe: null, sfp: null,
@@ -72,7 +72,7 @@ describe("SwitchDashboardView", () => {
   it("leads with a real fault when there is one", () => {
     const ports = PORTS.map((p) => (p.name === "ether1" ? { ...p, issues: ["7 receive errors since boot"] } : p))
     const html = render({ summary: summary(ports) })
-    expect(html).toContain("1 port needs attention")
+    expect(html).toContain("2 ports need attention")      // the fault plus the slow link, as in the tile
     expect(html).toContain("7 receive errors since boot")
   })
 

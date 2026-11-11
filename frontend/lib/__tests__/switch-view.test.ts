@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { PortHost, SwitchPort } from "@/lib/api"
 import {
-  isSlowLink, layoutFaceplate, linkSummary, opticSummary, poeSummary, portConnection, portLabel, portTone, slowLinkNote, vlanSummary,
+  faceplateSize, isSlowLink, layoutFaceplate, linkSummary, opticSummary, poeSummary, portConnection, portLabel, portTone, slowLinkNote, vlanSummary,
 } from "@/lib/switch-view"
 
 export function port(extra: Partial<SwitchPort> = {}): SwitchPort {
   return {
-    name: "ether1", default_name: "ether1", kind: "rj45", number: 1, comment: null, disabled: false, running: true,
+    name: "ether1", default_name: "ether1", kind: "rj45", number: 1, lanes: [], comment: null, disabled: false, running: true,
     status: "link-ok", rate: "1Gbps", rate_mbps: 1000, max_rate_mbps: 1000, full_duplex: true, link_downs: 0,
     last_link_up: null, last_link_down: null, rx_bytes: 0, tx_bytes: 0, rx_errors: 0, tx_errors: 0,
     pvid: 1002, mode: "access", tagged_vlans: [], stp_role: null, is_uplink: false, poe: null, sfp: null,
@@ -67,6 +67,19 @@ describe("layoutFaceplate", () => {
     const layout = layoutFaceplate(Array.from({ length: 5 }, (_, i) => cage(i + 1)))
     expect(layout.opticRows).toBe(2)
     expect(layout.optics.map(nums)).toEqual([[2, 1], [4, 3], [null, 5]])
+  })
+  it("lays out a 48-port switch: compact, cages grouped by family, QSFP labelled apart", () => {
+    const qsfp = (n: number) => port({ name: `qsfpplus${n}`, kind: "qsfp", number: n, lanes: [`qsfpplus${n}-1`] })
+    const ports = [qsfp(2), cage(3), ...Array.from({ length: 49 }, (_, i) => copper(i + 1)), cage(1), qsfp(1), cage(4), cage(2)]
+    const layout = layoutFaceplate(ports)
+    expect(layout.copper).toHaveLength(25)                 // 24 pairs plus the management port
+    expect(nums(layout.copper[23])).toEqual([48, 47])
+    expect(nums(layout.copper[24])).toEqual([null, 49])    // ether49 sits alone on the bottom row
+    expect(faceplateSize(layout)).toBe("sm")
+    expect(faceplateSize(layoutFaceplate(Array.from({ length: 24 }, (_, i) => copper(i + 1))))).toBe("md")
+    // SFP+ 1-4 first, then the two QSFP cages: no interleaving, no repeated labels
+    const flat = layout.optics.flatMap((c) => [c.bottom, c.top]).filter((p): p is SwitchPort => p !== null)
+    expect(flat.map(portLabel)).toEqual(["1", "2", "3", "4", "Q1", "Q2"])
   })
   it("puts ports without a number last, by name", () => {
     const layout = layoutFaceplate([port({ name: "uplink", kind: "other", number: null }), cage(1)])

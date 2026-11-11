@@ -37,6 +37,16 @@ export const PORT_TONE_LABEL: Record<PortTone, string> = {
 }
 
 const COPPER = new Set(["rj45", "combo"])
+const OPTIC_ORDER: Record<string, number> = { sfp: 0, "sfp+": 1, sfp28: 2, qsfp: 3, other: 4 }
+/** Label prefix that keeps cage families apart when their numbers restart at 1 */
+const LABEL_PREFIX: Record<string, string> = { qsfp: "Q", sfp28: "S" }
+
+/** More copper columns than this and the panel is drawn with compact jacks so it still fits. */
+export const COMPACT_COLUMN_THRESHOLD = 14
+
+export function faceplateSize(layout: Pick<FaceplateLayout, "copper">): "md" | "sm" {
+  return layout.copper.length > COMPACT_COLUMN_THRESHOLD ? "sm" : "md"
+}
 
 /** One column of the panel. A single-row panel only fills `bottom`. */
 export interface FaceplateColumn {
@@ -67,8 +77,10 @@ function columns(ports: SwitchPort[], twoRows: boolean): FaceplateColumn[] {
  */
 export function layoutFaceplate(ports: SwitchPort[]): FaceplateLayout {
   const byNumber = (a: SwitchPort, b: SwitchPort) => (a.number ?? 1e6) - (b.number ?? 1e6) || a.name.localeCompare(b.name)
+  // Cages are grouped by family (SFP, SFP+, SFP28, QSFP) so each family counts 1, 2, 3… in a row
+  const byFamily = (a: SwitchPort, b: SwitchPort) => (OPTIC_ORDER[a.kind] ?? 9) - (OPTIC_ORDER[b.kind] ?? 9) || byNumber(a, b)
   const copper = ports.filter((p) => COPPER.has(p.kind)).sort(byNumber)
-  const optics = ports.filter((p) => !COPPER.has(p.kind)).sort(byNumber)
+  const optics = ports.filter((p) => !COPPER.has(p.kind)).sort(byFamily)
   const copperTwo = copper.length > 8
   const opticTwo = optics.length > 4
   return {
@@ -79,7 +91,8 @@ export function layoutFaceplate(ports: SwitchPort[]): FaceplateLayout {
 
 /** Short label under a jack: the factory number, or the name when the port has none. */
 export function portLabel(port: SwitchPort): string {
-  return port.number !== null && port.number !== undefined ? String(port.number) : port.name
+  if (port.number === null || port.number === undefined) return port.name
+  return `${LABEL_PREFIX[port.kind] ?? ""}${port.number}`
 }
 
 export function hostName(host: PortHost): string {

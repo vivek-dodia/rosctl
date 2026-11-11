@@ -55,6 +55,7 @@ class SwitchPort(BaseModel):
     default_name: str | None = None
     kind: str = "rj45"               # rj45 | sfp | sfp+ | sfp28 | qsfp | combo | other
     number: int | None = None        # trailing number of the factory name, for the faceplate
+    lanes: list[str] = []            # QSFP cage: the per-lane interfaces (qsfpplus1-1 …) merged into this port
     comment: str | None = None
     disabled: bool = False
     running: bool = False
