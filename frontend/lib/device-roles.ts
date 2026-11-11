@@ -55,13 +55,14 @@ export function hasSimpleView(role: string | null | undefined): boolean {
   return simpleViewKind(role) !== null
 }
 
-export type SimpleViewKind = "wifi" | "oob" | "switch"
+export type SimpleViewKind = "wifi" | "oob" | "switch" | "router"
 
-/** Which Simple dashboard a role opens: WiFi for APs and CPEs, LTE for OOB boxes, the front panel for switches. */
+/** Which Simple dashboard a role opens: WiFi for APs and CPEs, LTE for OOB boxes, the front panel for switches, uplinks and routing for routers. */
 export function simpleViewKind(role: string | null | undefined): SimpleViewKind | null {
   if (role === "ap" || role === "cpe") return "wifi"
   if (role === "oob") return "oob"
   if (role === "switch") return "switch"
+  if (role === "router") return "router"
   return null
 }
 

@@ -521,6 +521,11 @@ class ApiClient {
   }
 
   // Connected clients over time for an access point (WiFi collector samples)
+  /** Uplinks, routing sessions, busiest interfaces, DHCP, connection table and health of a router. */
+  async getRouterSummary(deviceId: number): Promise<RouterSummary> {
+    return this.request<RouterSummary>(`/devices/${deviceId}/router`);
+  }
+
   /** Every physical port of a switch with link, PoE, optics, VLANs and connected devices. */
   async getSwitchSummary(deviceId: number): Promise<SwitchSummary> {
     return this.request<SwitchSummary>(`/devices/${deviceId}/switch`);
@@ -1610,6 +1615,120 @@ export interface WifiFleetStats {
   busiest_24h: BusiestAp | null;
   busiest_7d: BusiestAp | null;
   collecting_since: string | null;
+}
+
+// Router Simple view
+export interface RouterUplink {
+  gateway: string | null;
+  interface: string | null;
+  distance: number | null;
+  /** The route carrying traffic now */
+  active: boolean;
+  source: string | null;
+  comment: string | null;
+  address: string | null;
+  /** When the interface is a bridge: the member port carrying the uplink */
+  physical_port: string | null;
+  link_running: boolean | null;
+  link_rate: string | null;
+  neighbor: string | null;
+  neighbor_device_id: number | null;
+  rx_bps: number | null;
+  tx_bps: number | null;
+}
+
+export interface RouterInterface {
+  name: string;
+  type: string | null;
+  comment: string | null;
+  running: boolean;
+  rate: string | null;
+  rx_bps: number | null;
+  tx_bps: number | null;
+  link_downs: number | null;
+  address: string | null;
+  neighbor: string | null;
+  neighbor_device_id: number | null;
+  sfp_part: string | null;
+  sfp_rx_power_dbm: number | null;
+  sfp_tx_power_dbm: number | null;
+}
+
+export interface OspfNeighbor {
+  address: string | null;
+  router_id: string | null;
+  state: string | null;
+  adjacency: string | null;
+  adjacency_seconds: number | null;
+  state_changes: number | null;
+  device_id: number | null;
+  device_name: string | null;
+}
+
+export interface OspfSummary {
+  instances: string[];
+  router_id: string | null;
+  neighbors_total: number;
+  neighbors_full: number;
+  not_full: OspfNeighbor[];
+  /** Fully adjacent, but (re)established within the last hour */
+  recently_changed: OspfNeighbor[];
+}
+
+export interface BgpSession {
+  name: string | null;
+  remote_address: string | null;
+  remote_as: string | null;
+  established: boolean;
+  uptime: string | null;
+  prefixes: number | null;
+}
+
+export interface DhcpServerInfo {
+  name: string;
+  interface: string | null;
+  disabled: boolean;
+  pool: string | null;
+  pool_used: number | null;
+  pool_total: number | null;
+  lease_time: string | null;
+}
+
+export interface DhcpRelayInfo {
+  name: string;
+  interface: string | null;
+  servers: string[];
+  disabled: boolean;
+}
+
+export interface NetwatchProbe {
+  host: string;
+  comment: string | null;
+  status: string | null;
+  since: string | null;
+  disabled: boolean;
+}
+
+export interface RouterSummary {
+  success: boolean;
+  error: string | null;
+  fetched_at: string | null;
+  model: string | null;
+  /** IPv4 default routes: the active one first, then standbys by distance */
+  uplinks: RouterUplink[];
+  /** Running interfaces, busiest first */
+  interfaces: RouterInterface[];
+  route_count: number | null;
+  ospf: OspfSummary | null;
+  bgp: BgpSession[];
+  dhcp_servers: DhcpServerInfo[];
+  dhcp_relays: DhcpRelayInfo[];
+  connections: number | null;
+  connections_max: number | null;
+  netwatch: NetwatchProbe[];
+  management_vpn: string | null;
+  management_vpn_ok: boolean | null;
+  health: { temperature_c: number | null; fans: Record<string, number>; states: Record<string, string> };
 }
 
 // Switch Simple view
