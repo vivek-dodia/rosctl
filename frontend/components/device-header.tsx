@@ -2,6 +2,7 @@
 
 import { ChevronLeft, MoreVertical, Settings, RefreshCw, LayoutGrid, SlidersHorizontal } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import type { Device } from "@/lib/api"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
@@ -24,6 +25,17 @@ interface DeviceHeaderProps {
 
 export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing, viewMode, onViewModeChange }: DeviceHeaderProps) {
   const { canManageDevices } = useAuth()
+  const router = useRouter()
+
+  // Back goes to wherever the user came from (devices list, dashboard, a Kea page). With no
+  // history, e.g. a link opened in a new tab, it falls back to the devices list. It used to
+  // link to "/", the public landing page, whose only way forward is the login screen.
+  const goBack = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return  // let the browser open /devices in a new tab
+    e.preventDefault()
+    if (window.history.length > 1) router.back()
+    else router.push("/devices")
+  }
   const staging = useStagingOptional()
   const statusType = device.status === "online" ? "online" : device.status === "offline" ? "offline" : "unknown"
 
@@ -37,7 +49,9 @@ export function DeviceHeader({ device, onEdit, onDelete, onRefresh, isRefreshing
     <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-4 bg-card rounded-lg">
       <div className="flex items-center gap-4">
         <Link
-          href="/"
+          href="/devices"
+          onClick={goBack}
+          aria-label="Back"
           className="p-2 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
         >
           <ChevronLeft className="h-5 w-5" />
