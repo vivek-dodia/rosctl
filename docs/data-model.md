@@ -1,6 +1,6 @@
 # Data Model
 
-PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `033`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`, `031` adds `devices.netbox_status`, `032` adds signal columns to `wifi_ap_samples`, `033` adds `interface_usage_days`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
+PostgreSQL 16 via SQLAlchemy 2.0 (async). Schema changes are Alembic migrations in `backend/alembic/versions/` (`001` … `034`; `023` adds `romon_peers`, `024` adds `devices.role`/`role_source`, `025` adds `mac_address` to `devices` and `pending_devices`, `026` adds `kea_prefixes`, `027` adds `kea_prefixes.is_container`/`vlan`, `028` adds the Kea pool columns, `kea_prefix_samples` and `kea_leases`, `029` adds option 82 to `kea_leases`, `030` adds the AP link on `kea_leases`, `wifi_ap_samples` and `devices.interface_macs`, `031` adds `devices.netbox_status`, `032` adds signal columns to `wifi_ap_samples`, `033` adds `interface_usage_days`). Startup also runs `create_all`, which creates missing tables but never alters existing ones; the backend image's entrypoint therefore runs `alembic upgrade head` before starting the API (set `SKIP_MIGRATIONS=1` to opt out, e.g. when a separate job migrates), and a bare-metal install must run it after every upgrade.
 
 Encrypted columns use Fernet with a key derived from `SECRET_KEY` (see [Security](security.md#credential-encryption)).
 
@@ -169,6 +169,12 @@ Month-to-date data usage for out-of-band (LTE) devices. One row per device, inte
 
 RouterOS counters count from boot, so the OOB usage collector (`core/oob_usage.py`) samples `/interface` on every online direct-mode device whose role is `oob` and adds the growth since its previous sample to that day's row. `last_rx` / `last_tx` keep the raw counter of that sample; the newest row per interface is the baseline for the next one. A counter lower than the baseline means a reboot, and the new value is counted in full. The first sample of an interface only sets the baseline. Rows older than 400 days are purged.
 
+## uplink_traffic_samples
+
+Uplink throughput history for switches and routers. One row per reading: `device_id` (FK `devices`, CASCADE), `sampled_at`, `interface`, `rx_counter` / `tx_counter` (raw RouterOS byte counters; the newest row of a device is the collector's baseline), `rx_bps` / `tx_bps` (average since the previous reading) and `seconds` (the time that average covers). The rates are null when there was nothing valid to compare with: the first reading, a reboot, a different uplink interface, or more than an hour since the previous one. Index on (`device_id`, `sampled_at`); rows older than 31 days are deleted.
+
+The uplink traffic collector (`core/uplink_traffic.py`) reads every online direct-mode device whose role is `switch` or `router`. The uplink is worked out on each reading: a switch's spanning-tree root port (or, on a root bridge, the port its default gateway was learned on); a router's active default-route interface (resolved to a port when that interface is a bridge).
+
 ## wifi_ap_samples
 
 One row per access point per WiFi collector run (every `wifi_collect_interval` minutes, default 5), for the "connected devices over time" chart on the AP's Simple view: `device_id` (FK `devices`, CASCADE), `sampled_at`, `clients`, `authorized`, `clients_2g` / `clients_5g` / `clients_6g` (from the registration table's `band`), `signal_avg` (mean client signal in dBm) and `clients_weak` (clients below -75 dBm). The two signal columns are null when no client reported a signal and on rows written before migration `032`. Purged after 90 days.
@@ -218,6 +224,7 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `kea_username`, `kea_password` | `""` | Optional HTTP Basic auth for the Control Agent; password encrypted |
 | `kea_sync_interval` | `15` | minutes |
 | `oob_usage_enabled`, `oob_usage_interval` | `true`, `30` | OOB usage collector: LTE / WireGuard byte counters on `oob`-role devices → `interface_usage_days` (minutes, minimum 5). Not exposed in the settings UI or `PUT /settings` yet; change the rows in `system_settings` |
+| `uplink_traffic_enabled`, `uplink_traffic_interval` | `true`, `5` | Uplink traffic collector: uplink byte counters of `switch` and `router` devices → `uplink_traffic_samples` (minutes, minimum 1). Not exposed in the settings UI or `PUT /settings` yet; change the rows in `system_settings` |
 | `wifi_collect_enabled`, `wifi_collect_interval` | `true`, `5` | WiFi collector: AP registration tables → lease ↔ AP link and per-AP client samples (minutes) |
 | `kea_match_netbox` | `true` | Resolve addresses for NetBox access points |
 | `kea_netbox_role` | `Access Point` | Required NetBox role for the match; empty disables it |

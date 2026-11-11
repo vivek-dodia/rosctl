@@ -651,7 +651,7 @@ export default function DevicePage() {
 
         <div className="h-full overflow-y-auto no-scrollbar">
           {simpleViewAvailable && viewMode === "simple" ? (
-            <main className="flex flex-col gap-4 p-4 pt-14 min-h-full max-w-6xl mx-auto w-full">
+            <main className="flex flex-col gap-4 p-4 pt-14 min-h-full max-w-[1440px] mx-auto w-full">
               <DeviceHeader
                 device={device}
                 onEdit={() => setEditDialogOpen(true)}
