@@ -15,6 +15,7 @@ import {
   faceplateSize, isSlowLink, portTone, slowLinkNote, vlanSummary, type FaceplateColumn, type PortTone,
 } from "@/lib/switch-view"
 import { cn } from "@/lib/utils"
+import { UplinkTrafficChart } from "@/components/simple-view/uplink-traffic-chart"
 
 /**
  * Simple view for switches: the front panel drawn as it looks on the rack, every port
@@ -425,6 +426,8 @@ export function SwitchDashboardView({ device, summary, resource, firmware, selec
               <p className="text-xs text-muted-foreground">Hover a port to see what is connected to it. Click one to keep its details open.</p>
             )}
           </Card>
+
+          <UplinkTrafficChart deviceId={device.id} />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Active ports */}

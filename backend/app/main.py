@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea, oob, switch, router_view
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea, oob, switch, router_view, uplink_traffic
 from app.core.device_roles import backfill_roles, remap_netbox_roles
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
@@ -43,6 +43,7 @@ from app.core.netbox_scheduler import netbox_scheduler
 from app.core.kea_scheduler import kea_scheduler
 from app.core.wifi_scheduler import wifi_scheduler
 from app.core.oob_usage import oob_usage_scheduler
+from app.core.uplink_traffic import uplink_traffic_scheduler
 from app.core.routeros_pool import routeros_pool
 from app.core.transports import transports
 from app.core.rate_limiter import limiter, ws_rate_limiter
@@ -200,6 +201,7 @@ async def lifespan(app: FastAPI):
     await kea_scheduler.start()
     await wifi_scheduler.start()
     await oob_usage_scheduler.start()
+    await uplink_traffic_scheduler.start()
     logger.info("NetBox and Kea schedulers started")
 
     # Load OUI database for MAC vendor lookup
@@ -226,6 +228,7 @@ async def lifespan(app: FastAPI):
     await kea_scheduler.stop()
     await wifi_scheduler.stop()
     await oob_usage_scheduler.stop()
+    await uplink_traffic_scheduler.stop()
     logger.info("NetBox and Kea schedulers stopped")
     await health_scheduler.stop()
     logger.info("Health check scheduler stopped")
@@ -286,6 +289,7 @@ app.include_router(wifi.router, prefix="/api/v1", tags=["wifi"])
 app.include_router(oob.router, prefix="/api/v1", tags=["oob"])
 app.include_router(switch.router, prefix="/api/v1", tags=["switch"])
 app.include_router(router_view.router, prefix="/api/v1", tags=["router"])
+app.include_router(uplink_traffic.router, prefix="/api/v1", tags=["uplink-traffic"])
 app.include_router(kea.router, prefix="/api/v1/kea", tags=["kea"])
 
 

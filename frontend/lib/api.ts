@@ -526,6 +526,11 @@ class ApiClient {
     return this.request<RouterSummary>(`/devices/${deviceId}/router`);
   }
 
+  /** Download / upload rate of a switch's or router's uplink over time. */
+  async getUplinkTraffic(deviceId: number, range: "24h" | "7d" | "30d"): Promise<UplinkTrafficResponse> {
+    return this.request<UplinkTrafficResponse>(`/devices/${deviceId}/uplink-traffic?range=${range}`);
+  }
+
   /** Every physical port of a switch with link, PoE, optics, VLANs and connected devices. */
   async getSwitchSummary(deviceId: number): Promise<SwitchSummary> {
     return this.request<SwitchSummary>(`/devices/${deviceId}/switch`);
@@ -1932,6 +1937,27 @@ export interface OobSummary {
   default_routes: DefaultRoute[];
   romon_enabled: boolean | null;
   usage: OobMonthUsage;
+}
+
+export interface UplinkTrafficPoint {
+  t: string;
+  rx_bps: number;        // bucket average; rx on the uplink = download
+  tx_bps: number;
+  rx_peak_bps: number;   // highest single sample in the bucket
+  tx_peak_bps: number;
+}
+
+export interface UplinkTrafficResponse {
+  range: "24h" | "7d" | "30d";
+  bucket_seconds: number;
+  since: string;
+  first_sample_at: string | null;  // when collection started; null = no samples yet
+  interface: string | null;        // the uplink at the latest sample
+  points: UplinkTrafficPoint[];
+  rx_bytes: number;                // carried within the range
+  tx_bytes: number;
+  rx_peak_bps: number | null;
+  tx_peak_bps: number | null;
 }
 
 export interface WifiHistoryResponse {
