@@ -191,7 +191,9 @@ export default function DevicePage() {
       const data = await api.getDevice(id)
       setDevice(data)
       if (!viewModeInitialized.current) {
-        setViewMode(loadViewMode(id) ?? (hasSimpleView(data.role) ? "simple" : "advanced"))
+        // `?view=simple` (the Sites page's router button) opens the Simple view whatever was last used
+        const forceSimple = searchParams.get("view") === "simple" && hasSimpleView(data.role)
+        setViewMode(forceSimple ? "simple" : loadViewMode(id) ?? (hasSimpleView(data.role) ? "simple" : "advanced"))
         viewModeInitialized.current = true
       }
       // Set default section (functional update so a `?section=` param set meanwhile is not overridden)
