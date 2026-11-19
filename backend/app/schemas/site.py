@@ -20,6 +20,9 @@ class SiteResponse(BaseModel):
     description: str | None
     location: str | None
     device_count: int = 0
+    # The site's router (role "router"), for a quick jump to its Simple view; None when it has none
+    router_device_id: int | None = None
+    router_device_name: str | None = None
     created_at: datetime
     updated_at: datetime
 

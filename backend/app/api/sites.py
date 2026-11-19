@@ -18,14 +18,16 @@ from app.schemas.site import (
 router = APIRouter()
 
 
-def site_to_response(site: Site, device_count: int = 0) -> SiteResponse:
-    """Convert a Site model to SiteResponse with device_count."""
+def site_to_response(site: Site, device_count: int = 0, router: tuple[int, str | None] | None = None) -> SiteResponse:
+    """Convert a Site model to SiteResponse with device_count and the site's router (id, name)."""
     return SiteResponse(
         id=site.id,
         name=site.name,
         description=site.description,
         location=site.location,
         device_count=device_count,
+        router_device_id=router[0] if router else None,
+        router_device_name=router[1] if router else None,
         created_at=site.created_at,
         updated_at=site.updated_at,
     )
@@ -54,7 +56,16 @@ async def list_sites(
     result = await db.execute(query)
     rows = result.all()
 
-    sites = [site_to_response(row[0], row[1]) for row in rows]
+    # A site has one router; should there ever be more, the lowest id wins
+    routers: dict[int, tuple[int, str | None]] = {}
+    for site_id, device_id, name in (await db.execute(
+        select(Device.site_id, Device.id, Device.name)
+        .where(Device.site_id.isnot(None), Device.role == "router")
+        .order_by(Device.id)
+    )).all():
+        routers.setdefault(site_id, (device_id, name))
+
+    sites = [site_to_response(row[0], row[1], routers.get(row[0].id)) for row in rows]
 
     return SiteListResponse(sites=sites, total=len(sites))
 

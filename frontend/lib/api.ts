@@ -2152,6 +2152,8 @@ export interface Site {
   description: string | null;
   location: string | null;
   device_count: number;
+  router_device_id: number | null;    // the site's router, if it has one
+  router_device_name: string | null;
   created_at: string;
   updated_at: string;
 }
