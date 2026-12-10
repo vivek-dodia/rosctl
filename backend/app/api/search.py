@@ -1,0 +1,188 @@
+"""Global search for the Cmd+K palette: devices, sites, DHCP leases and prefixes in one call."""
+import ipaddress
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel
+from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import INET
+
+from app.api.deps import DB, CurrentUser
+from app.api.kea import _lease_search_conditions
+from app.core.kea_search import like_pattern, mac_fragment
+from app.models import Device
+from app.models.kea_lease import KeaLeaseRecord
+from app.models.kea_prefix import KeaPrefix
+from app.models.site import Site
+
+router = APIRouter()
+
+MIN_QUERY = 2
+DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT = 8, 5, 8, 5
+
+
+class SearchDevice(BaseModel):
+    id: int
+    name: str
+    host: str | None = None
+    status: str
+    role: str | None = None
+    board: str | None = None
+    site_name: str | None = None
+    matched_mac: str | None = None   # set when the query matched one of the device's MAC addresses
+
+
+class SearchSite(BaseModel):
+    id: int
+    name: str
+    location: str | None = None
+    device_count: int = 0
+
+
+class SearchLease(BaseModel):
+    id: int
+    mac: str
+    ip_address: str
+    hostname: str | None = None
+    vendor: str | None = None
+    circuit_id: str | None = None
+    remote_id: str | None = None
+    prefix_id: int | None = None
+    prefix: str | None = None
+    site_name: str | None = None
+    device_id: int | None = None     # the rosctl device holding this lease, if adopted
+
+
+class SearchPrefix(BaseModel):
+    id: int
+    prefix: str
+    site_name: str | None = None
+    vlan: str | None = None
+    active_leases: int = 0
+
+
+class SearchResponse(BaseModel):
+    query: str
+    devices: list[SearchDevice] = []
+    sites: list[SearchSite] = []
+    leases: list[SearchLease] = []
+    lease_total: int = 0             # active leases matching, of which `leases` is the first few
+    prefixes: list[SearchPrefix] = []
+
+
+def ip_address_of(term: str) -> str | None:
+    """The term as an IPv4 address, or None."""
+    try:
+        return str(ipaddress.IPv4Address(term))
+    except ValueError:
+        return None
+
+
+def matching_mac(fragment: str | None, macs: list[str | None]) -> str | None:
+    """The first of a device's MACs that contains the fragment ('AA:BB'), upper-cased."""
+    if not fragment:
+        return None
+    for mac in macs:
+        if mac and fragment in mac.upper().replace("-", ":"):
+            return mac.upper().replace("-", ":")
+    return None
+
+
+@router.get("/search", response_model=SearchResponse)
+async def global_search(
+    db: DB, current_user: CurrentUser,
+    q: str = Query("", max_length=100, description="What to look for; every word has to match"),
+):
+    """
+    One query across the fleet. Devices match on name, identity, address, serial, model, site and
+    any of their MAC addresses; sites on name and location; leases the way the Kea lease search
+    does (MAC in any notation, IP, hostname, option 82, ``pon 3`` …); prefixes on their text, site
+    and VLAN, and on containing the IP address that was typed.
+    """
+    query = q.strip()
+    if len(query) < MIN_QUERY:
+        return SearchResponse(query=query)
+    words = query.split()
+
+    def all_words(*columns, extra=None):
+        """AND over the words of (OR over the columns); `extra(word)` may add alternatives."""
+        clauses = []
+        for word in words:
+            pattern = like_pattern(word)
+            alternatives = [column.ilike(pattern, escape="\\") for column in columns]
+            if extra:
+                alternatives += extra(word)
+            clauses.append(or_(*alternatives))
+        return clauses
+
+    # Devices
+    macs_text = cast(Device.interface_macs, String)
+
+    def device_mac(word):
+        fragment = mac_fragment(word)
+        if not fragment:
+            return []
+        pattern = like_pattern(fragment)
+        return [Device.mac_address.ilike(pattern, escape="\\"), macs_text.ilike(pattern, escape="\\")]
+
+    device_rows = (await db.execute(
+        select(Device, Site.name)
+        .outerjoin(Site, Site.id == Device.site_id)
+        .where(*all_words(Device.name, Device.identity, Device.host, Device.serial, Device.board, Device.device_role, Site.name, extra=device_mac))
+        .order_by(func.coalesce(Device.identity, Device.name, Device.host))
+        .limit(DEVICE_LIMIT)
+    )).all()
+    fragments = [f for f in (mac_fragment(w) for w in words) if f]
+    devices = [
+        SearchDevice(
+            id=d.id, name=d.identity or d.name or d.host or f"device {d.id}", host=d.host, status=d.status, role=d.role,
+            board=d.board, site_name=site_name,
+            matched_mac=next((m for m in (matching_mac(f, [d.mac_address, *(d.interface_macs or [])]) for f in fragments) if m), None),
+        )
+        for d, site_name in device_rows
+    ]
+
+    # Sites
+    counts = select(Device.site_id, func.count(Device.id).label("n")).where(Device.site_id.isnot(None)).group_by(Device.site_id).subquery()
+    site_rows = (await db.execute(
+        select(Site, func.coalesce(counts.c.n, 0))
+        .outerjoin(counts, counts.c.site_id == Site.id)
+        .where(*all_words(Site.name, Site.location, Site.description))
+        .order_by(Site.name)
+        .limit(SITE_LIMIT)
+    )).all()
+    sites = [SearchSite(id=s.id, name=s.name, location=s.location, device_count=n) for s, n in site_rows]
+
+    # Leases (active only), with the same matching as the Kea DHCP Leases search box
+    lease_conditions = [KeaLeaseRecord.active.is_(True), *await _lease_search_conditions(db, query)]
+    lease_total = (await db.execute(select(func.count()).select_from(KeaLeaseRecord).where(*lease_conditions))).scalar_one()
+    lease_rows = (await db.execute(
+        select(KeaLeaseRecord, KeaPrefix.prefix, KeaPrefix.site_name)
+        .outerjoin(KeaPrefix, KeaPrefix.id == KeaLeaseRecord.prefix_id)
+        .where(*lease_conditions)
+        .order_by(KeaLeaseRecord.last_seen.desc(), KeaLeaseRecord.ip_address)
+        .limit(LEASE_LIMIT)
+    )).all() if lease_total else []
+    leases = [
+        SearchLease(
+            id=l.id, mac=l.mac, ip_address=l.ip_address, hostname=l.hostname, vendor=l.vendor, circuit_id=l.circuit_id,
+            remote_id=l.remote_id, prefix_id=l.prefix_id, prefix=prefix, site_name=site_name, device_id=l.device_id,
+        )
+        for l, prefix, site_name in lease_rows
+    ]
+
+    # Prefixes: by text, or the one an IP address falls in
+    def prefix_contains(word):
+        address = ip_address_of(word)
+        return [cast(KeaPrefix.prefix, INET).op(">>=")(cast(address, INET))] if address else []
+
+    prefix_rows = (await db.execute(
+        select(KeaPrefix)
+        .where(*all_words(KeaPrefix.prefix, KeaPrefix.site_name, KeaPrefix.vlan, KeaPrefix.description, extra=prefix_contains))
+        .order_by(KeaPrefix.is_container, KeaPrefix.site_name.nulls_last(), KeaPrefix.prefix)
+        .limit(PREFIX_LIMIT)
+    )).scalars().all()
+    prefixes = [
+        SearchPrefix(id=p.id, prefix=p.prefix, site_name=p.site_name, vlan=p.vlan, active_leases=p.active_leases) for p in prefix_rows
+    ]
+
+    return SearchResponse(query=query, devices=devices, sites=sites, leases=leases, lease_total=lease_total, prefixes=prefixes)

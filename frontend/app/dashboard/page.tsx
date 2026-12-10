@@ -553,13 +553,13 @@ function UplinkUsageRow({ stats }: { stats: UplinkFleetStats }) {
   const isRouter = stats.kind === "router"
   const plural = isRouter ? "routers" : "switches"
   const rate = (rx: number | null, tx: number | null) => (rx === null && tx === null ? "–" : `↓ ${formatBps(rx ?? 0)}`)
-  const upload = (tx: number | null) => (tx === null ? "no samples yet" : `↑ ${formatBps(tx)} up`)
+  const upload = (tx: number | null) => (tx === null ? "no samples yet" : `↑ ${formatBps(tx)}`)
   const tiles = [
     {
       icon: Activity,
       label: "Traffic now",
       value: stats.reporting > 0 ? rate(stats.rx_bps_now, stats.tx_bps_now) : "–",
-      sub: `${stats.reporting > 0 ? `${upload(stats.tx_bps_now)} · ` : ""}${stats.reporting} of ${stats.device_count} ${plural} reporting`,
+      sub: `${stats.reporting > 0 ? `${upload(stats.tx_bps_now)} · ` : ""}${stats.reporting} of ${stats.device_count} reporting`,
       title: `Download and upload added up across the uplinks of these ${plural}`,
     },
     {

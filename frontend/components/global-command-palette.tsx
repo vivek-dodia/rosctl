@@ -9,6 +9,10 @@ import {
   UserPlus,
   Building2,
   Router,
+  Network,
+  Server,
+  Loader2,
+  ArrowRight,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -20,8 +24,14 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command"
-import { api, Device, Site } from "@/lib/api"
+import { api, Device, Site, type GlobalSearchResponse } from "@/lib/api"
+import { circuitShort } from "@/components/kea/relay-ports"
 import { useAuth } from "@/contexts/auth-context"
+
+// From this many characters the server is asked; below it the palette filters its own short lists
+const SERVER_SEARCH_MIN = 2
+// cmdk filters items by `value`; server results carry this marker so the filter lets them through
+const SERVER_RESULT = "result:"
 
 interface GlobalCommandPaletteProps {
   // Allow parent to control open state (for pages that have their own command palette)
@@ -33,6 +43,10 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
   const [devices, setDevices] = useState<Device[]>([])
   const [sites, setSites] = useState<Site[]>([])
   const [loading, setLoading] = useState(false)
+  // What is typed, and the server's matches for it (devices beyond the first 200, MACs, leases, prefixes)
+  const [query, setQuery] = useState("")
+  const [results, setResults] = useState<GlobalSearchResponse | null>(null)
+  const [searching, setSearching] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
   const { isAuthenticated } = useAuth()
@@ -60,6 +74,29 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
         })
     }
   }, [open, isAuthenticated, isDeviceDetailPage])
+
+  // Ask the server once typing pauses; a reply for an older query is dropped
+  const searchTerm = query.trim()
+  const serverSearch = searchTerm.length >= SERVER_SEARCH_MIN
+  useEffect(() => {
+    if (!open || !serverSearch) {
+      setResults(null)
+      setSearching(false)
+      return
+    }
+    let stale = false
+    setSearching(true)
+    const handle = setTimeout(() => {
+      api.globalSearch(searchTerm)
+        .then((r) => { if (!stale) setResults(r) })
+        .catch(() => { if (!stale) setResults(null) })
+        .finally(() => { if (!stale) setSearching(false) })
+    }, 200)
+    return () => { stale = true; clearTimeout(handle) }
+  }, [open, serverSearch, searchTerm])
+
+  // Start empty each time the palette opens
+  useEffect(() => { if (!open) setQuery("") }, [open])
 
   // Keyboard shortcut
   useEffect(() => {
@@ -91,6 +128,9 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
     const searchLower = search.toLowerCase().trim()
 
     if (!searchLower) return 1
+
+    // Server results were already matched by the API (on fields that are not in `value`)
+    if (value.startsWith(SERVER_RESULT)) return 1
 
     const parts = valueLower.split(' ')
     const label = parts[0] || ''
@@ -138,6 +178,11 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
     setOpen(false)
   }, [router])
 
+  const goTo = useCallback((href: string) => {
+    router.push(href)
+    setOpen(false)
+  }, [router])
+
   // Get display name for device
   const getDeviceName = (device: Device) => device.identity || device.name || device.host || "Unknown"
 
@@ -160,15 +205,17 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen} filter={customFilter}>
-      <CommandInput placeholder="Search devices, sites, or actions..." />
+      <CommandInput placeholder="Search devices, MAC or IP addresses, leases, sites..." value={query} onValueChange={setQuery} />
       <CommandList>
-        <CommandEmpty>
-          <div className="flex flex-col items-center gap-2">
-            <Zap className="h-10 w-10 text-muted-foreground/30" />
-            <p>No results found.</p>
-            <p className="text-xs text-muted-foreground/50">Try a different search term</p>
-          </div>
-        </CommandEmpty>
+        {!searching && (
+          <CommandEmpty>
+            <div className="flex flex-col items-center gap-2">
+              <Zap className="h-10 w-10 text-muted-foreground/30" />
+              <p>No results found.</p>
+              <p className="text-xs text-muted-foreground/50">Try a device name, a MAC or IP address, a hostname, or pon 3</p>
+            </div>
+          </CommandEmpty>
+        )}
 
         {/* Quick Actions */}
         <CommandGroup heading="Quick Actions">
@@ -195,7 +242,105 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
           </CommandItem>
         </CommandGroup>
 
-        {loading ? (
+        {serverSearch ? (
+          <>
+            {searching && !results && (
+              <div className="py-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Searching...
+              </div>
+            )}
+
+            {results && results.devices.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Devices">
+                  {results.devices.map((device) => (
+                    <CommandItem key={device.id} value={`${SERVER_RESULT}device-${device.id}`} onSelect={() => handleSelectDevice(device.id)}>
+                      <Server className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium truncate">{device.name}</span>
+                          <span className={`w-1.5 h-1.5 rounded-full ${device.status === "online" ? "bg-foreground" : "bg-muted-foreground/30"}`} />
+                        </div>
+                        <div className="text-xs text-muted-foreground/60 truncate">
+                          {[device.matched_mac && `MAC ${device.matched_mac}`, device.host, device.site_name].filter(Boolean).join(" • ")}
+                        </div>
+                      </div>
+                      {device.board && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted/50 text-muted-foreground/60 font-mono">{device.board}</span>
+                      )}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {results && results.leases.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={`DHCP leases (${results.lease_total.toLocaleString()})`}>
+                  {results.leases.map((lease) => (
+                    <CommandItem key={lease.id} value={`${SERVER_RESULT}lease-${lease.id}`} onSelect={() => goTo(`/kea-leases?q=${encodeURIComponent(lease.mac)}`)}>
+                      <Network className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-medium font-mono text-[13px]">{lease.ip_address}</span>
+                          <span className="font-mono text-xs text-muted-foreground">{lease.mac}</span>
+                          {lease.hostname && <span className="text-xs text-muted-foreground truncate">{lease.hostname}</span>}
+                        </div>
+                        <div className="text-xs text-muted-foreground/60 truncate">
+                          {[lease.circuit_id && circuitShort(lease.circuit_id), lease.site_name, lease.prefix, lease.vendor].filter(Boolean).join(" • ") || "no relay information"}
+                        </div>
+                      </div>
+                    </CommandItem>
+                  ))}
+                  {results.lease_total > results.leases.length && (
+                    <CommandItem value={`${SERVER_RESULT}lease-all`} onSelect={() => goTo(`/kea-leases?q=${encodeURIComponent(searchTerm)}`)}>
+                      <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                      <span>See all {results.lease_total.toLocaleString()} matching leases</span>
+                    </CommandItem>
+                  )}
+                </CommandGroup>
+              </>
+            )}
+
+            {results && results.prefixes.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Prefixes">
+                  {results.prefixes.map((prefix) => (
+                    <CommandItem key={prefix.id} value={`${SERVER_RESULT}prefix-${prefix.id}`} onSelect={() => goTo(`/kea-leases/${prefix.id}`)}>
+                      <Network className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <span className="font-medium font-mono text-[13px]">{prefix.prefix}</span>
+                        <span className="text-xs text-muted-foreground/60 truncate">{[prefix.site_name, prefix.vlan].filter(Boolean).join(" • ")}</span>
+                      </div>
+                      <span className="text-xs text-muted-foreground/50">{prefix.active_leases.toLocaleString()} leases</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {results && results.sites.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Sites">
+                  {results.sites.map((site) => (
+                    <CommandItem key={site.id} value={`${SERVER_RESULT}site-${site.id}`} onSelect={() => handleSelectSite(site.id)}>
+                      <Building2 className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <span className="font-medium truncate">{site.name}</span>
+                        {site.location && <span className="text-xs text-muted-foreground/60">{site.location}</span>}
+                      </div>
+                      <span className="text-xs text-muted-foreground/50">{site.device_count} {site.device_count === 1 ? "device" : "devices"}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+          </>
+        ) : loading ? (
           <CommandGroup heading="Loading...">
             <div className="py-6 text-center text-sm text-muted-foreground">
               Loading devices and sites...

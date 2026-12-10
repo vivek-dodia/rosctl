@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
@@ -102,8 +102,9 @@ function SortableHead({ label, col, sortKey, sortDir, onSort, align = "left" }: 
   )
 }
 
-export default function KeaLeasesPage() {
+function KeaLeasesContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { canManageDevices } = useAuth()
   const [data, setData] = useState<KeaPrefixesResponse | null>(null)
   const [alerts, setAlerts] = useState<KeaAlertsResponse | null>(null)
@@ -112,7 +113,26 @@ export default function KeaLeasesPage() {
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [search, setSearch] = useState("")
+  // The search lives in the URL (?q=) so it can be bookmarked, shared and reached from Cmd+K
+  const urlQuery = searchParams.get("q") ?? ""
+  const [search, setSearch] = useState(urlQuery)
+  const writtenQuery = useRef(urlQuery)   // what this page last put in the URL
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      const q = search.trim()
+      if (q === writtenQuery.current) return
+      writtenQuery.current = q
+      router.replace(q ? `/kea-leases?q=${encodeURIComponent(q)}` : "/kea-leases", { scroll: false })
+    }, 300)
+    return () => clearTimeout(handle)
+  }, [search, router])
+  // A ?q= that did not come from typing here (a link, Cmd+K, back/forward) replaces the box's text
+  useEffect(() => {
+    if (urlQuery !== writtenQuery.current) {
+      writtenQuery.current = urlQuery
+      setSearch(urlQuery)
+    }
+  }, [urlQuery])
   const [leaseVendorClass, setLeaseVendorClass] = useState<KeaVendorClass | null>(null)
   const searchLeases = useCallback((params: KeaLeaseQuery) => api.searchKeaLeases(params), [])
   const [showContainers, setShowContainers] = useState(false)
@@ -485,5 +505,26 @@ export default function KeaLeasesPage() {
         </main>
       </div>
     </div>
+  )
+}
+
+// useSearchParams() must sit under a Suspense boundary for static prerendering (same pattern as /devices)
+export default function KeaLeasesPage() {
+  return (
+    <Suspense fallback={
+      <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
+        <Header />
+        <div className="h-full overflow-y-auto no-scrollbar">
+          <main className="flex gap-4 p-4 pt-14 min-h-full">
+            <Sidebar />
+            <div className="flex-1 flex items-center justify-center">
+              <Loader2 className="h-8 w-8 animate-spin text-foreground" />
+            </div>
+          </main>
+        </div>
+      </div>
+    }>
+      <KeaLeasesContent />
+    </Suspense>
   )
 }
