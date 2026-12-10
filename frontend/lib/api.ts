@@ -552,6 +552,12 @@ class ApiClient {
     return this.request<WifiFleetStats>(`/wifi/fleet-stats${qs}`);
   }
 
+  // Uplink traffic and DHCP clients across the routers or switches of a dashboard role
+  async getUplinkFleetStats(role?: string | null): Promise<UplinkFleetStats> {
+    const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
+    return this.request<UplinkFleetStats>(`/uplink-traffic/fleet-stats${qs}`);
+  }
+
   async getWifiHistory(deviceId: number, range: KeaHistoryRange): Promise<WifiHistoryResponse> {
     return this.request<WifiHistoryResponse>(`/devices/${deviceId}/wifi/history?range=${range}`);
   }
@@ -2401,3 +2407,27 @@ export const api = new ApiClient();
 
 // Re-export apiCache for direct access if needed
 export { apiCache } from "./api-cache";
+
+export interface BusiestUplink {
+  device_id: number;
+  name: string;
+  bytes: number;                // carried on its uplink, both directions, within the window
+}
+
+export interface UplinkFleetStats {
+  kind: "router" | "switch" | null;   // what the scope is made of; null = no routers or switches
+  device_count: number;
+  reporting: number;            // with a measured sample in the last 20 minutes
+  rx_bps_now: number;           // sum of the uplinks; rx = download
+  tx_bps_now: number;
+  rx_peak_24h: number | null;   // highest sum of the uplinks in one collection interval
+  tx_peak_24h: number | null;
+  rx_peak_7d: number | null;
+  tx_peak_7d: number | null;
+  busiest_24h: BusiestUplink | null;
+  busiest_7d: BusiestUplink | null;
+  clients: number;              // switches: leases relayed through them; routers: leases at their sites
+  client_ports: number | null;  // switches only
+  client_sites: number | null;  // routers only
+  collecting_since: string | null;
+}
