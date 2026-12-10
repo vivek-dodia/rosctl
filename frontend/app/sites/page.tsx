@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
 import { api, Site } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Building2, MapPin, Router } from "lucide-react"
+import { filterAndSortSites, type SiteSortKey } from "@/lib/sites"
+import { Loader2, Plus, Pencil, Trash2, Building2, MapPin, Router, Search, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -30,11 +31,31 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
+function SortTh({ label, col, sort, onSort }: {
+  label: string; col: SiteSortKey; sort: { key: SiteSortKey; dir: "asc" | "desc" }; onSort: (col: SiteSortKey) => void
+}) {
+  const active = sort.key === col
+  const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown
+  return (
+    <th className="text-left p-3 text-xs font-medium text-muted-foreground" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => onSort(col)} className={`inline-flex items-center gap-1 hover:text-foreground ${active ? "text-foreground" : ""}`}>
+        {label}
+        <Icon className={`h-3.5 w-3.5 ${active ? "" : "opacity-40"}`} />
+      </button>
+    </th>
+  )
+}
+
 export default function SitesPage() {
   const { canManageDevices } = useAuth()
   const [sites, setSites] = useState<Site[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState("")
+  const [sort, setSort] = useState<{ key: SiteSortKey; dir: "asc" | "desc" }>({ key: "name", dir: "asc" })
+  const handleSort = (key: SiteSortKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "name" || key === "location" ? "asc" : "desc" }))
+  const visible = useMemo(() => filterAndSortSites(sites, search, sort.key, sort.dir), [sites, search, sort])
 
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -155,14 +176,33 @@ export default function SitesPage() {
                 <h1 className="text-xl font-semibold tracking-tight text-foreground">Sites</h1>
                 <p className="text-sm font-medium text-muted-foreground">
                   {sites.length} site{sites.length !== 1 ? "s" : ""} configured
+                  {search.trim() && ` · ${visible.length} shown`}
                 </p>
               </div>
-              {canManageDevices && (
-                <Button onClick={openCreateDialog} size="sm">
-                  <Plus className="h-4 w-4 mr-1" />
-                  Add Site
-                </Button>
-              )}
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search sites..."
+                    aria-label="Search sites"
+                    className="h-8 w-64 pl-9 pr-8 bg-secondary rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+                  />
+                  {search && (
+                    <button onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                {canManageDevices && (
+                  <Button onClick={openCreateDialog} size="sm">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Site
+                  </Button>
+                )}
+              </div>
             </div>
 
             {loading ? (
@@ -189,15 +229,19 @@ export default function SitesPage() {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-border bg-muted/30">
-                      <th className="text-left p-3 text-xs font-medium text-muted-foreground">Site</th>
-                      <th className="text-left p-3 text-xs font-medium text-muted-foreground">Location</th>
-                      <th className="text-left p-3 text-xs font-medium text-muted-foreground">Devices</th>
-                      <th className="text-left p-3 text-xs font-medium text-muted-foreground">Created</th>
+                      <SortTh label="Site" col="name" sort={sort} onSort={handleSort} />
+                      <SortTh label="Location" col="location" sort={sort} onSort={handleSort} />
+                      <SortTh label="Devices" col="devices" sort={sort} onSort={handleSort} />
+                      <SortTh label="Status" col="offline" sort={sort} onSort={handleSort} />
+                      <SortTh label="Created" col="created" sort={sort} onSort={handleSort} />
                       <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {sites.map((site) => (
+                    {visible.length === 0 && (
+                      <tr><td colSpan={6} className="p-8 text-center text-sm text-muted-foreground">No sites match &ldquo;{search}&rdquo;</td></tr>
+                    )}
+                    {visible.map((site) => (
                       <tr key={site.id} className="border-b border-border last:border-0 hover:bg-muted/20">
                         <td className="p-3">
                           <div className="flex items-center gap-3">
@@ -205,7 +249,7 @@ export default function SitesPage() {
                               <Building2 className="h-4 w-4 text-muted-foreground" />
                             </div>
                             <div>
-                              <p className="text-sm font-medium">{site.name}</p>
+                              <Link href={`/sites/${site.id}`} className="text-sm font-medium hover:underline">{site.name}</Link>
                               {site.description && (
                                 <p className="text-xs text-muted-foreground line-clamp-1">{site.description}</p>
                               )}
@@ -235,6 +279,23 @@ export default function SitesPage() {
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-foreground/5 text-muted-foreground">
                               0 devices
                             </span>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          {site.offline_count > 0 ? (
+                            <Link
+                              href={`/devices?site=${site.id}&status=offline`}
+                              title={`Show the offline devices at ${site.name}`}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-red-500/10 text-red-600 dark:text-red-400 hover:underline"
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-red-500" />{site.offline_count} offline
+                            </Link>
+                          ) : site.online_count > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />all online
+                            </span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground/50">-</span>
                           )}
                         </td>
                         <td className="p-3">

@@ -174,7 +174,7 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
   }, [router])
 
   const handleSelectSite = useCallback((siteId: number) => {
-    router.push(`/devices?site=${siteId}`)
+    router.push(`/sites/${siteId}`)
     setOpen(false)
   }, [router])
 
