@@ -14,12 +14,13 @@ import re
 from datetime import datetime, timezone
 
 import routeros_api
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import DB, CurrentUser
-from app.api.devices import get_api_connection, sanitize_error_message
-from app.core.oob_usage import counter_delta, metered_interfaces, month_start, project_month_total
+from app.api.devices import display_role_filter, get_api_connection, sanitize_error_message
+from app.core.oob_usage import OOB_ROLE, counter_delta, metered_interfaces, month_start, project_month_total
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models import Device
 from app.models.interface_usage import InterfaceUsageDay
@@ -344,4 +345,74 @@ async def get_oob_summary(request: Request, device_id: int, db: DB, current_user
     return OobSummary(
         success=True, fetched_at=now, modems=data["modems"], tunnels=data["tunnels"],
         default_routes=data["default_routes"], romon_enabled=data["romon_enabled"], usage=usage,
+    )
+
+
+class OobHeaviest(BaseModel):
+    device_id: int
+    name: str
+    bytes: int
+
+
+class OobFleetUsage(BaseModel):
+    """LTE data used by the out-of-band devices in scope, for the dashboard."""
+    device_count: int = 0
+    reporting: int = 0                       # devices with LTE usage recorded this month
+    month: str | None = None                 # "2026-12"
+    month_bytes: int = 0                     # LTE, download and upload together
+    projected_bytes: int | None = None       # month_bytes carried to the end of the month at this pace
+    last_month_bytes: int | None = None      # None: nothing was recorded last month
+    heaviest: OobHeaviest | None = None      # this month
+
+
+def previous_month_start(today):
+    """First day of the month before the one `today` is in."""
+    first = month_start(today)
+    return first.replace(year=first.year - 1, month=12) if first.month == 1 else first.replace(month=first.month - 1)
+
+
+@router.get("/oob/fleet-usage", response_model=OobFleetUsage)
+async def get_oob_fleet_usage(
+    db: DB, current_user: CurrentUser,
+    role: str | None = Query(None, max_length=100, description="Dashboard role filter (display role); omitted = every OOB device"),
+):
+    """LTE data the out-of-band devices in scope used this month, last month, and who used the most."""
+    now = datetime.now(timezone.utc)
+    query = select(Device.id, Device.identity, Device.name, Device.host).where(Device.role == OOB_ROLE)
+    scope = role.strip() if role else ""
+    if scope and scope.lower() != "all":
+        query = query.where(display_role_filter(scope))
+    devices = {d.id: d for d in (await db.execute(query)).all()}
+    if not devices:
+        return OobFleetUsage()
+
+    this_month, last_month = month_start(now.date()), previous_month_start(now.date())
+    usage = InterfaceUsageDay
+    carried = func.coalesce(func.sum(usage.rx_bytes + usage.tx_bytes), 0)
+    lte = usage.device_id.in_(devices) & (usage.kind == "lte")
+
+    per_device = (await db.execute(
+        select(usage.device_id, carried).where(lte, usage.day >= this_month).group_by(usage.device_id)
+    )).all()
+    month_bytes = sum(int(total) for _, total in per_device)
+    top = max(per_device, key=lambda row: row[1], default=None)
+    last_rows, last_bytes = (await db.execute(
+        select(func.count(), carried).where(lte, usage.day >= last_month, usage.day < this_month)
+    )).one()
+    # The projection starts where collection did, when that was after the 1st
+    first_day = (await db.execute(select(func.min(usage.day)).where(lte, usage.day >= this_month))).scalar()
+    since = datetime(first_day.year, first_day.month, first_day.day, tzinfo=timezone.utc) if first_day else None
+
+    heaviest = None
+    if top is not None and top[1] > 0:
+        device = devices[top[0]]
+        heaviest = OobHeaviest(device_id=device.id, name=device.identity or device.name or device.host or f"device {device.id}", bytes=int(top[1]))
+    return OobFleetUsage(
+        device_count=len(devices),
+        reporting=sum(1 for _, total in per_device if total > 0),
+        month=now.strftime("%Y-%m"),
+        month_bytes=month_bytes,
+        projected_bytes=project_month_total(month_bytes, now, since) if since and month_bytes else None,
+        last_month_bytes=int(last_bytes) if last_rows else None,
+        heaviest=heaviest,
     )
