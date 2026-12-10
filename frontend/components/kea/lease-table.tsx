@@ -85,7 +85,7 @@ function RelayCell({ lease: l, onSearch }: { lease: KeaLease; onSearch: (term: s
       {onu && <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onuDetail(onu)}</div>}
       {searches.relay && (
         <button type="button" className={cn(link, "block text-[11px] text-muted-foreground truncate max-w-[200px]")} onClick={() => onSearch(searches.relay!)} title="Show every lease through this relay">
-          via {[onu?.oltName, l.remote_id].filter(Boolean).join(" · ")}
+          via {[l.relay_label, onu?.oltName, l.remote_id].filter(Boolean).join(" · ")}
         </button>
       )}
     </div>

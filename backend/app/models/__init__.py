@@ -13,6 +13,7 @@ from app.models.interface_usage import InterfaceUsageDay
 from app.models.uplink_traffic import UplinkTrafficSample
 from app.models.kea_prefix import KeaPrefix
 from app.models.kea_lease import KeaPrefixSample, KeaLeaseRecord, WifiApSample
+from app.models.kea_relay_label import KeaRelayLabel
 
 __all__ = [
     "Device",

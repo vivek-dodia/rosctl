@@ -1,7 +1,7 @@
 """Search, fleet figures and site pages against real PostgreSQL (see conftest for the data)."""
 import pytest
 
-from app.api.kea import _leases
+from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
@@ -190,3 +190,16 @@ class TestOobFleetUsage:
     def test_a_role_without_oob_devices_is_empty(self, run):
         usage = run(lambda db: get_oob_fleet_usage(db=db, current_user=None, role="Router"))
         assert usage.device_count == 0 and usage.month is None
+
+
+class TestRelayLabels:
+    def test_relays_carry_their_label_and_leases_show_it(self, run):
+        relays = {r.remote_id: r for r in run(lambda db: list_kea_relays(db=db, current_user=None)).relays}
+        assert relays["5c:e9:31:c6:75:3c"].label == "Essex basement OLT"
+        assert relays["5c:e9:31:c6:74:4e"].label is None
+        assert relays["02:00:00:aa:bb:cc"].device_name == "000007.052.SW01"
+        leases = run(lambda db: _leases(db, None, 0, 50, "hc220", None, False)).leases
+        assert [lease.relay_label for lease in leases] == ["Essex basement OLT"]
+
+    def test_a_label_is_searchable(self, run):
+        assert lease_ips(run, "basement") == ["100.64.36.210"]

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.database import Base
-from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaPrefix, Site, UplinkTrafficSample
+from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaRelayLabel, KeaPrefix, Site, UplinkTrafficSample
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -70,6 +70,8 @@ async def _load(session: AsyncSession) -> None:
     session.add(KeaLeaseRecord(mac="00:11:22:33:44:55", ip_address="10.0.2.99", hostname="gone", vendor_class="unknown",
                                prefix_id=prefixes["nycha"].id, state=0, active=False, first_seen=now - timedelta(days=30),
                                last_seen=now - timedelta(days=20)))
+
+    session.add(KeaRelayLabel(remote_id=OLT_A, label="Essex basement OLT"))
 
     # Five-minute uplink samples for two hours: the router carries ten times what the switch does,
     # and both peak together in the sample taken 30 minutes ago
