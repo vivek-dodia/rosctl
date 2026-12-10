@@ -30,6 +30,7 @@ from app.core.system_logger import system_logger
 from app.models import Device, PendingDevice, User
 from app.models.kea_lease import KeaLeaseRecord, KeaPrefixSample
 from app.models.kea_prefix import KeaPrefix
+from app.models.kea_relay_label import KeaRelayLabel
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -151,6 +152,7 @@ class KeaLeaseResponse(BaseModel):
     circuit_id: str | None  # option 82 sub-option 1: relay port, e.g. "sfp-sfpplus2:50"
     remote_id: str | None  # option 82 sub-option 2: the relay (switch MAC)
     relay_info: str | None  # raw option 82 sub-options hex
+    relay_label: str | None = None  # name an operator gave the relay (remote-id)
     kea_subnet_id: int | None
     prefix_id: int | None
     prefix: str | None
@@ -214,6 +216,7 @@ class KeaRelayPort(BaseModel):
 
 class KeaRelay(BaseModel):
     remote_id: str  # option 82 sub-option 2 as sent (a MAC for most relays, an interface name for some)
+    label: str | None = None  # name an operator gave this relay; shown when no rosctl device matches
     device_id: int | None  # rosctl device whose interface MACs include the remote-id
     device_name: str | None
     device_role: str | None
@@ -221,6 +224,11 @@ class KeaRelay(BaseModel):
     ports: list[KeaRelayPort]
     sites: list[str]
     last_seen: datetime | None
+
+
+class KeaRelayLabelRequest(BaseModel):
+    remote_id: str = Field(..., min_length=1, max_length=255)
+    label: str = Field("", max_length=100, description="Empty removes the name")
 
 
 class KeaRelaysResponse(BaseModel):
@@ -482,6 +490,8 @@ async def _lease_search_conditions(db: AsyncSession, search: str | None) -> list
             has(KeaLeaseRecord.mac), has(KeaLeaseRecord.ip_address), has(KeaLeaseRecord.hostname),
             has(KeaLeaseRecord.vendor), has(KeaLeaseRecord.circuit_id), has(KeaLeaseRecord.remote_id),
             KeaLeaseRecord.prefix_id.in_(prefixes),
+            # The name an operator gave the relay
+            KeaLeaseRecord.remote_id.in_(select(KeaRelayLabel.remote_id).where(has(KeaRelayLabel.label))),
         ]
 
         fragment = mac_fragment(term)
@@ -654,6 +664,13 @@ async def _leases(
         )
         for lease, prefix, site_name, dev_name, dev_identity, dev_host, serial, source, ap_name in rows
     ]
+    remote_ids = {lease.remote_id for lease in leases if lease.remote_id}
+    if remote_ids:
+        labels = dict((await db.execute(
+            select(KeaRelayLabel.remote_id, KeaRelayLabel.label).where(KeaRelayLabel.remote_id.in_(remote_ids))
+        )).all())
+        for lease in leases:
+            lease.relay_label = labels.get(lease.remote_id)
     return KeaLeaseList(total=total, active=active, leases=leases)
 
 
@@ -755,11 +772,13 @@ async def list_kea_relays(db: DB, current_user: CurrentUser):
         by_relay.setdefault(remote_id, []).append((circuit_id, vendor_class, prefix, site_name, last_seen))
 
     macs = await _device_mac_index(db)
+    labels = dict((await db.execute(select(KeaRelayLabel.remote_id, KeaRelayLabel.label))).all())
     relays: list[KeaRelay] = []
     for remote_id, leases in by_relay.items():
         device = macs.get(_relay_key(remote_id))
         relays.append(KeaRelay(
             remote_id=remote_id,
+            label=labels.get(remote_id),
             device_id=device.id if device else None,
             device_name=(device.name or device.identity or device.host) if device else None,
             device_role=device.role if device else None,
@@ -770,6 +789,21 @@ async def list_kea_relays(db: DB, current_user: CurrentUser):
         ))
     relays.sort(key=lambda r: (-r.leases, r.remote_id))
     return KeaRelaysResponse(relays=relays, leases_with_option82=len(rows), leases_without_option82=without)
+
+
+@router.put("/relays/label", status_code=status.HTTP_204_NO_CONTENT)
+async def set_kea_relay_label(body: KeaRelayLabelRequest, db: DB, current_user: User = Depends(require_admin)):
+    """Name a relay rosctl does not manage (an OLT, a third-party switch). An empty label removes the name."""
+    label = body.label.strip()
+    row = (await db.execute(select(KeaRelayLabel).where(KeaRelayLabel.remote_id == body.remote_id))).scalar_one_or_none()
+    if not label:
+        if row is not None:
+            await db.delete(row)
+    elif row is None:
+        db.add(KeaRelayLabel(remote_id=body.remote_id, label=label))
+    else:
+        row.label = label
+    await db.commit()
 
 
 @router.get("/devices/{device_id}/dhcp-clients", response_model=KeaDeviceDhcpClients)

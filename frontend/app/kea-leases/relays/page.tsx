@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Network, RefreshCw, Search, Server, X } from "lucide-react"
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Loader2, Network, Pencil, RefreshCw, Search, Server, X } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -11,6 +11,7 @@ import { api, type KeaRelay, type KeaRelaysResponse } from "@/lib/api"
 import { RelayPorts, parseOnuCircuit } from "@/components/kea/relay-ports"
 import { Tile } from "@/components/kea/shared"
 import { cn } from "@/lib/utils"
+import { useAuth } from "@/contexts/auth-context"
 
 /**
  * DHCP relays as seen in Kea option 82: which switch (remote-id) relayed each lease and on which
@@ -23,6 +24,23 @@ export default function KeaRelaysPage() {
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const { canManageDevices } = useAuth()
+  // Naming a relay: which one is being edited, and the text typed so far
+  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useState("")
+  const [saving, setSaving] = useState(false)
+  const saveLabel = async (remoteId: string) => {
+    setSaving(true)
+    try {
+      await api.setKeaRelayLabel(remoteId, draft.trim())
+      setEditing(null)
+      await fetchData(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the name")
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const fetchData = useCallback(async (showLoading = true) => {
     try {
@@ -44,6 +62,7 @@ export default function KeaRelaysPage() {
     if (!q) return rows
     return rows.filter((r) =>
       r.remote_id.toLowerCase().includes(q) ||
+      r.label?.toLowerCase().includes(q) ||
       r.device_name?.toLowerCase().includes(q) ||
       r.sites.some((s) => s.toLowerCase().includes(q)) ||
       r.ports.some((p) => p.circuit_id?.toLowerCase().includes(q)),
@@ -105,12 +124,36 @@ export default function KeaRelaysPage() {
                         const oltName = r.device_id ? null : r.ports.map((p) => parseOnuCircuit(p.circuit_id)?.oltName).find(Boolean)
                         return (
                           <li key={r.remote_id}>
-                            <button type="button" onClick={() => toggle(r.remote_id)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50">
+                            {editing === r.remote_id && (
+                              <form
+                                className="flex items-center gap-2 px-4 pt-3 pl-11"
+                                onSubmit={(e) => { e.preventDefault(); saveLabel(r.remote_id) }}
+                              >
+                                <input
+                                  autoFocus
+                                  value={draft}
+                                  onChange={(e) => setDraft(e.target.value)}
+                                  onKeyDown={(e) => { if (e.key === "Escape") setEditing(null) }}
+                                  maxLength={100}
+                                  placeholder="Name for this relay (empty removes it)"
+                                  aria-label={`Name for relay ${r.remote_id}`}
+                                  className="h-8 w-72 px-3 bg-secondary rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                                />
+                                <Button type="submit" size="sm" variant="outline" disabled={saving}>
+                                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                                </Button>
+                                <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}><X className="h-4 w-4" /></Button>
+                              </form>
+                            )}
+                            <div className="flex items-center">
+                            <button type="button" onClick={() => toggle(r.remote_id)} className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50">
                               {isOpen ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   {r.device_id ? (
                                     <Link href={`/devices/${r.device_id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:underline">{r.device_name}</Link>
+                                  ) : r.label ? (
+                                    <span className="font-medium" title="Name given in rosctl">{r.label}</span>
                                   ) : oltName ? (
                                     <span className="font-medium" title="Name the OLT sends in its option 82 circuit-ids">{oltName}</span>
                                   ) : (
@@ -128,6 +171,17 @@ export default function KeaRelaysPage() {
                                 <div className="text-xs text-muted-foreground">{r.ports.length} port{r.ports.length === 1 ? "" : "s"}</div>
                               </div>
                             </button>
+                            {canManageDevices && !r.device_id && (
+                              <Button
+                                variant="ghost" size="sm" className="h-8 w-8 p-0 mr-3 shrink-0"
+                                title={r.label ? "Rename this relay" : "Name this relay"}
+                                aria-label={r.label ? `Rename relay ${r.label}` : `Name relay ${r.remote_id}`}
+                                onClick={() => { setDraft(r.label ?? oltName ?? ""); setEditing(r.remote_id) }}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            )}
+                            </div>
                             {isOpen && <div className="px-4 pb-4 pl-11"><RelayPorts ports={r.ports} /></div>}
                           </li>
                         )

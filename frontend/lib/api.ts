@@ -509,6 +509,11 @@ class ApiClient {
   }
 
   // Adopt the device behind a lease as a CPE (admin). Runs the normal Kea adoption path.
+  // Name a relay rosctl does not manage; an empty label removes the name
+  async setKeaRelayLabel(remoteId: string, label: string): Promise<void> {
+    await this.request<void>("/kea/relays/label", { method: "PUT", body: JSON.stringify({ remote_id: remoteId, label }) });
+  }
+
   async adoptKeaLease(leaseId: number, name?: string): Promise<KeaLeaseAdoptResponse> {
     const result = await this.request<KeaLeaseAdoptResponse>(`/kea/leases/${leaseId}/adopt`, {
       method: "POST",
@@ -1594,6 +1599,7 @@ export interface KeaLease {
   circuit_id: string | null;    // option 82: relay port, e.g. "sfp-sfpplus2:50" (port:vlan)
   remote_id: string | null;     // option 82: the relay (switch MAC)
   relay_info: string | null;    // raw option 82 sub-options hex
+  relay_label?: string | null;  // name an operator gave the relay
   kea_subnet_id: number | null;
   prefix_id: number | null;
   prefix: string | null;
@@ -2038,6 +2044,7 @@ export interface KeaRelayPort {
 
 export interface KeaRelay {
   remote_id: string;          // relay identity as sent (switch MAC, or an interface name)
+  label: string | null;       // name an operator gave it
   device_id: number | null;   // rosctl device whose interface MACs include the remote-id
   device_name: string | null;
   device_role: string | null;
