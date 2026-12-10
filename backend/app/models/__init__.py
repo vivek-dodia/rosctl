@@ -11,6 +11,7 @@ from app.models.permission_set import PermissionSet
 from app.models.romon_peer import RomonPeer
 from app.models.interface_usage import InterfaceUsageDay
 from app.models.uplink_traffic import UplinkTrafficSample
+from app.models.poe_sample import PoeSample
 from app.models.kea_prefix import KeaPrefix
 from app.models.kea_lease import KeaPrefixSample, KeaLeaseRecord, WifiApSample
 from app.models.kea_relay_label import KeaRelayLabel

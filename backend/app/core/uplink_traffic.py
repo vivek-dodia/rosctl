@@ -17,6 +17,8 @@ a reboot (counters went backwards), one on a different interface than last time,
 than an hour after the previous.
 
 Reads only: three prints, and two filtered ones when the gateway has to be looked up.
+
+The same connection also reads the device's PoE-out ports into ``poe_samples`` (``core/poe.py``).
 """
 import asyncio
 import logging
@@ -26,9 +28,11 @@ import routeros_api
 from sqlalchemy import delete, func, select
 
 from app.core.netbox_scheduler import get_setting_value
+from app.core.poe import read_poe
 from app.core.security import decrypt_credential
 from app.database import async_session_maker
 from app.models import Device
+from app.models.poe_sample import PoeSample
 from app.models.uplink_traffic import UplinkTrafficSample
 
 logger = logging.getLogger(__name__)
@@ -39,7 +43,7 @@ MIN_INTERVAL_MINUTES = 1
 RETENTION_DAYS = 31
 MAX_GAP_SECONDS = 3600
 MAX_CONCURRENT_DEVICES = 8
-READ_TIMEOUT = 20.0
+READ_TIMEOUT = 30.0  # the uplink prints plus the PoE monitor
 PORT_TYPES = {"ether", "bonding"}
 
 
@@ -138,8 +142,8 @@ def compute_rates(
     return (rx - prev_rx) * 8 // seconds, (tx - prev_tx) * 8 // seconds, seconds
 
 
-def _read_uplink_sync(device: Device, password: str) -> dict | None:
-    """Worker thread: {interface, rx, tx} of the device's uplink, or None when it has none."""
+def _read_device_sync(device: Device, password: str) -> dict:
+    """Worker thread: {"uplink": {interface, rx, tx} | None, "poe": summarize_poe() | None}."""
     connection = routeros_api.RouterOsApiPool(
         host=device.host, port=device.api_port, username=device.api_user, password=password,
         use_ssl=device.api_ssl, ssl_verify=device.api_ssl_verify, plaintext_login=True,
@@ -154,31 +158,37 @@ def _read_uplink_sync(device: Device, password: str) -> dict | None:
                 logger.debug(f"uplink traffic: {path} unavailable: {e}")
                 return []
 
+        # The call that must work: a failure here means the device is unreachable
         interfaces = api.get_resource("/interface").get()
-        types = {r["name"]: r.get("type") for r in interfaces if r.get("name")}
-        route = pick_default_route(query("/ip/route", **{"dst-address": "0.0.0.0/0"}))
-        route_iface = route_interface(route)
-
-        uplink = stp_uplink(device.role, types, route_iface, query("/interface/bridge/port"))
-        if uplink is None:
-            gateway_port = None
-            gateway = route_gateway(route)
-            if gateway and needs_gateway_lookup(device.role, types, route_iface):
-                mac = next((r.get("mac-address") for r in query("/ip/arp", address=gateway) if r.get("mac-address")), None)
-                if mac:
-                    gateway_port = gateway_port_from_hosts(query("/interface/bridge/host", **{"mac-address": mac}))
-            uplink = fallback_uplink(device.role, types, route_iface, gateway_port)
-        if uplink is None:
-            return None
-        row = next((r for r in interfaces if r.get("name") == uplink), None)
-        if row is None:
-            return None
-        return {"interface": str(uplink)[:64], "rx": _counter(row.get("rx-byte")), "tx": _counter(row.get("tx-byte"))}
+        return {"uplink": _find_uplink(device, interfaces, query), "poe": read_poe(api)}
     finally:
         try:
             connection.disconnect()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _find_uplink(device: Device, interfaces: list[dict], query) -> dict | None:
+    """{interface, rx, tx} of the device's uplink, or None when it has none."""
+    types = {r["name"]: r.get("type") for r in interfaces if r.get("name")}
+    route = pick_default_route(query("/ip/route", **{"dst-address": "0.0.0.0/0"}))
+    route_iface = route_interface(route)
+
+    uplink = stp_uplink(device.role, types, route_iface, query("/interface/bridge/port"))
+    if uplink is None:
+        gateway_port = None
+        gateway = route_gateway(route)
+        if gateway and needs_gateway_lookup(device.role, types, route_iface):
+            mac = next((r.get("mac-address") for r in query("/ip/arp", address=gateway) if r.get("mac-address")), None)
+            if mac:
+                gateway_port = gateway_port_from_hosts(query("/interface/bridge/host", **{"mac-address": mac}))
+        uplink = fallback_uplink(device.role, types, route_iface, gateway_port)
+    if uplink is None:
+        return None
+    row = next((r for r in interfaces if r.get("name") == uplink), None)
+    if row is None:
+        return None
+    return {"interface": str(uplink)[:64], "rx": _counter(row.get("rx-byte")), "tx": _counter(row.get("tx-byte"))}
 
 
 async def latest_samples(session, device_ids: list[int]) -> dict[int, tuple[str, int, int, datetime]]:
@@ -252,7 +262,7 @@ class UplinkTrafficScheduler:
             return await self._collect()
 
     async def _collect(self) -> dict:
-        result = {"devices": 0, "failed": 0, "no_uplink": 0}
+        result = {"devices": 0, "failed": 0, "no_uplink": 0, "poe": 0}
         async with async_session_maker() as session:
             devices = list((await session.execute(
                 select(Device).where(
@@ -274,7 +284,7 @@ class UplinkTrafficScheduler:
                     try:
                         password = decrypt_credential(device.api_password)
                         reading = await asyncio.wait_for(
-                            asyncio.to_thread(_read_uplink_sync, device, password), READ_TIMEOUT)
+                            asyncio.to_thread(_read_device_sync, device, password), READ_TIMEOUT)
                         return device, reading, datetime.now(timezone.utc), True
                     except Exception as e:  # noqa: BLE001 - reachability is the health scheduler's job
                         logger.debug(f"Uplink traffic: {device.name or device.host} unreadable: {type(e).__name__}: {e}")
@@ -286,6 +296,13 @@ class UplinkTrafficScheduler:
                 if not ok:
                     result["failed"] += 1
                     continue
+                poe, reading = reading["poe"], reading["uplink"]
+                if poe is not None:
+                    result["poe"] += 1
+                    session.add(PoeSample(
+                        device_id=device.id, sampled_at=at, watts=poe["watts"], ports=poe["ports"],
+                        ports_powered=poe["ports_powered"], ports_fault=poe["ports_fault"],
+                    ))
                 if reading is None:
                     result["no_uplink"] += 1
                     continue
@@ -300,6 +317,8 @@ class UplinkTrafficScheduler:
 
             await session.execute(delete(UplinkTrafficSample).where(
                 UplinkTrafficSample.sampled_at < datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)))
+            await session.execute(delete(PoeSample).where(
+                PoeSample.sampled_at < datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)))
             await session.commit()
 
         if result["failed"]:

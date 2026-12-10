@@ -570,6 +570,12 @@ class ApiClient {
     return this.request<OobFleetUsage>(`/oob/fleet-usage${q}`);
   }
 
+  // PoE power and port state across the devices of a dashboard role
+  async getPoeFleetStats(role?: string | null): Promise<PoeFleetStats> {
+    const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
+    return this.request<PoeFleetStats>(`/poe/fleet-stats${qs}`);
+  }
+
   async getUplinkFleetStats(role?: string | null): Promise<UplinkFleetStats> {
     const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
     return this.request<UplinkFleetStats>(`/uplink-traffic/fleet-stats${qs}`);
@@ -2518,4 +2524,24 @@ export interface OobFleetUsage {
   projected_bytes: number | null;
   last_month_bytes: number | null;
   heaviest: { device_id: number; name: string; bytes: number } | null;
+}
+
+export interface PoeDevice {
+  device_id: number;
+  name: string;
+  watts: number;
+  ports_fault: number;
+}
+
+export interface PoeFleetStats {
+  device_count: number;          // devices that have reported PoE-out ports
+  reporting: number;             // of those, with a recent reading
+  watts_now: number;
+  watts_peak_24h: number | null;
+  watts_peak_7d: number | null;
+  ports: number;
+  ports_powered: number;
+  ports_fault: number;
+  highest: PoeDevice | null;     // drawing the most right now
+  faulted: PoeDevice[];          // devices with a port in fault, worst first
 }
