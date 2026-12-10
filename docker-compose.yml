@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: rosctl
       POSTGRES_DB: rosctl
     ports:
-      - "5432:5432"
+      - "${ROSCTL_DB_PORT:-5432}:5432"   # scripts/dev.sh moves this when 5432 is taken
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
