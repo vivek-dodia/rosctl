@@ -128,3 +128,25 @@ def test_ranges_stay_chartable_and_totals_convert():
         assert window // step <= 360
     assert total_bytes(8_000_000 * 300) == 300_000_000
     assert total_bytes(None) == 0
+
+
+class TestFleetStatsHelpers:
+    """Pure pieces of the dashboard's router / switch figures (api.uplink_traffic)."""
+
+    def test_majority_kind(self):
+        from app.api.uplink_traffic import majority_kind
+        assert majority_kind(["switch", "switch", "router"]) == "switch"
+        assert majority_kind(["router", "router", "switch"]) == "router"
+        assert majority_kind(["router", "switch"]) == "switch"
+        assert majority_kind(["router"]) == "router"
+        assert majority_kind([]) is None
+        assert majority_kind([None, "ap"]) is None
+
+    def test_relay_macs_normalises_every_mac_of_a_device(self):
+        from types import SimpleNamespace
+        from app.api.uplink_traffic import relay_macs
+        devices = [
+            SimpleNamespace(mac_address="02:00:00:aa:bb:cc", interface_macs=["02-00-00-AA-BB-CD", "junk", None]),
+            SimpleNamespace(mac_address=None, interface_macs=None),
+        ]
+        assert relay_macs(devices) == {"02:00:00:AA:BB:CC", "02:00:00:AA:BB:CD"}
