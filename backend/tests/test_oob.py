@@ -199,3 +199,11 @@ def test_summarize_usage_handles_a_reboot_since_the_last_sample():
     live = [{"name": "lte1", "kind": "lte", "rx": 2 * MB, "tx": 1 * MB}]
     usage = summarize_usage([], live, {"lte1": (5 * GB, 1 * GB)}, date(2026, 11, 1), NOW, NOW)
     assert usage.interfaces[0].total_bytes == 3 * MB
+
+
+def test_previous_month_start_crosses_the_year():
+    from datetime import date
+    from app.api.oob import previous_month_start
+    assert previous_month_start(date(2026, 12, 10)) == date(2026, 11, 1)
+    assert previous_month_start(date(2027, 1, 31)) == date(2026, 12, 1)
+    assert previous_month_start(date(2026, 3, 1)) == date(2026, 2, 1)

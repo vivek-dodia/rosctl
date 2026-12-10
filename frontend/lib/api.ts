@@ -559,6 +559,12 @@ class ApiClient {
   }
 
   // Uplink traffic and DHCP clients across the routers or switches of a dashboard role
+  // LTE data used by the OOB devices of a dashboard role
+  async getOobFleetUsage(role?: string): Promise<OobFleetUsage> {
+    const q = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
+    return this.request<OobFleetUsage>(`/oob/fleet-usage${q}`);
+  }
+
   async getUplinkFleetStats(role?: string | null): Promise<UplinkFleetStats> {
     const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
     return this.request<UplinkFleetStats>(`/uplink-traffic/fleet-stats${qs}`);
@@ -2495,4 +2501,14 @@ export interface SiteOverview {
   prefixes: SitePrefix[];
   active_leases: number;
   uplink: { device_id: number; interface: string; rx_bps: number; tx_bps: number; sampled_at: string } | null;
+}
+
+export interface OobFleetUsage {
+  device_count: number;
+  reporting: number;
+  month: string | null;
+  month_bytes: number;
+  projected_bytes: number | null;
+  last_month_bytes: number | null;
+  heaviest: { device_id: number; name: string; bytes: number } | null;
 }

@@ -2,6 +2,7 @@
 import pytest
 
 from app.api.kea import _leases
+from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
 from app.api.uplink_traffic import get_uplink_fleet_stats
@@ -176,3 +177,16 @@ class TestSites:
             return await get_site_overview(site_id=site_id, db=db, current_user=None)
         devices = run(overview).devices
         assert [(d.name, d.in_service) for d in devices] == [("000007.R1", False), ("000007.052.SW01", True), ("000007.053.SW02", True)]
+
+
+class TestOobFleetUsage:
+    def test_adds_lte_up_and_names_the_heaviest(self, run):
+        usage = run(lambda db: get_oob_fleet_usage(db=db, current_user=None, role="OOB"))
+        assert (usage.device_count, usage.reporting) == (3, 2)
+        assert usage.month_bytes == 4_000_000_000            # WireGuard left out
+        assert usage.last_month_bytes == 5_000_000_000
+        assert (usage.heaviest.name, usage.heaviest.bytes) == ("000005.OOB1", 3_000_000_000)
+
+    def test_a_role_without_oob_devices_is_empty(self, run):
+        usage = run(lambda db: get_oob_fleet_usage(db=db, current_user=None, role="Router"))
+        assert usage.device_count == 0 and usage.month is None

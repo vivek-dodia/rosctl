@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.database import Base
-from app.models import Device, KeaLeaseRecord, KeaPrefix, Site, UplinkTrafficSample
+from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaPrefix, Site, UplinkTrafficSample
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -80,6 +80,27 @@ async def _load(session: AsyncSession) -> None:
                 device_id=device.id, sampled_at=now - timedelta(minutes=5 * n), interface="sfp-sfpplus1", rx_counter=0, tx_counter=0,
                 rx_bps=scale * peak * 100_000_000, tx_bps=scale * peak * 10_000_000, seconds=300,
             ))
+
+    # Two LTE boxes: the first used 3 GB this month and 5 GB last month, the second 1 GB this
+    # month; WireGuard bytes ride on top of LTE and must not be counted twice
+    lab = Site(name="000100")
+    session.add(lab)
+    await session.flush()
+    lte_a = Device(name="000005.OOB1", identity="000005.OOB1", host="10.9.0.1", role="oob", device_role="OOB", status="online", site_id=lab.id)
+    lte_b = Device(name="000007.OOB1", identity="000007.OOB1", host="10.9.0.2", role="oob", device_role="OOB", status="online", site_id=lab.id)
+    quiet = Device(name="000099.OOB1", host="10.9.0.3", role="oob", device_role="OOB", status="offline", site_id=lab.id)
+    session.add_all([lte_a, lte_b, quiet])
+    await session.flush()
+    gb = 1_000_000_000
+    this_month = now.date().replace(day=1)
+    last_month = (this_month - timedelta(days=1)).replace(day=1)
+    for device, kind, day, rx, tx in (
+        (lte_a, "lte", this_month, 2 * gb, 1 * gb),
+        (lte_a, "wireguard", this_month, 2 * gb, 1 * gb),
+        (lte_a, "lte", last_month, 4 * gb, 1 * gb),
+        (lte_b, "lte", this_month, gb, 0),
+    ):
+        session.add(InterfaceUsageDay(device_id=device.id, interface="lte1" if kind == "lte" else "wg0", kind=kind, day=day, rx_bytes=rx, tx_bytes=tx))
     await session.commit()
 
 

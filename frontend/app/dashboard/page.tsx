@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import Link from "next/link"
-import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
+import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type OobFleetUsage, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
 import { formatBps } from "@/lib/router-view"
 import { formatBytes } from "@/lib/lte-health"
 import { roleFilterLabel, sortRoleFilterValues } from "@/lib/device-roles"
@@ -27,8 +27,7 @@ import {
   Layers,
   Users,
   Activity,
-  TrendingUp,
-} from "lucide-react"
+  TrendingUp, Clock } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -71,6 +70,7 @@ function DashboardContent() {
   const [wifiStats, setWifiStats] = useState<WifiFleetStats | null>(null)
   // Uplink traffic for the selected role; only shown when that role contains routers or switches
   const [uplinkStats, setUplinkStats] = useState<UplinkFleetStats | null>(null)
+  const [oobUsage, setOobUsage] = useState<OobFleetUsage | null>(null)
 
   const fetchDashboard = useCallback(async (showLoading = true) => {
     try {
@@ -80,10 +80,12 @@ function DashboardContent() {
       if (roleFilter === "all") {
         setWifiStats(null)
         setUplinkStats(null)
+        setOobUsage(null)
       } else {
         // Secondary figures: a failure here must not take the dashboard down
         api.getWifiFleetStats(roleFilter).then(setWifiStats).catch(() => setWifiStats(null))
         api.getUplinkFleetStats(roleFilter).then(setUplinkStats).catch(() => setUplinkStats(null))
+        api.getOobFleetUsage(roleFilter).then(setOobUsage).catch(() => setOobUsage(null))
       }
       setData(result)
     } catch (err) {
@@ -319,6 +321,11 @@ function DashboardContent() {
                 {/* Uplink traffic, when the selected role is made of routers or switches */}
                 {roleFilter !== "all" && uplinkStats && uplinkStats.kind && (
                   <UplinkUsageRow stats={uplinkStats} />
+                )}
+
+                {/* LTE data, when the selected role is made of out-of-band devices */}
+                {roleFilter !== "all" && oobUsage && oobUsage.device_count > 0 && (
+                  <OobUsageRow usage={oobUsage} />
                 )}
 
                 {/* Second Row - Connection Modes */}
@@ -605,6 +612,63 @@ function UplinkUsageRow({ stats }: { stats: UplinkFleetStats }) {
         <p className="text-sm text-muted-foreground">Busiest {isRouter ? "router" : "switch"}</p>
         <BusiestUplinkLine label="24 hours" device={stats.busiest_24h} />
         <BusiestUplinkLine label="7 days" device={stats.busiest_7d} />
+      </div>
+    </div>
+  )
+}
+
+/** LTE data used by the out-of-band devices of the selected role. */
+function OobUsageRow({ usage }: { usage: OobFleetUsage }) {
+  const monthName = usage.month ? new Date(`${usage.month}-01T00:00:00Z`).toLocaleString(undefined, { month: "long", timeZone: "UTC" }) : "this month"
+  const tiles = [
+    {
+      icon: Activity,
+      label: `LTE data used in ${monthName}`,
+      value: usage.reporting > 0 ? formatBytes(usage.month_bytes) : "–",
+      sub: `${usage.reporting} of ${usage.device_count} reporting`,
+      title: "Download and upload over LTE, added up across these devices",
+    },
+    {
+      icon: TrendingUp,
+      label: "On pace for",
+      value: usage.projected_bytes !== null ? formatBytes(usage.projected_bytes) : "–",
+      sub: usage.projected_bytes !== null ? "by the end of the month" : "not enough data yet",
+      title: "This month's usage carried forward at the same rate",
+    },
+    {
+      icon: Clock,
+      label: "Last month",
+      value: usage.last_month_bytes !== null ? formatBytes(usage.last_month_bytes) : "–",
+      sub: usage.last_month_bytes !== null ? "LTE data, all of the month" : "nothing recorded",
+      title: "LTE data these devices used over the whole of last month",
+    },
+  ]
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <div key={tile.label} className="bg-card rounded-lg border border-border p-4" title={tile.title}>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-muted">
+              <tile.icon className="h-5 w-5 text-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground truncate">{tile.label}</p>
+              <p className="text-2xl font-semibold tabular-nums truncate">{tile.value}</p>
+              <p className="text-xs text-muted-foreground truncate">{tile.sub}</p>
+            </div>
+          </div>
+        </div>
+      ))}
+      <div className="bg-card rounded-lg border border-border p-4 flex flex-col justify-center gap-1" title="The device that used the most LTE data this month">
+        <p className="text-sm text-muted-foreground">Heaviest user</p>
+        {usage.heaviest ? (
+          <>
+            <Link href={`/devices/${usage.heaviest.device_id}`} className="text-sm font-medium hover:underline truncate">{usage.heaviest.name}</Link>
+            <p className="text-xs text-muted-foreground tabular-nums">{formatBytes(usage.heaviest.bytes)} this month</p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">–</p>
+        )}
       </div>
     </div>
   )
