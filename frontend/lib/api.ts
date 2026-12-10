@@ -526,6 +526,7 @@ class ApiClient {
     if (params.vendor_class) q.set("vendor_class", params.vendor_class);
     if (params.include_inactive) q.set("include_inactive", "true");
     if (params.ap_device_id) q.set("ap_device_id", String(params.ap_device_id));
+    if (params.sort) { q.set("sort", params.sort); q.set("order", params.order ?? "asc"); }
     const s = q.toString();
     return s ? `?${s}` : "";
   }
@@ -2069,7 +2070,11 @@ export interface KeaLeaseQuery {
   vendor_class?: KeaVendorClass;
   include_inactive?: boolean;
   ap_device_id?: number;
+  sort?: KeaLeaseSort;      // omitted: active first, then most recently seen
+  order?: "asc" | "desc";
 }
+
+export type KeaLeaseSort = "mac" | "ip" | "hostname" | "vendor" | "relay" | "prefix" | "first_seen" | "last_seen";
 
 export interface KeaPrefixDetail {
   prefix: KeaPrefix;

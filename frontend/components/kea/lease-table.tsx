@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, Loader2, Search, X } from "lucide-react"
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Download, Loader2, Search, X } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
-import { api, type KeaLease, type KeaLeaseList, type KeaLeaseQuery, type KeaVendorClass } from "@/lib/api"
+import { api, type KeaLease, type KeaLeaseList, type KeaLeaseQuery, type KeaLeaseSort, type KeaVendorClass } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MISPLACED_HINT, MISPLACED_LABEL, VendorClassBadge } from "@/components/kea/shared"
-import { onuDetail, onuLabel, parseOnuCircuit } from "@/components/kea/relay-ports"
+import { onuDetail, onuLabel, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
@@ -28,24 +28,86 @@ function toCsv(rows: KeaLease[]): string {
   return [header.join(","), ...lines].join("\n")
 }
 
-/** Option 82: the relay port (or, behind an OLT, the PON port and ONU) and the relay itself. */
-function RelayCell({ lease: l }: { lease: KeaLease }) {
+/** The search that finds everything behind the same relay port, ONU, or relay as this lease. */
+export function relaySearches(circuit: string | null, remote: string | null): { port: string | null; relay: string | null } {
+  const onu = parseOnuCircuit(circuit)
+  if (onu) {
+    const olt = onu.oltName ?? remote
+    return { port: [olt, `pon ${onu.pon}`, `onu ${onu.onu}`].filter(Boolean).join(" "), relay: olt }
+  }
+  const [port, vlan] = splitCircuit(circuit)
+  return {
+    port: circuit ? [remote, port, vlan && `vlan ${vlan}`].filter(Boolean).join(" ") : null,
+    relay: remote,
+  }
+}
+
+/** A value that copies itself to the clipboard when clicked. */
+function CopyText({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const handle = setTimeout(() => setCopied(false), 1200)
+    return () => clearTimeout(handle)
+  }, [copied])
+  return (
+    <button
+      type="button"
+      title="Click to copy"
+      onClick={() => { navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => {}) }}
+      className="group inline-flex items-center gap-1 rounded hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <code className="text-xs">{value}</code>
+      <Check className={cn("h-3 w-3 text-emerald-600 dark:text-emerald-400 transition-opacity", copied ? "opacity-100" : "opacity-0")} aria-hidden={!copied} />
+      {copied && <span className="sr-only">Copied</span>}
+    </button>
+  )
+}
+
+/**
+ * Option 82: the relay port (or, behind an OLT, the PON port and ONU) and the relay itself.
+ * Clicking the port or the relay searches for everything else behind it.
+ */
+function RelayCell({ lease: l, onSearch }: { lease: KeaLease; onSearch: (term: string) => void }) {
   if (!l.circuit_id && !l.remote_id) {
     return <span className="text-xs text-muted-foreground" title="No option 82 on this lease (relay not sending it, or store-extended-info off)">—</span>
   }
   const onu = parseOnuCircuit(l.circuit_id)
+  const searches = relaySearches(l.circuit_id, l.remote_id)
+  const link = "text-left hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
   return (
     <div className="min-w-0" title={`Option 82${onu ? `\ncircuit-id ${l.circuit_id}` : ""}${l.relay_info ? `\nsub-options ${l.relay_info}` : ""}`}>
-      {onu ? (
-        <>
-          <code className="text-xs whitespace-nowrap">{onuLabel(onu)}</code>
-          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onuDetail(onu)}</div>
-        </>
-      ) : l.circuit_id && <code className="text-xs">{l.circuit_id}</code>}
-      {(onu?.oltName || l.remote_id) && (
-        <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">via {[onu?.oltName, l.remote_id].filter(Boolean).join(" · ")}</div>
+      {l.circuit_id && searches.port && (
+        <button type="button" className={link} onClick={() => onSearch(searches.port!)} title={`Show every lease on ${onu ? "this ONU" : "this port"}`}>
+          <code className="text-xs whitespace-nowrap">{onu ? onuLabel(onu) : l.circuit_id}</code>
+        </button>
+      )}
+      {onu && <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onuDetail(onu)}</div>}
+      {searches.relay && (
+        <button type="button" className={cn(link, "block text-[11px] text-muted-foreground truncate max-w-[200px]")} onClick={() => onSearch(searches.relay!)} title="Show every lease through this relay">
+          via {[onu?.oltName, l.remote_id].filter(Boolean).join(" · ")}
+        </button>
       )}
     </div>
+  )
+}
+
+const EXPORT_PAGE = 200      // the API's largest page
+const EXPORT_LIMIT = 20000   // rows; a guard, not an expected size
+
+function SortHead({ label, col, sort, onSort, title }: {
+  label: string; col: KeaLeaseSort; sort: { key: KeaLeaseSort; dir: "asc" | "desc" } | null
+  onSort: (col: KeaLeaseSort) => void; title?: string
+}) {
+  const active = sort?.key === col
+  const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown
+  return (
+    <TableHead title={title} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => onSort(col)} className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}>
+        {label}
+        <Icon className={cn("h-3.5 w-3.5", !active && "opacity-40")} />
+      </button>
+    </TableHead>
   )
 }
 
@@ -65,13 +127,14 @@ export const LEASE_SEARCH_HINT = [
  * paging, search, the vendor-class filter and the inactive toggle, and refetches when they change.
  * Pass `query` to drive the search from outside (the table then shows no search box of its own).
  */
-export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix, exportName, query, title = "Leases" }: {
+export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix, exportName, query, onQueryChange, title = "Leases" }: {
   load: (params: KeaLeaseQuery) => Promise<KeaLeaseList>
   vendorClass: KeaVendorClass | null
   onVendorClassChange: (c: KeaVendorClass | null) => void
   showPrefix?: boolean
   exportName: string
   query?: string
+  onQueryChange?: (query: string) => void   // with `query`: called when a relay or port in the table is clicked
   title?: string
 }) {
   const { canManageDevices } = useAuth()
@@ -92,6 +155,14 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
   const search = query ?? ownSearch
   const [debounced, setDebounced] = useState("")
   const [includeInactive, setIncludeInactive] = useState(false)
+  // Column sort: first click ascending, second descending, third back to the default order
+  const [sort, setSort] = useState<{ key: KeaLeaseSort; dir: "asc" | "desc" } | null>(null)
+  const handleSort = (col: KeaLeaseSort) => {
+    setSort((s) => (s?.key !== col ? { key: col, dir: "asc" } : s.dir === "asc" ? { key: col, dir: "desc" } : null))
+    setPage(0)
+  }
+  const [exporting, setExporting] = useState(false)
+  const searchFor = (term: string) => (query === undefined ? setSearch(term) : onQueryChange?.(term))
   const [loadedAt, setLoadedAt] = useState(0) // wall clock at the last successful load, for "not seen recently"
 
   useEffect(() => {
@@ -110,6 +181,8 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
         search: debounced || undefined,
         vendor_class: vendorClass ?? undefined,
         include_inactive: includeInactive,
+        sort: sort?.key,
+        order: sort?.dir,
       }))
       setLoadedAt(Date.now())
     } catch (e) {
@@ -117,7 +190,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
     } finally {
       setLoading(false)
     }
-  }, [load, page, debounced, vendorClass, includeInactive])
+  }, [load, page, debounced, vendorClass, includeInactive, sort])
 
   useEffect(() => { fetchPage() }, [fetchPage])
 
@@ -140,9 +213,28 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
     }
   }
 
-  const handleExport = () => {
+  // Every lease matching the current search and filters, not just the page on screen
+  const handleExport = async () => {
     if (!data) return
-    const blob = new Blob([toCsv(data.leases)], { type: "text/csv;charset=utf-8" })
+    setExporting(true)
+    setError(null)
+    const rows: KeaLease[] = []
+    try {
+      for (let skip = 0; skip < EXPORT_LIMIT; skip += EXPORT_PAGE) {
+        const batch = await load({
+          skip, limit: EXPORT_PAGE, search: debounced || undefined, vendor_class: vendorClass ?? undefined,
+          include_inactive: includeInactive, sort: sort?.key, order: sort?.dir,
+        })
+        rows.push(...batch.leases)
+        if (batch.leases.length < EXPORT_PAGE || rows.length >= batch.total) break
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed")
+      setExporting(false)
+      return
+    }
+    setExporting(false)
+    const blob = new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
@@ -187,8 +279,8 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
               )}
             </div>
           )}
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={!data || data.leases.length === 0} title="Download this page as CSV">
-            <Download className="h-4 w-4" />
+          <Button variant="outline" size="sm" onClick={handleExport} disabled={!data || data.leases.length === 0 || exporting} title={`Download all ${total.toLocaleString()} matching leases as CSV`}>
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           </Button>
         </div>
       </div>
@@ -211,23 +303,23 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>MAC</TableHead>
-                <TableHead>IP</TableHead>
-                <TableHead>Hostname</TableHead>
-                <TableHead>Vendor</TableHead>
-                <TableHead title="DHCP option 82 (relay agent information): the switch port the client was seen on, and the relay's identity">Relay port</TableHead>
+                <SortHead label="MAC" col="mac" sort={sort} onSort={handleSort} />
+                <SortHead label="IP" col="ip" sort={sort} onSort={handleSort} />
+                <SortHead label="Hostname" col="hostname" sort={sort} onSort={handleSort} />
+                <SortHead label="Vendor" col="vendor" sort={sort} onSort={handleSort} />
+                <SortHead label="Relay port" col="relay" sort={sort} onSort={handleSort} title="DHCP option 82 (relay agent information): the switch port the client was seen on, and the relay's identity" />
                 <TableHead title="Access point this client was last seen on (WiFi collector)">Access point</TableHead>
-                {showPrefix && <TableHead>Prefix</TableHead>}
-                <TableHead>First seen</TableHead>
-                <TableHead>Last seen</TableHead>
+                {showPrefix && <SortHead label="Prefix" col="prefix" sort={sort} onSort={handleSort} />}
+                <SortHead label="First seen" col="first_seen" sort={sort} onSort={handleSort} />
+                <SortHead label="Last seen" col="last_seen" sort={sort} onSort={handleSort} />
                 <TableHead>rosctl</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.leases.map((l) => (
                 <TableRow key={l.id} className={cn(!l.active && "opacity-60")}>
-                  <TableCell><code className="text-xs">{l.mac}</code></TableCell>
-                  <TableCell><code className="text-xs">{l.ip_address}</code></TableCell>
+                  <TableCell><CopyText value={l.mac} /></TableCell>
+                  <TableCell><CopyText value={l.ip_address} /></TableCell>
                   <TableCell className="max-w-[260px] text-sm">
                     <div className="truncate" title={l.hostname ?? undefined}>{l.hostname || <span className="text-muted-foreground">—</span>}</div>
                     {l.misplaced_reason && (
@@ -246,7 +338,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
                     </div>
                   </TableCell>
                   <TableCell>
-                    <RelayCell lease={l} />
+                    <RelayCell lease={l} onSearch={searchFor} />
                   </TableCell>
                   <TableCell>
                     {l.ap_device_id ? (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { circuitShort, onuDetail, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
+import { relaySearches } from "@/components/kea/lease-table"
 
 describe("splitCircuit", () => {
   it("splits MikroTik port:vlan circuit-ids", () => {
@@ -49,5 +50,21 @@ describe("parseOnuCircuit", () => {
   it("has a one-line form", () => {
     expect(circuitShort("1-10-F0-A7-31-A1-19-DA-TPLG-31A119DA")).toBe("PON 1 · ONU 10 (TPLG-31A119DA)")
     expect(circuitShort("ether3:50")).toBe("port ether3:50")
+  })
+})
+
+describe("relaySearches", () => {
+  it("searches an ONU by OLT, PON and ONU id", () => {
+    expect(relaySearches("3-7-000005.001.OLT02-F0-A7-31-A1-1D-7E-TPLG-31A11D7E", "5c:e9:31:c6:74:4e"))
+      .toEqual({ port: "000005.001.OLT02 pon 3 onu 7", relay: "000005.001.OLT02" })
+    expect(relaySearches("1-10-F0-A7-31-A1-19-DA-TPLG-31A119DA", "5c:e9:31:c6:75:3c"))
+      .toEqual({ port: "5c:e9:31:c6:75:3c pon 1 onu 10", relay: "5c:e9:31:c6:75:3c" })
+  })
+  it("searches a switch port by relay, port and VLAN", () => {
+    expect(relaySearches("sfp-sfpplus2:50", "02:00:00:aa:bb:cc")).toEqual({ port: "02:00:00:aa:bb:cc sfp-sfpplus2 vlan 50", relay: "02:00:00:aa:bb:cc" })
+    expect(relaySearches("ether12", null)).toEqual({ port: "ether12", relay: null })
+  })
+  it("has nothing to search without option 82", () => {
+    expect(relaySearches(null, null)).toEqual({ port: null, relay: null })
   })
 })

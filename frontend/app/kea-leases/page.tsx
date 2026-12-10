@@ -406,6 +406,7 @@ function KeaLeasesContent() {
                   <LeaseTable
                     load={searchLeases}
                     query={search}
+                    onQueryChange={setSearch}
                     title="Matching leases"
                     vendorClass={leaseVendorClass}
                     onVendorClassChange={setLeaseVendorClass}
