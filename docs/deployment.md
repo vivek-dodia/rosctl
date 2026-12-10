@@ -122,10 +122,10 @@ See [agent/README.md](../agent/README.md#environment-variables).
 | Trigger | Behaviour |
 |---------|-----------|
 | Push to `main` | Build and push all three images |
-| Pull request to `main` | Build only; push when the PR is merged |
+| Pull request to `main` | Build only; merging it pushes to `main`, which builds and pushes |
 | Manual dispatch | Build and push |
 
-A matrix builds `backend`, `frontend` and `agent` once per architecture, each on a runner of that architecture (`ubuntu-24.04` for `linux/amd64`, `ubuntu-24.04-arm` for `linux/arm64`), using Buildx and a per-image, per-architecture GitHub Actions cache. There is no QEMU emulation: `next build` crashed or hung under it. Each build job has a 20-minute timeout. A `merge` job then joins the two per-architecture digests into one multi-arch manifest, and only runs when every build succeeded, so the three images are always tagged from the same commit. Images are pushed to `ghcr.io/vivek-dodia/rosctl-{backend,frontend,agent}` tagged with the branch, PR number, short SHA, and `latest` on `main`. `BUILD_VERSION` is `0.1.<commit count>` and `GIT_COMMIT` the 7-character SHA; the backend and frontend images embed them, the agent image does not.
+A matrix builds `backend`, `frontend` and `agent` once per architecture, each on a runner of that architecture (`ubuntu-24.04` for `linux/amd64`, `ubuntu-24.04-arm` for `linux/arm64`), using Buildx and a per-image, per-architecture GitHub Actions cache. There is no QEMU emulation: `next build` crashed or hung under it. Each build job has a 20-minute timeout. A newer commit on the same branch or pull request cancels a run still in progress for an older one; tags are only written by the final job, so a cancelled run changes nothing in the registry, but that older commit never gets a short-SHA tag of its own. A `merge` job then joins the two per-architecture digests into one multi-arch manifest, and only runs when every build succeeded, so the three images are always tagged from the same commit. Images are pushed to `ghcr.io/vivek-dodia/rosctl-{backend,frontend,agent}` tagged with the branch, PR number, short SHA, and `latest` on `main`. `BUILD_VERSION` is `0.1.<commit count>` and `GIT_COMMIT` the 7-character SHA; the backend and frontend images embed them, the agent image does not.
 
 There are no automated tests or lint steps in CI.
 

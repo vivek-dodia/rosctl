@@ -3,10 +3,17 @@ name: Build Docker Images
 on:
   push:
     branches: [main]
+  # A merged pull request is built and pushed by the push to main it causes
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
     branches: [main]
   workflow_dispatch:
+
+# A newer commit on the same branch or pull request replaces a build still running for an older
+# one. Tags are only written by the final `merge` job, so a cancelled run leaves them untouched.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   REGISTRY: ghcr.io
@@ -88,7 +95,7 @@ jobs:
             runner: ubuntu-24.04-arm
 
     env:
-      PUSH: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true) }}
+      PUSH: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
 
     steps:
       - name: Checkout repository
@@ -152,7 +159,7 @@ jobs:
 
   merge:
     needs: build
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
