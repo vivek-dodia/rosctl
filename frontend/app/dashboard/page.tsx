@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import Link from "next/link"
-import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type OobFleetUsage, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
+import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type OobFleetUsage, type PoeFleetStats, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
 import { formatBps } from "@/lib/router-view"
 import { formatBytes } from "@/lib/lte-health"
+import { formatWatts } from "@/lib/poe"
 import { roleFilterLabel, sortRoleFilterValues } from "@/lib/device-roles"
 import {
   Loader2,
@@ -27,7 +28,7 @@ import {
   Layers,
   Users,
   Activity,
-  TrendingUp, Clock } from "lucide-react"
+  TrendingUp, Clock, Zap, Plug } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -71,6 +72,7 @@ function DashboardContent() {
   // Uplink traffic for the selected role; only shown when that role contains routers or switches
   const [uplinkStats, setUplinkStats] = useState<UplinkFleetStats | null>(null)
   const [oobUsage, setOobUsage] = useState<OobFleetUsage | null>(null)
+  const [poeStats, setPoeStats] = useState<PoeFleetStats | null>(null)
 
   const fetchDashboard = useCallback(async (showLoading = true) => {
     try {
@@ -81,11 +83,13 @@ function DashboardContent() {
         setWifiStats(null)
         setUplinkStats(null)
         setOobUsage(null)
+        setPoeStats(null)
       } else {
         // Secondary figures: a failure here must not take the dashboard down
         api.getWifiFleetStats(roleFilter).then(setWifiStats).catch(() => setWifiStats(null))
         api.getUplinkFleetStats(roleFilter).then(setUplinkStats).catch(() => setUplinkStats(null))
         api.getOobFleetUsage(roleFilter).then(setOobUsage).catch(() => setOobUsage(null))
+        api.getPoeFleetStats(roleFilter).then(setPoeStats).catch(() => setPoeStats(null))
       }
       setData(result)
     } catch (err) {
@@ -321,6 +325,11 @@ function DashboardContent() {
                 {/* Uplink traffic, when the selected role is made of routers or switches */}
                 {roleFilter !== "all" && uplinkStats && uplinkStats.kind && (
                   <UplinkUsageRow stats={uplinkStats} />
+                )}
+
+                {/* PoE, when devices of the selected role have PoE-out ports */}
+                {roleFilter !== "all" && poeStats && poeStats.device_count > 0 && (
+                  <PoeUsageRow stats={poeStats} />
                 )}
 
                 {/* LTE data, when the selected role is made of out-of-band devices */}
@@ -613,6 +622,77 @@ function UplinkUsageRow({ stats }: { stats: UplinkFleetStats }) {
         <BusiestUplinkLine label="24 hours" device={stats.busiest_24h} />
         <BusiestUplinkLine label="7 days" device={stats.busiest_7d} />
       </div>
+    </div>
+  )
+}
+
+/** PoE power and port state of the devices of the selected role. */
+function PoeUsageRow({ stats }: { stats: PoeFleetStats }) {
+  const live = stats.reporting > 0
+  const tiles = [
+    {
+      icon: Zap,
+      label: "PoE power now",
+      value: live ? formatWatts(stats.watts_now) : "–",
+      sub: `${stats.reporting} of ${stats.device_count} reporting`,
+      title: "Power drawn by the powered ports, added up across these devices",
+    },
+    {
+      icon: TrendingUp,
+      label: "Peak PoE power, last 24 hours",
+      value: formatWatts(stats.watts_peak_24h),
+      sub: stats.watts_peak_7d !== null ? `7 days ${formatWatts(stats.watts_peak_7d)}` : "no samples yet",
+      title: "The highest total across these devices in one collection interval",
+    },
+    {
+      icon: Plug,
+      label: "Ports powered",
+      value: live ? `${stats.ports_powered.toLocaleString()} of ${stats.ports.toLocaleString()}` : "–",
+      sub: live ? `${(stats.ports - stats.ports_powered).toLocaleString()} PoE port${stats.ports - stats.ports_powered === 1 ? "" : "s"} not delivering power` : "no recent reading",
+      title: "PoE-out ports delivering power right now, of all PoE-out ports on these devices",
+    },
+  ]
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <div key={tile.label} className="bg-card rounded-lg border border-border p-4" title={tile.title}>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-muted">
+              <tile.icon className="h-5 w-5 text-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground truncate">{tile.label}</p>
+              <p className="text-2xl font-semibold tabular-nums truncate">{tile.value}</p>
+              <p className="text-xs text-muted-foreground truncate">{tile.sub}</p>
+            </div>
+          </div>
+        </div>
+      ))}
+      {stats.ports_fault > 0 ? (
+        <div className="bg-card rounded-lg border border-red-500/30 p-4 flex flex-col justify-center gap-1" title="Ports reporting a short circuit, overload or another PoE fault">
+          <p className="text-sm text-red-600 dark:text-red-400 flex items-center gap-1.5">
+            <AlertTriangle className="h-4 w-4" />{stats.ports_fault} PoE port{stats.ports_fault === 1 ? "" : "s"} in fault
+          </p>
+          {stats.faulted.slice(0, 3).map((device) => (
+            <div key={device.device_id} className="flex items-baseline justify-between gap-2 min-w-0">
+              <Link href={`/devices/${device.device_id}?view=simple`} className="text-sm font-medium hover:underline truncate">{device.name}</Link>
+              <span className="text-xs text-muted-foreground tabular-nums shrink-0">{device.ports_fault} port{device.ports_fault === 1 ? "" : "s"}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="bg-card rounded-lg border border-border p-4 flex flex-col justify-center gap-1" title="The device delivering the most PoE power right now">
+          <p className="text-sm text-muted-foreground">Drawing the most</p>
+          {stats.highest ? (
+            <>
+              <Link href={`/devices/${stats.highest.device_id}?view=simple`} className="text-sm font-medium hover:underline truncate">{stats.highest.name}</Link>
+              <p className="text-xs text-muted-foreground tabular-nums">{formatWatts(stats.highest.watts)} · no ports in fault</p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">–</p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

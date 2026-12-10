@@ -5,7 +5,7 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
-from app.api.uplink_traffic import get_uplink_fleet_stats
+from app.api.uplink_traffic import get_poe_fleet_stats, get_uplink_fleet_stats
 
 ESSEX = ["100.64.36.210", "100.64.36.227", "100.64.36.233", "100.64.37.75"]
 NYCHA = ["10.0.2.41", "10.0.2.77"]
@@ -203,3 +203,28 @@ class TestRelayLabels:
 
     def test_a_label_is_searchable(self, run):
         assert lease_ips(run, "basement") == ["100.64.36.210"]
+
+
+class TestPoeFleetStats:
+    def stats(self, run, role=None):
+        return run(lambda db: get_poe_fleet_stats(db=db, current_user=None, role=role))
+
+    def test_switches(self, run):
+        stats = self.stats(run, "Access Switch")
+        assert (stats.device_count, stats.reporting) == (2, 1)        # SW02 has PoE but no recent reading
+        assert stats.watts_now == 120.0
+        assert (stats.ports, stats.ports_powered, stats.ports_fault) == (24, 10, 1)
+        assert stats.watts_peak_24h == 240.0
+        assert stats.watts_peak_7d == 240.0
+        assert (stats.highest.name, stats.highest.watts) == ("000007.052.SW01", 120.0)
+        assert [(d.name, d.ports_fault) for d in stats.faulted] == [("000007.052.SW01", 1)]
+
+    def test_everything_adds_devices_up(self, run):
+        stats = self.stats(run)
+        assert (stats.device_count, stats.reporting, stats.watts_now) == (3, 2, 150.0)
+        assert stats.watts_peak_24h == 300.0          # both peaked in the same interval
+        assert (stats.ports, stats.ports_powered) == (28, 12)
+
+    def test_a_role_without_poe_is_empty(self, run):
+        stats = self.stats(run, "OOB")
+        assert stats.device_count == 0 and stats.highest is None

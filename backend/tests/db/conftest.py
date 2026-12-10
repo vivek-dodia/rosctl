@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.database import Base
-from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaRelayLabel, KeaPrefix, Site, UplinkTrafficSample
+from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaRelayLabel, PoeSample, KeaPrefix, Site, UplinkTrafficSample
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -82,6 +82,14 @@ async def _load(session: AsyncSession) -> None:
                 device_id=device.id, sampled_at=now - timedelta(minutes=5 * n), interface="sfp-sfpplus1", rx_counter=0, tx_counter=0,
                 rx_bps=scale * peak * 100_000_000, tx_bps=scale * peak * 10_000_000, seconds=300,
             ))
+
+    # PoE: SW01 draws 120 W on 10 of 24 ports with one port in fault, the router 30 W on 2 of 4.
+    # Both drew double in the reading 30 minutes ago. SW02 last reported two days ago.
+    for device, watts, ports, powered, fault in ((switch, 120.0, 24, 10, 1), (router, 30.0, 4, 2, 0)):
+        for n in range(1, 13):
+            session.add(PoeSample(device_id=device.id, sampled_at=now - timedelta(minutes=5 * n),
+                                  watts=watts * (2 if n == 6 else 1), ports=ports, ports_powered=powered, ports_fault=fault))
+    session.add(PoeSample(device_id=down.id, sampled_at=now - timedelta(days=2), watts=50.0, ports=24, ports_powered=5, ports_fault=0))
 
     # Two LTE boxes: the first used 3 GB this month and 5 GB last month, the second 1 GB this
     # month; WireGuard bytes ride on top of LTE and must not be counted twice

@@ -23,6 +23,7 @@ from app.models import Device, User
 from app.models.kea_lease import KeaLeaseRecord
 from app.models.kea_prefix import KeaPrefix
 from app.models.site import Site
+from app.models.poe_sample import PoeSample
 from app.models.uplink_traffic import UplinkTrafficSample
 
 DEV_USER, DEV_PASSWORD = "dev", "dev"
@@ -105,6 +106,18 @@ async def seed() -> None:
                 ))
         for start in range(0, len(samples), 1000):
             await db.execute(pg_insert(UplinkTrafficSample).values(samples[start:start + 1000]))
+
+        # A day of PoE readings for the switches (local development only: replaces what is there).
+        # The first switch has one port in fault.
+        switches = [d for d in devices if d.role == "switch"]
+        await db.execute(delete(PoeSample).where(PoeSample.device_id.in_([d.id for d in switches])))
+        for index, device in enumerate(switches):
+            for n in range(1, 24 * 12 + 1):
+                powered = 10 + index * 4 + (1 if math.sin(n / 30) > 0.5 else 0)
+                db.add(PoeSample(
+                    device_id=device.id, sampled_at=now - timedelta(minutes=5 * n), ports=24, ports_powered=powered,
+                    ports_fault=1 if index == 0 else 0, watts=round(powered * 7.5 + 20 * (1 + math.sin(n / 40)), 1),
+                ))
 
         await db.commit()
     print(f"Seeded: login {DEV_USER} / {DEV_PASSWORD}, {len(prefix_rows)} demo prefixes, {len(LEASES)} demo leases, "
