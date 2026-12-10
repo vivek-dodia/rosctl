@@ -697,6 +697,11 @@ class ApiClient {
     return this.request<SiteListResponse>("/sites");
   }
 
+  // One site at a glance: devices, DHCP prefixes and leases, the router's uplink
+  async getSiteOverview(id: number): Promise<SiteOverview> {
+    return this.request<SiteOverview>(`/sites/${id}/overview`);
+  }
+
   async getSite(id: number): Promise<Site> {
     return this.request<Site>(`/sites/${id}`);
   }
@@ -2173,6 +2178,8 @@ export interface Site {
   description: string | null;
   location: string | null;
   device_count: number;
+  online_count: number;               // of the devices in service
+  offline_count: number;
   router_device_id: number | null;    // the site's router, if it has one
   router_device_name: string | null;
   created_at: string;
@@ -2457,4 +2464,35 @@ export interface GlobalSearchResponse {
   }[];
   lease_total: number;            // active leases matching; `leases` is the first few
   prefixes: { id: number; prefix: string; site_name: string | null; vlan: string | null; active_leases: number }[];
+}
+
+export interface SiteDevice {
+  id: number;
+  name: string;
+  host: string | null;
+  status: string;
+  in_service: boolean;          // false: planned / decommissioned in NetBox
+  role: string | null;
+  device_role: string | null;   // NetBox role name
+  board: string | null;
+  version: string | null;
+  last_seen: string | null;
+}
+
+export interface SitePrefix {
+  id: number;
+  prefix: string;
+  vlan: string | null;
+  is_container: boolean;
+  active_leases: number;
+  capacity: number;
+  utilization: number;
+}
+
+export interface SiteOverview {
+  site: Site;
+  devices: SiteDevice[];
+  prefixes: SitePrefix[];
+  active_leases: number;
+  uplink: { device_id: number; interface: string; rx_bps: number; tx_bps: number; sampled_at: string } | null;
 }
