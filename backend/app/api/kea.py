@@ -531,6 +531,29 @@ async def _lease_search_conditions(db: AsyncSession, search: str | None) -> list
     return conditions
 
 
+LeaseSort = Literal["mac", "ip", "hostname", "vendor", "relay", "prefix", "first_seen", "last_seen"]
+
+
+def _lease_order(sort: str | None, order: str) -> list:
+    """ORDER BY for the lease table; without a sort: active first, then most recently seen."""
+    ip = cast(KeaLeaseRecord.ip_address, INET)
+    columns = {
+        "mac": KeaLeaseRecord.mac,
+        "ip": ip,
+        "hostname": func.lower(KeaLeaseRecord.hostname),
+        "vendor": func.lower(KeaLeaseRecord.vendor),
+        "relay": KeaLeaseRecord.circuit_id,
+        "prefix": cast(KeaPrefix.prefix, INET),
+        "first_seen": KeaLeaseRecord.first_seen,
+        "last_seen": KeaLeaseRecord.last_seen,
+    }
+    column = columns.get(sort or "")
+    if column is None:
+        return [KeaLeaseRecord.active.desc(), KeaLeaseRecord.last_seen.desc(), KeaLeaseRecord.ip_address]
+    # Empty values go last either way; the IP breaks ties so paging is stable
+    return [(column.desc() if order == "desc" else column.asc()).nulls_last(), ip]
+
+
 async def _leases(
     db: AsyncSession,
     prefix_ids: list[int] | None,
@@ -540,6 +563,8 @@ async def _leases(
     vendor_class: str | None,
     include_inactive: bool,
     ap_device_id: int | None = None,
+    sort: str | None = None,
+    order: str = "asc",
 ) -> KeaLeaseList:
     """Leases in the given prefixes; ``prefix_ids=None`` means every lease, attributed to a prefix or not."""
     if prefix_ids is not None and not prefix_ids:
@@ -587,7 +612,7 @@ async def _leases(
         .outerjoin(Device, Device.id == KeaLeaseRecord.device_id)
         .outerjoin(ApDevice, ApDevice.id == KeaLeaseRecord.ap_device_id)
         .where(*conditions)
-        .order_by(KeaLeaseRecord.active.desc(), KeaLeaseRecord.last_seen.desc(), KeaLeaseRecord.ip_address)
+        .order_by(*_lease_order(sort, order))
         .offset(skip)
         .limit(limit)
     )).all()
@@ -934,9 +959,11 @@ async def search_kea_leases(
     search: str | None = Query(None, max_length=100),
     vendor_class: str | None = Query(None, pattern="^(mikrotik|known|randomized|unknown)$"),
     include_inactive: bool = Query(False),
+    sort: LeaseSort | None = Query(None),
+    order: Literal["asc", "desc"] = Query("asc"),
 ):
     """Leases across every prefix and site, for the search box on the Kea DHCP Leases page."""
-    return await _leases(db, None, skip, limit, search, vendor_class, include_inactive)
+    return await _leases(db, None, skip, limit, search, vendor_class, include_inactive, sort=sort, order=order)
 
 
 @router.get("/prefixes/{prefix_id}/leases", response_model=KeaLeaseList)
@@ -950,10 +977,12 @@ async def list_kea_prefix_leases(
     vendor_class: str | None = Query(None, pattern="^(mikrotik|known|randomized|unknown)$"),
     include_inactive: bool = Query(False),
     ap_device_id: int | None = Query(None, description="Only clients last seen on this access point"),
+    sort: LeaseSort | None = Query(None),
+    order: Literal["asc", "desc"] = Query("asc"),
 ):
     """Leases attributed to one prefix: MAC, vendor, hostname, option 82, first/last seen, linked device, AP."""
     row = await _get_prefix(db, prefix_id)
-    return await _leases(db, [row.id], skip, limit, search, vendor_class, include_inactive, ap_device_id)
+    return await _leases(db, [row.id], skip, limit, search, vendor_class, include_inactive, ap_device_id, sort, order)
 
 
 @router.get("/sites/{site_name:path}/history", response_model=HistoryResponse)
@@ -976,10 +1005,12 @@ async def list_kea_site_leases(
     vendor_class: str | None = Query(None, pattern="^(mikrotik|known|randomized|unknown)$"),
     include_inactive: bool = Query(False),
     ap_device_id: int | None = Query(None, description="Only clients last seen on this access point"),
+    sort: LeaseSort | None = Query(None),
+    order: Literal["asc", "desc"] = Query("asc"),
 ):
     """Leases across all of a site's prefixes (parents included, so nothing is hidden)."""
     rows = await _site_rows(db, site_name)
-    return await _leases(db, [r.id for r in rows], skip, limit, search, vendor_class, include_inactive, ap_device_id)
+    return await _leases(db, [r.id for r in rows], skip, limit, search, vendor_class, include_inactive, ap_device_id, sort, order)
 
 
 @router.get("/sites/{site_name:path}", response_model=KeaSiteDetail)
