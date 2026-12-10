@@ -472,6 +472,11 @@ class ApiClient {
     return this.request<KeaLeaseList>(`/kea/prefixes/${id}/leases${this.keaLeaseQuery(params)}`);
   }
 
+  // Cmd+K: devices, sites, leases and prefixes matching one query
+  async globalSearch(q: string): Promise<GlobalSearchResponse> {
+    return this.request<GlobalSearchResponse>(`/search?q=${encodeURIComponent(q)}`);
+  }
+
   // Leases across every prefix and site (the search box on the Kea DHCP Leases page)
   async searchKeaLeases(params: KeaLeaseQuery = {}): Promise<KeaLeaseList> {
     return this.request<KeaLeaseList>(`/kea/leases${this.keaLeaseQuery(params)}`);
@@ -2430,4 +2435,21 @@ export interface UplinkFleetStats {
   client_ports: number | null;  // switches only
   client_sites: number | null;  // routers only
   collecting_since: string | null;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  devices: {
+    id: number; name: string; host: string | null; status: string; role: string | null;
+    board: string | null; site_name: string | null;
+    matched_mac: string | null;   // set when the query matched one of the device's MAC addresses
+  }[];
+  sites: { id: number; name: string; location: string | null; device_count: number }[];
+  leases: {
+    id: number; mac: string; ip_address: string; hostname: string | null; vendor: string | null;
+    circuit_id: string | null; remote_id: string | null; prefix_id: number | null; prefix: string | null;
+    site_name: string | null; device_id: number | null;
+  }[];
+  lease_total: number;            // active leases matching; `leases` is the first few
+  prefixes: { id: number; prefix: string; site_name: string | null; vlan: string | null; active_leases: number }[];
 }
