@@ -472,6 +472,11 @@ class ApiClient {
     return this.request<KeaLeaseList>(`/kea/prefixes/${id}/leases${this.keaLeaseQuery(params)}`);
   }
 
+  // Leases across every prefix and site (the search box on the Kea DHCP Leases page)
+  async searchKeaLeases(params: KeaLeaseQuery = {}): Promise<KeaLeaseList> {
+    return this.request<KeaLeaseList>(`/kea/leases${this.keaLeaseQuery(params)}`);
+  }
+
   async getKeaSite(name: string): Promise<KeaSiteDetail> {
     return this.request<KeaSiteDetail>(`/kea/sites/${encodeURIComponent(name)}`);
   }
