@@ -81,6 +81,9 @@ DEFAULT_SETTINGS = {
     # OOB usage collector: samples LTE / WireGuard byte counters on `oob`-role devices for month-to-date usage
     "oob_usage_enabled": "true",
     "oob_usage_interval": "30",  # minutes (minimum 5); every read travels over the metered link
+    # Uplink traffic collector: samples the uplink byte counters of switches and routers for the traffic chart
+    "uplink_traffic_enabled": "true",
+    "uplink_traffic_interval": "5",  # minutes (minimum 1)
     "kea_subnet_filter": "",  # comma-separated Kea subnet IDs and/or CIDRs; empty = all subnets
     "kea_match_netbox": "true",  # active NetBox devices of the role below with no primary IP get their address from a lease
     "kea_netbox_role": "Access Point",  # required: only this NetBox role is DHCP-addressed; empty disables the match

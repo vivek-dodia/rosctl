@@ -11,6 +11,7 @@ import { useAutoRefresh } from "@/hooks/use-auto-refresh"
 import { roleLabel } from "@/lib/device-roles"
 import { connectionUsagePercent, formatBps, ospfState, routerNotes, uplinkHealth } from "@/lib/router-view"
 import { cn } from "@/lib/utils"
+import { UplinkTrafficChart } from "@/components/simple-view/uplink-traffic-chart"
 
 /**
  * Simple view for routers: is traffic leaving and over which uplink, is routing converged,
@@ -314,6 +315,8 @@ export function RouterDashboardView({ device, summary, resource, firmware, onOpe
               )}
             </Card>
           </div>
+
+          <UplinkTrafficChart deviceId={device.id} title="WAN traffic" />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Interfaces */}

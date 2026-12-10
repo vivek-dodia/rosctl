@@ -7,7 +7,7 @@ import { formatDistanceToNow } from "date-fns"
 import { api, type KeaDeviceDhcpClients } from "@/lib/api"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SectionError } from "@/components/section-error"
-import { RelayPorts, onuLabel, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
+import { RelayPorts, onuDetail, onuLabel, parseOnuCircuit, splitCircuit } from "@/components/kea/relay-ports"
 import { VendorClassBadge } from "@/components/kea/shared"
 
 /**
@@ -88,7 +88,7 @@ export function DhcpClientsSection({ deviceId, refreshKey }: { deviceId: number;
                     <TableRow key={l.id}>
                       <TableCell title={onu ? l.circuit_id ?? undefined : undefined}>
                         <code className="text-xs whitespace-nowrap">{onu ? onuLabel(onu) : port ?? "—"}</code>
-                        {onu && <div className="text-[11px] text-muted-foreground">{onu.serial} · {onu.onuMac}</div>}
+                        {onu && <div className="text-[11px] text-muted-foreground">{onuDetail(onu)}</div>}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">{onu ? "—" : vlan ?? "—"}</TableCell>
                       <TableCell><code className="text-xs">{l.mac}</code></TableCell>

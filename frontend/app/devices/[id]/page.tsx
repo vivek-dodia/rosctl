@@ -191,7 +191,9 @@ export default function DevicePage() {
       const data = await api.getDevice(id)
       setDevice(data)
       if (!viewModeInitialized.current) {
-        setViewMode(loadViewMode(id) ?? (hasSimpleView(data.role) ? "simple" : "advanced"))
+        // `?view=simple` (the Sites page's router button) opens the Simple view whatever was last used
+        const forceSimple = searchParams.get("view") === "simple" && hasSimpleView(data.role)
+        setViewMode(forceSimple ? "simple" : loadViewMode(id) ?? (hasSimpleView(data.role) ? "simple" : "advanced"))
         viewModeInitialized.current = true
       }
       // Set default section (functional update so a `?section=` param set meanwhile is not overridden)
@@ -651,7 +653,7 @@ export default function DevicePage() {
 
         <div className="h-full overflow-y-auto no-scrollbar">
           {simpleViewAvailable && viewMode === "simple" ? (
-            <main className="flex flex-col gap-4 p-4 pt-14 min-h-full max-w-6xl mx-auto w-full">
+            <main className="flex flex-col gap-4 p-4 pt-14 min-h-full max-w-[1440px] mx-auto w-full">
               <DeviceHeader
                 device={device}
                 onEdit={() => setEditDialogOpen(true)}

@@ -9,19 +9,19 @@ import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MISPLACED_HINT, MISPLACED_LABEL, VendorClassBadge } from "@/components/kea/shared"
-import { onuLabel, parseOnuCircuit } from "@/components/kea/relay-ports"
+import { onuDetail, onuLabel, parseOnuCircuit } from "@/components/kea/relay-ports"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
 
 function toCsv(rows: KeaLease[]): string {
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
-  const header = ["mac", "ip_address", "hostname", "vendor", "vendor_class", "circuit_id", "remote_id", "pon", "onu_id", "onu_mac", "onu_serial", "prefix", "site", "kea_subnet_id", "active", "first_seen", "last_seen", "expires_at", "device_id"]
+  const header = ["mac", "ip_address", "hostname", "vendor", "vendor_class", "circuit_id", "remote_id", "olt_name", "pon", "onu_id", "onu_mac", "onu_serial", "prefix", "site", "kea_subnet_id", "active", "first_seen", "last_seen", "expires_at", "device_id"]
   const lines = rows.map((l) => {
     const onu = parseOnuCircuit(l.circuit_id)
     return [
       l.mac, l.ip_address, l.hostname, l.vendor, l.vendor_class, l.circuit_id, l.remote_id,
-      onu?.pon, onu?.onu, onu?.onuMac, onu?.serial, l.prefix, l.site_name, l.kea_subnet_id,
+      onu?.oltName, onu?.pon, onu?.onu, onu?.onuMac, onu?.serial, l.prefix, l.site_name, l.kea_subnet_id,
       l.active ? "yes" : "no", l.first_seen, l.last_seen, l.expires_at, l.device_id,
     ].map(esc).join(",")
   })
@@ -39,24 +39,40 @@ function RelayCell({ lease: l }: { lease: KeaLease }) {
       {onu ? (
         <>
           <code className="text-xs whitespace-nowrap">{onuLabel(onu)}</code>
-          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onu.serial} · {onu.onuMac}</div>
+          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">{onuDetail(onu)}</div>
         </>
       ) : l.circuit_id && <code className="text-xs">{l.circuit_id}</code>}
-      {l.remote_id && <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">via {l.remote_id}</div>}
+      {(onu?.oltName || l.remote_id) && (
+        <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">via {[onu?.oltName, l.remote_id].filter(Boolean).join(" · ")}</div>
+      )}
     </div>
   )
 }
 
+/** What the lease search understands; shown as the placeholder and as the box's tooltip. */
+export const LEASE_SEARCH_PLACEHOLDER = "MAC, IP, hostname, switch, port, pon 3, vlan 50…"
+export const LEASE_SEARCH_HINT = [
+  "Every word has to match. Searches:",
+  "• MAC in any notation, whole or part: aabb, AA:BB, aa-bb, aabb.ccdd",
+  "• IP address or part of one, or a prefix: 100.64.36.0/24",
+  "• hostname, vendor, site, prefix, VLAN name",
+  "• relay (option 82): switch, router or OLT name, port name, ONU serial or MAC",
+  "• pon 3, onu 10, vlan 1055 for exact numbers",
+].join("\n")
+
 /**
- * Paged lease table for a prefix or a site. `load` is the API call; the table owns paging,
- * search, the vendor-class filter and the inactive toggle, and refetches when they change.
+ * Paged lease table for a prefix, a site or every lease. `load` is the API call; the table owns
+ * paging, search, the vendor-class filter and the inactive toggle, and refetches when they change.
+ * Pass `query` to drive the search from outside (the table then shows no search box of its own).
  */
-export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix, exportName }: {
+export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix, exportName, query, title = "Leases" }: {
   load: (params: KeaLeaseQuery) => Promise<KeaLeaseList>
   vendorClass: KeaVendorClass | null
   onVendorClassChange: (c: KeaVendorClass | null) => void
   showPrefix?: boolean
   exportName: string
+  query?: string
+  title?: string
 }) {
   const { canManageDevices } = useAuth()
   const [data, setData] = useState<KeaLeaseList | null>(null)
@@ -72,7 +88,8 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
     const handle = setTimeout(() => setArmedLeaseId(null), 5000)
     return () => clearTimeout(handle)
   }, [armedLeaseId])
-  const [search, setSearch] = useState("")
+  const [ownSearch, setSearch] = useState("")
+  const search = query ?? ownSearch
   const [debounced, setDebounced] = useState("")
   const [includeInactive, setIncludeInactive] = useState(false)
   const [loadedAt, setLoadedAt] = useState(0) // wall clock at the last successful load, for "not seen recently"
@@ -139,7 +156,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
       <div className="p-4 border-b border-border flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3 flex-wrap">
           <h3 className="text-sm font-medium">
-            Leases {data && <span className="text-muted-foreground font-normal">({data.active.toLocaleString()} active{includeInactive && total !== data.active ? `, ${(total - data.active).toLocaleString()} gone` : ""})</span>}
+            {title} {data && <span className="text-muted-foreground font-normal">({data.active.toLocaleString()} active{includeInactive && total !== data.active ? `, ${(total - data.active).toLocaleString()} gone` : ""})</span>}
           </h3>
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
           {vendorClass && (
@@ -153,21 +170,23 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
           </label>
         </div>
         <div className="flex items-center gap-2">
-          <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="MAC, IP, hostname, vendor, port…"
-              className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
-            />
-            {search && (
-              <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          {query === undefined && (
+            <div className="relative w-72" title={LEASE_SEARCH_HINT}>
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={LEASE_SEARCH_PLACEHOLDER}
+                className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
+              />
+              {search && (
+                <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
           <Button variant="outline" size="sm" onClick={handleExport} disabled={!data || data.leases.length === 0} title="Download this page as CSV">
             <Download className="h-4 w-4" />
           </Button>
@@ -185,7 +204,7 @@ export function LeaseTable({ load, vendorClass, onVendorClassChange, showPrefix,
         <div className="p-6 text-center text-sm text-destructive">{error}</div>
       ) : data && data.leases.length === 0 ? (
         <div className="p-8 text-center text-sm text-muted-foreground">
-          {total === 0 && !debounced && !vendorClass ? "No leases recorded for this pool yet." : "No leases match the current filter."}
+          {total === 0 && !debounced && !vendorClass ? (query === undefined ? "No leases recorded for this pool yet." : "No leases recorded yet.") : "No leases match the current filter."}
         </div>
       ) : data ? (
         <>

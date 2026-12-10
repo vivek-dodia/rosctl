@@ -472,6 +472,11 @@ class ApiClient {
     return this.request<KeaLeaseList>(`/kea/prefixes/${id}/leases${this.keaLeaseQuery(params)}`);
   }
 
+  // Leases across every prefix and site (the search box on the Kea DHCP Leases page)
+  async searchKeaLeases(params: KeaLeaseQuery = {}): Promise<KeaLeaseList> {
+    return this.request<KeaLeaseList>(`/kea/leases${this.keaLeaseQuery(params)}`);
+  }
+
   async getKeaSite(name: string): Promise<KeaSiteDetail> {
     return this.request<KeaSiteDetail>(`/kea/sites/${encodeURIComponent(name)}`);
   }
@@ -526,6 +531,11 @@ class ApiClient {
     return this.request<RouterSummary>(`/devices/${deviceId}/router`);
   }
 
+  /** Download / upload rate of a switch's or router's uplink over time. */
+  async getUplinkTraffic(deviceId: number, range: "24h" | "7d" | "30d"): Promise<UplinkTrafficResponse> {
+    return this.request<UplinkTrafficResponse>(`/devices/${deviceId}/uplink-traffic?range=${range}`);
+  }
+
   /** Every physical port of a switch with link, PoE, optics, VLANs and connected devices. */
   async getSwitchSummary(deviceId: number): Promise<SwitchSummary> {
     return this.request<SwitchSummary>(`/devices/${deviceId}/switch`);
@@ -540,6 +550,12 @@ class ApiClient {
   async getWifiFleetStats(role?: string | null): Promise<WifiFleetStats> {
     const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
     return this.request<WifiFleetStats>(`/wifi/fleet-stats${qs}`);
+  }
+
+  // Uplink traffic and DHCP clients across the routers or switches of a dashboard role
+  async getUplinkFleetStats(role?: string | null): Promise<UplinkFleetStats> {
+    const qs = role && role !== "all" ? `?role=${encodeURIComponent(role)}` : "";
+    return this.request<UplinkFleetStats>(`/uplink-traffic/fleet-stats${qs}`);
   }
 
   async getWifiHistory(deviceId: number, range: KeaHistoryRange): Promise<WifiHistoryResponse> {
@@ -1934,6 +1950,27 @@ export interface OobSummary {
   usage: OobMonthUsage;
 }
 
+export interface UplinkTrafficPoint {
+  t: string;
+  rx_bps: number;        // bucket average; rx on the uplink = download
+  tx_bps: number;
+  rx_peak_bps: number;   // highest single sample in the bucket
+  tx_peak_bps: number;
+}
+
+export interface UplinkTrafficResponse {
+  range: "24h" | "7d" | "30d";
+  bucket_seconds: number;
+  since: string;
+  first_sample_at: string | null;  // when collection started; null = no samples yet
+  interface: string | null;        // the uplink at the latest sample
+  points: UplinkTrafficPoint[];
+  rx_bytes: number;                // carried within the range
+  tx_bytes: number;
+  rx_peak_bps: number | null;
+  tx_peak_bps: number | null;
+}
+
 export interface WifiHistoryResponse {
   range: KeaHistoryRange;
   bucket_seconds: number;
@@ -2126,6 +2163,8 @@ export interface Site {
   description: string | null;
   location: string | null;
   device_count: number;
+  router_device_id: number | null;    // the site's router, if it has one
+  router_device_name: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -2368,3 +2407,27 @@ export const api = new ApiClient();
 
 // Re-export apiCache for direct access if needed
 export { apiCache } from "./api-cache";
+
+export interface BusiestUplink {
+  device_id: number;
+  name: string;
+  bytes: number;                // carried on its uplink, both directions, within the window
+}
+
+export interface UplinkFleetStats {
+  kind: "router" | "switch" | null;   // what the scope is made of; null = no routers or switches
+  device_count: number;
+  reporting: number;            // with a measured sample in the last 20 minutes
+  rx_bps_now: number;           // sum of the uplinks; rx = download
+  tx_bps_now: number;
+  rx_peak_24h: number | null;   // highest sum of the uplinks in one collection interval
+  tx_peak_24h: number | null;
+  rx_peak_7d: number | null;
+  tx_peak_7d: number | null;
+  busiest_24h: BusiestUplink | null;
+  busiest_7d: BusiestUplink | null;
+  clients: number;              // switches: leases relayed through them; routers: leases at their sites
+  client_ports: number | null;  // switches only
+  client_sites: number | null;  // routers only
+  collecting_since: string | null;
+}

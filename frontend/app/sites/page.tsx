@@ -1,11 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
 import { api, Site } from "@/lib/api"
-import { Loader2, Plus, Pencil, Trash2, Building2, MapPin } from "lucide-react"
+import { Loader2, Plus, Pencil, Trash2, Building2, MapPin, Router } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -192,9 +193,7 @@ export default function SitesPage() {
                       <th className="text-left p-3 text-xs font-medium text-muted-foreground">Location</th>
                       <th className="text-left p-3 text-xs font-medium text-muted-foreground">Devices</th>
                       <th className="text-left p-3 text-xs font-medium text-muted-foreground">Created</th>
-                      {canManageDevices && (
-                        <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
-                      )}
+                      <th className="text-right p-3 text-xs font-medium text-muted-foreground">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -224,18 +223,39 @@ export default function SitesPage() {
                           )}
                         </td>
                         <td className="p-3">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-foreground/5 text-foreground">
-                            {site.device_count} device{site.device_count !== 1 ? "s" : ""}
-                          </span>
+                          {site.device_count > 0 ? (
+                            <Link
+                              href={`/devices?site=${site.id}`}
+                              title={`Show the devices at ${site.name}`}
+                              className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-foreground/5 text-foreground hover:bg-foreground/10 hover:underline"
+                            >
+                              {site.device_count} device{site.device_count !== 1 ? "s" : ""}
+                            </Link>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-foreground/5 text-muted-foreground">
+                              0 devices
+                            </span>
+                          )}
                         </td>
                         <td className="p-3">
                           <span className="text-sm text-muted-foreground">
                             {new Date(site.created_at).toLocaleDateString()}
                           </span>
                         </td>
-                        {canManageDevices && (
-                          <td className="p-3 text-right">
-                            <div className="flex items-center justify-end gap-1">
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {site.router_device_id && (
+                              <Button asChild variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                <Link
+                                  href={`/devices/${site.router_device_id}?view=simple`}
+                                  title={`Open the router${site.router_device_name ? ` (${site.router_device_name})` : ""}`}
+                                  aria-label={`Open the router at ${site.name}`}
+                                >
+                                  <Router className="h-3.5 w-3.5" />
+                                </Link>
+                              </Button>
+                            )}
+                            {canManageDevices && (<>
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -252,9 +272,9 @@ export default function SitesPage() {
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
-                            </div>
-                          </td>
-                        )}
+                            </>)}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

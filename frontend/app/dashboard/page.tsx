@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import Link from "next/link"
-import { api, type BusiestAp, type DashboardResponse, type WifiFleetStats } from "@/lib/api"
+import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
+import { formatBps } from "@/lib/router-view"
+import { formatBytes } from "@/lib/lte-health"
 import { roleFilterLabel, sortRoleFilterValues } from "@/lib/device-roles"
 import {
   Loader2,
@@ -24,6 +26,8 @@ import {
   HelpCircle,
   Layers,
   Users,
+  Activity,
+  TrendingUp,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -65,6 +69,8 @@ function DashboardContent() {
   const [refreshing, setRefreshing] = useState(false)
   // WiFi usage for the selected role; only shown when that role actually contains access points
   const [wifiStats, setWifiStats] = useState<WifiFleetStats | null>(null)
+  // Uplink traffic for the selected role; only shown when that role contains routers or switches
+  const [uplinkStats, setUplinkStats] = useState<UplinkFleetStats | null>(null)
 
   const fetchDashboard = useCallback(async (showLoading = true) => {
     try {
@@ -73,9 +79,11 @@ function DashboardContent() {
       const result = await api.getDashboard(roleFilter)
       if (roleFilter === "all") {
         setWifiStats(null)
+        setUplinkStats(null)
       } else {
         // Secondary figures: a failure here must not take the dashboard down
         api.getWifiFleetStats(roleFilter).then(setWifiStats).catch(() => setWifiStats(null))
+        api.getUplinkFleetStats(roleFilter).then(setUplinkStats).catch(() => setUplinkStats(null))
       }
       setData(result)
     } catch (err) {
@@ -308,6 +316,11 @@ function DashboardContent() {
                   <WifiUsageRow stats={wifiStats} />
                 )}
 
+                {/* Uplink traffic, when the selected role is made of routers or switches */}
+                {roleFilter !== "all" && uplinkStats && uplinkStats.kind && (
+                  <UplinkUsageRow stats={uplinkStats} />
+                )}
+
                 {/* Second Row - Connection Modes */}
                 <div className="grid gap-4 md:grid-cols-2">
                   {/* Direct Mode */}
@@ -514,6 +527,84 @@ function WifiUsageRow({ stats }: { stats: WifiFleetStats }) {
         <p className="text-sm text-muted-foreground">Busiest access point</p>
         <BusiestApLine label="24 hours" ap={stats.busiest_24h} />
         <BusiestApLine label="7 days" ap={stats.busiest_7d} />
+      </div>
+    </div>
+  )
+}
+
+function BusiestUplinkLine({ label, device }: { label: string; device: BusiestUplink | null }) {
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      {device ? (
+        <span className="min-w-0 text-right truncate">
+          <Link href={`/devices/${device.device_id}`} className="text-foreground hover:underline">{device.name}</Link>
+          <span className="text-muted-foreground"> · {formatBytes(device.bytes)}</span>
+        </span>
+      ) : (
+        <span className="text-muted-foreground">no traffic measured</span>
+      )}
+    </div>
+  )
+}
+
+/** Traffic on the uplinks of the routers or switches in scope, the DHCP clients behind them, and the busiest one. */
+function UplinkUsageRow({ stats }: { stats: UplinkFleetStats }) {
+  const isRouter = stats.kind === "router"
+  const plural = isRouter ? "routers" : "switches"
+  const rate = (rx: number | null, tx: number | null) => (rx === null && tx === null ? "–" : `↓ ${formatBps(rx ?? 0)}`)
+  const upload = (tx: number | null) => (tx === null ? "no samples yet" : `↑ ${formatBps(tx)} up`)
+  const tiles = [
+    {
+      icon: Activity,
+      label: "Traffic now",
+      value: stats.reporting > 0 ? rate(stats.rx_bps_now, stats.tx_bps_now) : "–",
+      sub: `${stats.reporting > 0 ? `${upload(stats.tx_bps_now)} · ` : ""}${stats.reporting} of ${stats.device_count} ${plural} reporting`,
+      title: `Download and upload added up across the uplinks of these ${plural}`,
+    },
+    {
+      icon: TrendingUp,
+      label: "Peak traffic, last 24 hours",
+      value: rate(stats.rx_peak_24h, stats.tx_peak_24h),
+      sub: `${upload(stats.tx_peak_24h)}${stats.rx_peak_7d !== null ? ` · 7 days ↓ ${formatBps(stats.rx_peak_7d)}` : ""}`,
+      title: "The highest total across the uplinks in one collection interval",
+    },
+    isRouter
+      ? {
+          icon: Users,
+          label: "Customers served",
+          value: stats.clients.toLocaleString(),
+          sub: `active DHCP leases at ${stats.client_sites ?? 0} site${stats.client_sites === 1 ? "" : "s"}`,
+          title: "Active Kea leases in the prefixes of the sites these routers are at",
+        }
+      : {
+          icon: Users,
+          label: "Devices behind these switches",
+          value: stats.clients.toLocaleString(),
+          sub: `active DHCP leases on ${(stats.client_ports ?? 0).toLocaleString()} port${stats.client_ports === 1 ? "" : "s"}`,
+          title: "Active Kea leases relayed through these switches (DHCP option 82)",
+        },
+  ]
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <div key={tile.label} className="bg-card rounded-lg border border-border p-4" title={tile.title}>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-muted">
+              <tile.icon className="h-5 w-5 text-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground truncate">{tile.label}</p>
+              <p className="text-2xl font-semibold tabular-nums truncate">{tile.value}</p>
+              <p className="text-xs text-muted-foreground truncate">{tile.sub}</p>
+            </div>
+          </div>
+        </div>
+      ))}
+      <div className="bg-card rounded-lg border border-border p-4 flex flex-col justify-center gap-2" title="By data carried on its uplink, download and upload together">
+        <p className="text-sm text-muted-foreground">Busiest {isRouter ? "router" : "switch"}</p>
+        <BusiestUplinkLine label="24 hours" device={stats.busiest_24h} />
+        <BusiestUplinkLine label="7 days" device={stats.busiest_7d} />
       </div>
     </div>
   )
