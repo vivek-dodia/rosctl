@@ -10,7 +10,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import Integer, and_, case, func, or_, select, update
+from sqlalchemy import Integer, and_, case, cast, func, or_, select, update
+from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -23,6 +24,7 @@ from app.core.kea_scheduler import (
     utilization_pct,
 )
 from app.core.kea_client import normalize_mac
+from app.core.kea_search import cidr_network, like_pattern, mac_fragment, parse_lease_search
 from app.core.netbox_scheduler import get_setting_value
 from app.core.system_logger import system_logger
 from app.models import Device, PendingDevice, User
@@ -451,9 +453,87 @@ async def _history(db: AsyncSession, prefix_ids: list[int], range_key: str) -> H
     return HistoryResponse(range=range_key, bucket_seconds=step, since=since, first_sample_at=first, points=points)
 
 
+# An ONU circuit-id is PON-ONU-…-serial (see the frontend's parseOnuCircuit); the serial anchors
+# the match so "pon 3" does not pick up some other relay's dash-separated port name
+_ONU_SERIAL_TAIL = r"-.*[A-Za-z0-9]{4}-[0-9A-Fa-f]{8}$"
+_SEARCH_DEVICE_LIMIT = 200
+
+
+async def _lease_search_conditions(db: AsyncSession, search: str | None) -> list:
+    """
+    SQL conditions for the lease search box: every whitespace-separated part must match.
+    Free text matches the lease's MAC (any notation), IP (or a CIDR it falls in), hostname, vendor,
+    option 82 circuit-id / remote-id, its prefix, site and VLAN, and the names of the linked device,
+    the access point and the relay (switch, router or OLT). ``pon N``, ``onu N`` and ``vlan N``
+    match those numbers exactly.
+    """
+    parsed = parse_lease_search(search)
+    conditions = []
+    for term in parsed.terms:
+        like = like_pattern(term)
+
+        def has(column, pattern=like):
+            return column.ilike(pattern, escape="\\")
+
+        prefixes = select(KeaPrefix.id).where(or_(
+            has(KeaPrefix.prefix), has(KeaPrefix.site_name), has(KeaPrefix.vlan), has(KeaPrefix.description),
+        ))
+        alternatives = [
+            has(KeaLeaseRecord.mac), has(KeaLeaseRecord.ip_address), has(KeaLeaseRecord.hostname),
+            has(KeaLeaseRecord.vendor), has(KeaLeaseRecord.circuit_id), has(KeaLeaseRecord.remote_id),
+            KeaLeaseRecord.prefix_id.in_(prefixes),
+        ]
+
+        fragment = mac_fragment(term)
+        if fragment:
+            # Lease MACs are stored colon-separated; option 82 carries MACs with colons or dashes
+            colons, dashes = like_pattern(fragment), like_pattern(fragment.replace(":", "-"))
+            alternatives += [
+                has(KeaLeaseRecord.mac, colons),
+                has(KeaLeaseRecord.circuit_id, colons), has(KeaLeaseRecord.circuit_id, dashes),
+                has(KeaLeaseRecord.remote_id, colons), has(KeaLeaseRecord.remote_id, dashes),
+            ]
+
+        network = cidr_network(term)
+        if network:
+            alternatives.append(cast(KeaLeaseRecord.ip_address, INET).op("<<=")(cast(network, INET)))
+
+        # Devices by name: the lease's own device, the AP it is on, or the relay it came through
+        # (a relay is recognised by one of its interface MACs being the option 82 remote-id)
+        devices = (await db.execute(
+            select(Device.id, Device.mac_address, Device.interface_macs)
+            .where(or_(has(Device.name), has(Device.identity), has(Device.host)))
+            .limit(_SEARCH_DEVICE_LIMIT)
+        )).all()
+        if devices:
+            device_ids = [d.id for d in devices]
+            alternatives += [KeaLeaseRecord.device_id.in_(device_ids), KeaLeaseRecord.ap_device_id.in_(device_ids)]
+            relay_macs = {
+                mac for d in devices
+                for mac in (normalize_mac(m) for m in list(d.interface_macs or []) + [d.mac_address]) if mac
+            }
+            if relay_macs:
+                alternatives.append(func.upper(KeaLeaseRecord.remote_id).in_(sorted(relay_macs)))
+
+        conditions.append(or_(*alternatives))
+
+    if parsed.pon is not None:
+        conditions.append(KeaLeaseRecord.circuit_id.regexp_match(rf"^{parsed.pon}-\d+{_ONU_SERIAL_TAIL}"))
+    if parsed.onu is not None:
+        conditions.append(KeaLeaseRecord.circuit_id.regexp_match(rf"^\d+-{parsed.onu}{_ONU_SERIAL_TAIL}"))
+    if parsed.vlan is not None:
+        # RouterOS relays send port:vlan; a prefix's VLAN reads like "000007.055.vlanCX (1055)"
+        vlan_prefixes = select(KeaPrefix.id).where(KeaPrefix.vlan.regexp_match(rf"(^|\D){parsed.vlan}(\D|$)"))
+        conditions.append(or_(
+            KeaLeaseRecord.circuit_id.regexp_match(rf":{parsed.vlan}$"),
+            KeaLeaseRecord.prefix_id.in_(vlan_prefixes),
+        ))
+    return conditions
+
+
 async def _leases(
     db: AsyncSession,
-    prefix_ids: list[int],
+    prefix_ids: list[int] | None,
     skip: int,
     limit: int,
     search: str | None,
@@ -461,25 +541,17 @@ async def _leases(
     include_inactive: bool,
     ap_device_id: int | None = None,
 ) -> KeaLeaseList:
-    if not prefix_ids:
+    """Leases in the given prefixes; ``prefix_ids=None`` means every lease, attributed to a prefix or not."""
+    if prefix_ids is not None and not prefix_ids:
         return KeaLeaseList(total=0, active=0, leases=[])
-    conditions = [KeaLeaseRecord.prefix_id.in_(prefix_ids)]
+    conditions = [KeaLeaseRecord.prefix_id.in_(prefix_ids)] if prefix_ids is not None else []
     if not include_inactive:
         conditions.append(KeaLeaseRecord.active.is_(True))
     if vendor_class:
         conditions.append(KeaLeaseRecord.vendor_class == vendor_class)
     if ap_device_id is not None:
         conditions.append(KeaLeaseRecord.ap_device_id == ap_device_id)
-    if search:
-        term = f"%{search.strip()}%"
-        conditions.append(or_(
-            KeaLeaseRecord.mac.ilike(term),
-            KeaLeaseRecord.ip_address.ilike(term),
-            KeaLeaseRecord.hostname.ilike(term),
-            KeaLeaseRecord.vendor.ilike(term),
-            KeaLeaseRecord.circuit_id.ilike(term),
-            KeaLeaseRecord.remote_id.ilike(term),
-        ))
+    conditions += await _lease_search_conditions(db, search)
 
     total = (await db.execute(select(func.count()).select_from(KeaLeaseRecord).where(*conditions))).scalar_one()
     active = (await db.execute(
@@ -851,6 +923,20 @@ async def get_kea_prefix_history(
     """Active leases over time for one prefix (one sample per sync, bucketed per range)."""
     row = await _get_prefix(db, prefix_id)
     return await _history(db, [row.id], range)
+
+
+@router.get("/leases", response_model=KeaLeaseList)
+async def search_kea_leases(
+    db: DB,
+    current_user: CurrentUser,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=MAX_LEASE_PAGE),
+    search: str | None = Query(None, max_length=100),
+    vendor_class: str | None = Query(None, pattern="^(mikrotik|known|randomized|unknown)$"),
+    include_inactive: bool = Query(False),
+):
+    """Leases across every prefix and site, for the search box on the Kea DHCP Leases page."""
+    return await _leases(db, None, skip, limit, search, vendor_class, include_inactive)
 
 
 @router.get("/prefixes/{prefix_id}/leases", response_model=KeaLeaseList)

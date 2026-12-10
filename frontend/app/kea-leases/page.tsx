@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { useAuth } from "@/contexts/auth-context"
-import { api, type KeaAlertsResponse, type KeaPrefixesResponse, type KeaPrefix } from "@/lib/api"
+import { api, type KeaAlertsResponse, type KeaLeaseQuery, type KeaPrefixesResponse, type KeaPrefix, type KeaVendorClass } from "@/lib/api"
+import { LEASE_SEARCH_HINT, LeaseTable } from "@/components/kea/lease-table"
 import { MISPLACED_HINT, MISPLACED_LABEL } from "@/components/kea/shared"
 import {
   Loader2, RefreshCw, Network, Building2, Users, Search, X, Router as RouterIcon,
@@ -112,6 +113,8 @@ export default function KeaLeasesPage() {
   const [syncMessage, setSyncMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
+  const [leaseVendorClass, setLeaseVendorClass] = useState<KeaVendorClass | null>(null)
+  const searchLeases = useCallback((params: KeaLeaseQuery) => api.searchKeaLeases(params), [])
   const [showContainers, setShowContainers] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>("site")
   const [sortDir, setSortDir] = useState<SortDir>("asc")
@@ -172,14 +175,15 @@ export default function KeaLeasesPage() {
 
   const visible = useMemo(() => {
     const rows = (data?.prefixes ?? []).filter((p: KeaPrefix) => showContainers || !p.is_container)
-    const q = search.trim().toLowerCase()
-    const filtered = !q ? rows : rows.filter((p: KeaPrefix) =>
+    // Every word has to match, like the lease search the same box drives
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+    const filtered = words.length === 0 ? rows : rows.filter((p: KeaPrefix) => words.every((q) =>
       p.prefix.toLowerCase().includes(q) ||
       p.site_name?.toLowerCase().includes(q) ||
       p.description?.toLowerCase().includes(q) ||
       p.vlan?.toLowerCase().includes(q) ||
       (facilityOf(p) ?? "").includes(q)
-    )
+    ))
     const sorted = [...filtered].sort((a, b) => compare(a, b, sortKey))
     return sortDir === "asc" ? sorted : sorted.reverse()
   }, [data, search, showContainers, sortKey, sortDir])
@@ -216,7 +220,24 @@ export default function KeaLeasesPage() {
                   {summary?.last_synced_at && ` · synced ${formatDistanceToNow(new Date(summary.last_synced_at), { addSuffix: true })}`}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* One search box for leases and prefixes */}
+                <div className="relative" title={LEASE_SEARCH_HINT}>
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search leases and prefixes..."
+                    aria-label="Search leases and prefixes"
+                    className="h-8 w-72 pl-9 pr-8 bg-secondary rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
+                  />
+                  {search && (
+                    <button onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
                 {canManageDevices && (
                   <Button variant="outline" size="sm" onClick={handleSyncNow} disabled={syncing} title="Fetch leases from Kea and prefixes from NetBox now">
                     {syncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Play className="h-4 w-4 mr-2" />}
@@ -360,6 +381,19 @@ export default function KeaLeasesPage() {
                   <Tile icon={RouterIcon} label="MikroTik leases" value={summary.mikrotik_leases.toLocaleString()} sub="by vendor OUI — likely CPEs" />
                 </div>
 
+                {/* Leases matching the header search box, above the prefixes it also filters */}
+                {search.trim().length >= 2 && (
+                  <LeaseTable
+                    load={searchLeases}
+                    query={search}
+                    title="Matching leases"
+                    vendorClass={leaseVendorClass}
+                    onVendorClassChange={setLeaseVendorClass}
+                    showPrefix
+                    exportName="search"
+                  />
+                )}
+
                 {/* Table */}
                 <div className="bg-card rounded-lg border border-border overflow-hidden">
                   <div className="p-4 border-b border-border flex items-center justify-between gap-4 flex-wrap">
@@ -370,21 +404,6 @@ export default function KeaLeasesPage() {
                           <input type="checkbox" className="h-3.5 w-3.5" checked={showContainers} onChange={(e) => setShowContainers(e.target.checked)} />
                           show {containerCount} parent prefix{containerCount === 1 ? "" : "es"} (not in totals)
                         </label>
-                      )}
-                    </div>
-                    <div className="relative max-w-xs w-full">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search site, facility, prefix, VLAN..."
-                        className="w-full pl-9 pr-9 py-1.5 bg-secondary border-0 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-border"
-                      />
-                      {search && (
-                        <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                          <X className="h-4 w-4" />
-                        </button>
                       )}
                     </div>
                   </div>
