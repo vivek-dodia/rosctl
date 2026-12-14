@@ -96,6 +96,17 @@ class MissingProperty(BaseModel):
     examples: list[str] = []
 
 
+class CallStats(BaseModel):
+    days: int
+    calls: int
+    incoming: int
+    answered: int             # incoming calls that reached an agent
+    missed: int               # incoming calls that did not: missed, abandoned, voicemail
+    voicemails: int
+    waiting_numbers: int      # numbers that still need a unit (all time; not narrowed to a site)
+    waiting_calls: int
+
+
 class AssignBody(BaseModel):
     unit_id: int | None = None                        # None takes the unit off the call
     contact_name: str | None = Field(None, max_length=150)
@@ -260,6 +271,31 @@ async def list_callers(
             + [units[i].model_copy(update={"reason": "number"}) for i in from_number],
         ))
     return CallerList(callers=callers, total=total, calls=call_total)
+
+
+@router.get("/calls/stats", response_model=CallStats)
+async def call_stats(
+    db: DB, current_user: CurrentUser,
+    days: int = Query(7, ge=1, le=365),
+    site_id: int | None = Query(None, description="Only calls matched to this site's units"),
+):
+    """Call volume over the last N days, and how much is still waiting for a unit."""
+    conditions = [Call.started_at >= datetime.now(timezone.utc) - timedelta(days=days), Call.ignored.is_(False)]
+    if site_id is not None:
+        conditions.append(Call.unit_id.in_(select(Unit.id).where(Unit.site_id == site_id)))
+    incoming = Call.direction == "incoming"
+    calls, incoming_count, answered, voicemails = (await db.execute(select(
+        func.count(Call.id), func.count(Call.id).filter(incoming),
+        func.count(Call.id).filter(incoming, Call.call_type == "answered"),
+        func.count(Call.id).filter(incoming, Call.call_type == "voicemail"),
+    ).where(*conditions))).one()
+    waiting_calls, waiting_numbers = (await db.execute(
+        select(func.count(Call.id), func.count(func.distinct(Call.contact_number))).where(*NEEDS_UNIT)
+    )).one()
+    return CallStats(
+        days=days, calls=calls, incoming=incoming_count, answered=answered, missed=incoming_count - answered, voicemails=voicemails,
+        waiting_numbers=waiting_numbers, waiting_calls=waiting_calls,
+    )
 
 
 @router.get("/calls/missing-units", response_model=list[MissingProperty])

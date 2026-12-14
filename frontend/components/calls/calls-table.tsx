@@ -29,12 +29,14 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
  * Calls as rows, newest first; a row opens to its notes, voicemail text, summary and transcript.
  * `onAssign` / `onIgnore` are left out where the viewer may not edit, and `showUnit` on a unit's own page.
  */
-export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgnore, onNumber }: {
+export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgnore, onNumber, names, onSaveNumber }: {
   calls: Call[]
   showUnit?: boolean
   onAssign?: (call: Call) => void
   onConfirm?: (call: Call) => void   // accept the call's only candidate
   onNumber?: (number: string) => void // show this number's calls
+  names?: Record<string, string>     // on a unit's page: its contacts' names by number
+  onSaveNumber?: (call: Call) => void // on a unit's page: record a number the unit does not have yet
   onIgnore?: (call: Call, ignored: boolean) => void
 }) {
   const [open, setOpen] = useState<number | null>(null)
@@ -80,7 +82,13 @@ export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgno
                     : onNumber && c.contact_number ? (
                       <button onClick={() => onNumber(c.contact_number!)} className="hover:underline tabular-nums" title="Show every call with this number">{c.contact_number_display}</button>
                     ) : c.contact_number_display}
-                  {c.contact_name && <span className="block text-xs text-muted-foreground">{c.contact_name}</span>}
+                  {names && c.contact_number && c.contact_number in names ? (
+                    <span className="block text-xs text-muted-foreground">{names[c.contact_number] || "saved contact"}</span>
+                  ) : onSaveNumber && c.contact_number ? (
+                    <button onClick={() => onSaveNumber(c)} className="block text-xs text-muted-foreground hover:text-foreground hover:underline">Save as a contact</button>
+                  ) : c.contact_name ? (
+                    <span className="block text-xs text-muted-foreground">{c.contact_name}</span>
+                  ) : null}
                 </TableCell>
                 <TableCell className="text-sm">{c.agent_name ?? <span className="text-muted-foreground">—</span>}</TableCell>
                 <TableCell className="text-sm tabular-nums text-right">{formatCallLength(c.duration_seconds)}</TableCell>

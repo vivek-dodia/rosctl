@@ -3,7 +3,8 @@
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { formatDistanceToNow } from "date-fns"
-import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, HelpCircle, Loader2, Phone, PhoneIncoming, PhoneMissed, RefreshCw, Search, X } from "lucide-react"
+import { Tile } from "@/components/kea/shared"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
@@ -12,7 +13,7 @@ import { CallsTable } from "@/components/calls/calls-table"
 import { CallersTable } from "@/components/calls/callers-table"
 import { AssignCallDialog, type AssignTarget } from "@/components/calls/assign-dialog"
 import { MissingUnitsTable } from "@/components/calls/missing-units"
-import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type MissingProperty } from "@/lib/api"
+import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type CallStats, type MissingProperty } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 
@@ -41,6 +42,7 @@ function CallsContent() {
   const canEdit = canWrite("customers:write")
   const [state, setState] = useState<Tab>((params.get("state") as Tab) || "needs_unit")
   const [missing, setMissing] = useState<MissingProperty[] | null>(null)
+  const [stats, setStats] = useState<CallStats | null>(null)
   const [direction, setDirection] = useState<Direction>((params.get("direction") as Direction) || "any")
   const [search, setSearch] = useState(params.get("q") ?? "")
   const [debounced, setDebounced] = useState(search)
@@ -78,6 +80,7 @@ function CallsContent() {
   const load = useCallback(async () => {
     try {
       setError(null)
+      api.getCallStats({ days: 7 }).then(setStats).catch(() => setStats(null))
       if (state === "missing") {
         const [properties, counts] = await Promise.all([api.getMissingUnits(), api.getCalls({ state: "all", limit: 1 })])
         setMissing(properties)
@@ -222,6 +225,15 @@ function CallsContent() {
               <div className="bg-secondary rounded-lg px-4 py-2 text-sm flex items-center justify-between gap-3">
                 <span>{notice ?? `The last JustCall sync failed: ${data?.sync_error}`}</span>
                 {notice && <button onClick={() => setNotice(null)} aria-label="Dismiss" className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>}
+              </div>
+            )}
+
+            {stats && (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <Tile icon={Phone} label="Calls, last 7 days" value={stats.calls.toLocaleString()} sub={`${stats.incoming.toLocaleString()} incoming · ${(stats.calls - stats.incoming).toLocaleString()} outgoing`} />
+                <Tile icon={PhoneIncoming} label="Incoming answered" value={stats.incoming ? `${Math.round((stats.answered / stats.incoming) * 100)}%` : "–"} sub={`${stats.answered.toLocaleString()} of ${stats.incoming.toLocaleString()} incoming calls`} />
+                <Tile icon={PhoneMissed} label="Not answered" value={stats.missed.toLocaleString()} sub={`${stats.voicemails.toLocaleString()} left a voicemail`} />
+                <Tile icon={HelpCircle} label="Numbers needing a unit" value={stats.waiting_numbers.toLocaleString()} sub={`${stats.waiting_calls.toLocaleString()} calls, all time`} />
               </div>
             )}
 
