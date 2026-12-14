@@ -8,16 +8,19 @@ from sqlalchemy.dialects.postgresql import INET
 
 from app.api.deps import DB, CurrentUser
 from app.api.kea import _lease_search_conditions
+from app.api.units import _contacts_by_unit, unit_search_conditions
+from app.core.units import format_phone
 from app.core.kea_search import like_pattern, mac_fragment
 from app.models import Device
 from app.models.kea_lease import KeaLeaseRecord
 from app.models.kea_prefix import KeaPrefix
 from app.models.site import Site
+from app.models.unit import Unit
 
 router = APIRouter()
 
 MIN_QUERY = 2
-DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT = 8, 5, 8, 5
+DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT, UNIT_LIMIT = 8, 5, 8, 5, 8
 
 
 class SearchDevice(BaseModel):
@@ -60,6 +63,15 @@ class SearchPrefix(BaseModel):
     active_leases: int = 0
 
 
+class SearchUnit(BaseModel):
+    id: int
+    name: str
+    unit: str
+    site_name: str
+    contact_name: str | None = None
+    contact_phone: str | None = None
+
+
 class SearchResponse(BaseModel):
     query: str
     devices: list[SearchDevice] = []
@@ -67,6 +79,7 @@ class SearchResponse(BaseModel):
     leases: list[SearchLease] = []
     lease_total: int = 0             # active leases matching, of which `leases` is the first few
     prefixes: list[SearchPrefix] = []
+    units: list[SearchUnit] = []
 
 
 def ip_address_of(term: str) -> str | None:
@@ -185,4 +198,22 @@ async def global_search(
         SearchPrefix(id=p.id, prefix=p.prefix, site_name=p.site_name, vlan=p.vlan, active_leases=p.active_leases) for p in prefix_rows
     ]
 
-    return SearchResponse(query=query, devices=devices, sites=sites, leases=leases, lease_total=lease_total, prefixes=prefixes)
+    # Units, by number, name, site, or a contact's name / phone number
+    unit_rows = (await db.execute(
+        select(Unit, Site.name).join(Site, Site.id == Unit.site_id)
+        .where(Unit.removed_at.is_(None), *unit_search_conditions(query))
+        .order_by(Site.name, Unit.building_code, func.length(Unit.unit), Unit.unit)
+        .limit(UNIT_LIMIT)
+    )).all()
+    unit_contacts = await _contacts_by_unit(db, [unit.id for unit, _ in unit_rows])
+    units = []
+    for unit, site_name in unit_rows:
+        first = (unit_contacts.get(unit.id) or [None])[0]
+        units.append(SearchUnit(
+            id=unit.id, name=unit.name, unit=unit.unit, site_name=site_name,
+            contact_name=first.name if first else None, contact_phone=format_phone(first.phone) if first else None,
+        ))
+
+    return SearchResponse(
+        query=query, devices=devices, sites=sites, leases=leases, lease_total=lease_total, prefixes=prefixes, units=units,
+    )

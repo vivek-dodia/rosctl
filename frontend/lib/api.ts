@@ -473,6 +473,73 @@ class ApiClient {
   }
 
   // Cmd+K: devices, sites, leases and prefixes matching one query
+  // Units (customers): the units of every site, copied from NetBox, and the people at them
+  async getUnits(params: UnitQuery = {}): Promise<UnitList> {
+    const q = new URLSearchParams();
+    if (params.search) q.set("search", params.search);
+    if (params.site_id) q.set("site_id", String(params.site_id));
+    if (params.building !== undefined) q.set("building", params.building);
+    if (params.contact) q.set("contact", params.contact);
+    if (params.skip) q.set("skip", String(params.skip));
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return this.request<UnitList>(`/units${qs ? `?${qs}` : ""}`);
+  }
+
+  async getUnitSites(): Promise<UnitSiteSummary[]> {
+    return this.request<UnitSiteSummary[]>("/units/sites");
+  }
+
+  async getUnit(id: number): Promise<UnitDetail> {
+    return this.request<UnitDetail>(`/units/${id}`);
+  }
+
+  async syncUnits(): Promise<{ units: number; created: number; updated: number; removed: number; sites_created: number }> {
+    return this.request("/units/sync", { method: "POST" });
+  }
+
+  async addUnitContact(unitId: number, body: UnitContactBody): Promise<UnitContact> {
+    return this.request<UnitContact>(`/units/${unitId}/contacts`, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  async updateUnitContact(contactId: number, body: UnitContactBody): Promise<UnitContact> {
+    return this.request<UnitContact>(`/unit-contacts/${contactId}`, { method: "PUT", body: JSON.stringify(body) });
+  }
+
+  async deleteUnitContact(contactId: number): Promise<void> {
+    return this.request<void>(`/unit-contacts/${contactId}`, { method: "DELETE" });
+  }
+
+  // Calls: the phone system's call log (JustCall) and the unit each call was with
+  async getCalls(params: CallQuery = {}): Promise<CallList> {
+    const q = new URLSearchParams();
+    if (params.state) q.set("state", params.state);
+    if (params.direction) q.set("direction", params.direction);
+    if (params.unit_id) q.set("unit_id", String(params.unit_id));
+    if (params.days) q.set("days", String(params.days));
+    if (params.search) q.set("search", params.search);
+    if (params.skip) q.set("skip", String(params.skip));
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return this.request<CallList>(`/calls${qs ? `?${qs}` : ""}`);
+  }
+
+  async syncCalls(): Promise<{ calls: number; created: number; updated: number; matched: number }> {
+    return this.request("/calls/sync", { method: "POST" });
+  }
+
+  async assignCall(callId: number, body: { unit_id: number | null; contact_name?: string | null; remember_number?: boolean }): Promise<Call> {
+    return this.request<Call>(`/calls/${callId}/assign`, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  async ignoreCall(callId: number, ignored: boolean): Promise<Call> {
+    return this.request<Call>(`/calls/${callId}/ignore`, { method: "POST", body: JSON.stringify({ ignored }) });
+  }
+
+  async testJustCall(): Promise<{ success: boolean; message: string; last_sync: string | null }> {
+    return this.request("/settings/justcall/test", { method: "POST" });
+  }
+
   async globalSearch(q: string): Promise<GlobalSearchResponse> {
     return this.request<GlobalSearchResponse>(`/search?q=${encodeURIComponent(q)}`);
   }
@@ -1380,6 +1447,10 @@ export interface Settings {
   health_ping_interval_oob: string;
   health_ping_interval_other: string;
   // NetBox settings
+  justcall_enabled: boolean;
+  justcall_api_key_set: boolean;
+  justcall_api_secret_set: boolean;
+  justcall_sync_interval: string;
   netbox_enabled: boolean;
   netbox_role_map: string;   // JSON object: NetBox role name → router|switch|ap|cpe|other
   netbox_url: string;
@@ -1435,6 +1506,10 @@ export interface SettingsUpdate {
   health_ping_interval_oob?: string;
   health_ping_interval_other?: string;
   // NetBox settings
+  justcall_enabled?: boolean;
+  justcall_api_key?: string;
+  justcall_api_secret?: string;
+  justcall_sync_interval?: string;
   netbox_enabled?: boolean;
   netbox_role_map?: string;
   netbox_url?: string;
@@ -2483,6 +2558,123 @@ export interface GlobalSearchResponse {
   }[];
   lease_total: number;            // active leases matching; `leases` is the first few
   prefixes: { id: number; prefix: string; site_name: string | null; vlan: string | null; active_leases: number }[];
+  units: { id: number; name: string; unit: string; site_name: string; contact_name: string | null; contact_phone: string | null }[];
+}
+
+export interface CallUnit {
+  id: number;
+  unit: string;
+  name: string;
+  site_id: number;
+  site_name: string;
+  reason?: "note" | "number" | null;       // on a candidate: why it is offered
+}
+
+export interface Call {
+  id: number;
+  direction: "incoming" | "outgoing";
+  call_type: string;                       // answered, missed, voicemail, abandoned, ...
+  contact_number: string | null;           // digits only
+  contact_number_display: string | null;
+  contact_name: string | null;             // the name saved in JustCall, if any
+  line_name: string | null;
+  agent_name: string | null;
+  started_at: string;
+  duration_seconds: number;
+  talk_seconds: number;
+  disposition: string | null;
+  notes: string | null;
+  recording_url: string | null;
+  voicemail_text: string | null;
+  summary: string | null;
+  transcript: string | null;
+  sentiment: string | null;
+  unit: CallUnit | null;
+  match_source: "auto" | "manual" | null;
+  ignored: boolean;
+  candidates: CallUnit[];                  // for a call without a unit: units its number is recorded at
+}
+
+export type CallState = "all" | "needs_unit" | "suggested" | "matched" | "ignored";
+
+export interface CallQuery {
+  state?: CallState;
+  direction?: "incoming" | "outgoing";
+  unit_id?: number;
+  days?: number;
+  search?: string;
+  skip?: number;
+  limit?: number;
+}
+
+export interface CallList {
+  calls: Call[];
+  total: number;
+  needs_unit: number;                      // across everything, not just this page or filter
+  suggested: number;                       // of those, how many have a unit suggested by the agent's notes
+  last_sync: string | null;
+  sync_error: string | null;
+}
+
+export interface Unit {
+  id: number;
+  name: string;                  // the NetBox tenant, e.g. 000027.001.Unit101
+  unit: string;                  // 101
+  description: string | null;
+  site_id: number;
+  site_name: string;
+  group_name: string;            // 000027.001
+  building_code: string;         // 001
+  building_name: string | null;  // the building's address
+  removed: boolean;              // its tenant is gone from NetBox
+  contact_count: number;
+  contact_name: string | null;   // the most recently confirmed contact
+  contact_phone: string | null;
+}
+
+export interface UnitList {
+  units: Unit[];
+  total: number;
+  with_contact: number;
+}
+
+export interface UnitQuery {
+  search?: string;
+  site_id?: number;
+  building?: string;
+  contact?: "with" | "without";
+  skip?: number;
+  limit?: number;
+}
+
+export interface UnitSiteSummary {
+  site_id: number;
+  site_name: string;
+  units: number;
+  with_contact: number;
+}
+
+export interface UnitContact {
+  id: number;
+  unit_id: number;
+  name: string | null;
+  phone: string | null;          // digits only
+  phone_display: string | null;
+  email: string | null;
+  notes: string | null;
+  source: string;                // manual | call | splynx
+  confirmed_at: string;
+}
+
+export interface UnitContactBody {
+  name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  notes?: string | null;
+}
+
+export interface UnitDetail extends Unit {
+  contacts: UnitContact[];
 }
 
 export interface SiteDevice {
