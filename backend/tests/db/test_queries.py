@@ -5,7 +5,7 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
-from app.api.calls import AssignBody, IgnoreBody, assign_call, ignore_call, list_callers, list_calls
+from app.api.calls import AssignBody, IgnoreBody, assign_call, ignore_call, list_callers, list_calls, list_missing_units
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import store_calls
 from app.core.units import PlannedUnit
@@ -459,6 +459,21 @@ class TestCalls:
             return await ignore_call(call_id=call.id, body=IgnoreBody(ignored=False), db=db, current_user=None)
         assert run(restore).ignored is False
         assert self.listing(run, state="ignored").total == 0
+
+    def test_accounts_named_in_notes_without_a_unit_are_grouped_by_property(self, run):
+        run(lambda db: _stored(db, [
+            jc_row(20, "17185550001", 9, notes="#70 HarborUnit12 - no internet"),
+            jc_row(21, "17185550001", 8, notes="Issue : - harborunit12 - follow up"),
+            jc_row(22, "17185550002", 7, notes="#71 HarborUnit30 - slow"),
+            jc_row(23, "17185550003", 6, notes="#72 NYCHA9MainSt4B - new install"),
+            jc_row(24, "17185550004", 5, notes="#73 called back, no answer"),
+        ]))
+        found = run(lambda db: list_missing_units(db=db, current_user=None))
+        assert [(m.property, m.calls, m.accounts, m.examples) for m in found] == [
+            ("Harbor", 3, 2, ["HarborUnit12", "HarborUnit30"]), ("NYCHA9MainSt", 1, 1, ["NYCHA9MainSt4B"]),
+        ]
+        waiting = {c.contact_number: c.noted_account for c in self.listing(run, state="needs_unit").calls}
+        assert waiting["17185550003"] == "NYCHA9MainSt4B" and waiting["17185550004"] is None
 
 
 async def _stored(db, rows):

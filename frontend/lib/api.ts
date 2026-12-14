@@ -536,6 +536,11 @@ class ApiClient {
     return this.request<CallerList>(`/calls/callers${qs ? `?${qs}` : ""}`);
   }
 
+  // Properties whose accounts agents name in call notes but which have no units in rosctl
+  async getMissingUnits(): Promise<MissingProperty[]> {
+    return this.request<MissingProperty[]>("/calls/missing-units");
+  }
+
   async syncCalls(): Promise<{ calls: number; created: number; updated: number; matched: number }> {
     return this.request("/calls/sync", { method: "POST" });
   }
@@ -2606,6 +2611,7 @@ export interface Call {
   match_source: "auto" | "manual" | null;
   ignored: boolean;
   candidates: CallUnit[];                  // for a call without a unit: units its number is recorded at
+  noted_account: string | null;            // the account its notes name that rosctl has no unit for
 }
 
 export interface Caller {
@@ -2618,6 +2624,16 @@ export interface Caller {
   last_call_id: number;                    // assign or set aside through this call; the number's other calls follow
   last_note: string | null;
   candidates: CallUnit[];
+  noted_account: string | null;
+}
+
+export interface MissingProperty {
+  property: string;                        // "Essex", from accounts like "EssexUnit216"
+  accounts: number;
+  numbers: number;
+  calls: number;
+  last_call_at: string;
+  examples: string[];
 }
 
 export interface CallerList {

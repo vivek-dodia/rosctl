@@ -102,6 +102,10 @@ export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgno
                         </span>
                       ) : c.candidates.length > 1 ? (
                         <span className="text-sm text-muted-foreground">{c.candidates.length} possible units</span>
+                      ) : c.noted_account ? (
+                        <span className="text-sm text-muted-foreground" title="The agent's note names this account, but rosctl has no unit for it. Add the property's units in NetBox.">
+                      note names <span className="text-foreground">{c.noted_account}</span>
+                    </span>
                       ) : (
                         <span className="text-sm text-muted-foreground">—</span>
                       )}

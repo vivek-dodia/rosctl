@@ -11,7 +11,7 @@ from app.api.deps import DB, CurrentAdmin, CurrentUser, require_write_permission
 from app.core.calls_sync import justcall_scheduler, rematch_calls, units_by_number
 from app.core.justcall import JustCallError
 from app.core.kea_search import like_pattern
-from app.core.units import format_phone
+from app.core.units import account_property, format_phone
 from app.models import User
 from app.models.call import Call
 from app.models.site import Site
@@ -54,6 +54,7 @@ class CallResponse(BaseModel):
     match_source: str | None = None     # auto | manual
     ignored: bool = False
     candidates: list[CallUnit] = []     # for a call without a unit: units named in its notes, then units its number is recorded at
+    noted_account: str | None = None    # the account its notes name that rosctl has no unit for
 
 
 class CallList(BaseModel):
@@ -76,12 +77,23 @@ class Caller(BaseModel):
     last_call_id: int                   # the call to assign or set aside; the rest of the number's calls follow
     last_note: str | None = None        # the most recent agent note among them
     candidates: list[CallUnit] = []
+    noted_account: str | None = None    # the account the notes name that rosctl has no unit for
 
 
 class CallerList(BaseModel):
     callers: list[Caller]
     total: int                          # numbers waiting
     calls: int                          # calls those numbers account for
+
+
+class MissingProperty(BaseModel):
+    """A property whose accounts agents name in notes, but which has no units in rosctl."""
+    property: str                       # "Essex", from accounts like "EssexUnit216"
+    accounts: int                       # distinct accounts named
+    numbers: int                        # distinct callers
+    calls: int
+    last_call_at: datetime
+    examples: list[str] = []
 
 
 class AssignBody(BaseModel):
@@ -124,6 +136,7 @@ async def _responses(db, calls: list[Call]) -> list[CallResponse]:
             disposition=c.disposition, notes=c.notes, recording_url=c.recording_url, voicemail_text=c.voicemail_text,
             summary=c.summary, transcript=c.transcript, sentiment=c.sentiment, unit=units.get(c.unit_id) if c.unit_id else None,
             match_source=c.match_source, ignored=c.ignored, candidates=candidates,
+            noted_account=c.noted_account if c.unit_id is None else None,
         ))
     return out
 
@@ -242,10 +255,37 @@ async def list_callers(
             contact_number=r.contact_number, contact_number_display=format_phone(r.contact_number), contact_name=r.contact_name,
             calls=r.calls, incoming=r.incoming, last_call_at=r.last_call_at, last_call_id=calls[0].id,
             last_note=next((c.notes for c in calls if c.notes), None),
+            noted_account=next((c.noted_account for c in calls if c.noted_account), None),
             candidates=[units[i].model_copy(update={"reason": "note"}) for i in from_note]
             + [units[i].model_copy(update={"reason": "number"}) for i in from_number],
         ))
     return CallerList(callers=callers, total=total, calls=call_total)
+
+
+@router.get("/calls/missing-units", response_model=list[MissingProperty])
+async def list_missing_units(db: DB, current_user: CurrentUser):
+    """
+    Accounts named in the notes of waiting calls that have no unit in rosctl, grouped by
+    property and busiest first: which properties to add to NetBox to clear the most calls.
+    """
+    rows = (await db.execute(
+        select(Call.noted_account, func.count(Call.id), func.count(func.distinct(Call.contact_number)), func.max(Call.started_at))
+        .where(*NEEDS_UNIT, Call.noted_account.isnot(None)).group_by(Call.noted_account)
+    )).all()
+    # Agents do not capitalise consistently, so properties and accounts are grouped ignoring case
+    grouped: dict[str, dict] = {}
+    for account, calls, numbers, last in rows:
+        name = account_property(account)
+        entry = grouped.setdefault(name.lower(), {"property": name, "accounts": {}, "numbers": 0, "calls": 0, "last": last})
+        entry["accounts"].setdefault(account.lower(), account)
+        entry["numbers"] += numbers
+        entry["calls"] += calls
+        entry["last"] = max(entry["last"], last)
+    return [
+        MissingProperty(property=e["property"], accounts=len(e["accounts"]), numbers=e["numbers"], calls=e["calls"],
+                        last_call_at=e["last"], examples=sorted(e["accounts"].values())[:3])
+        for e in sorted(grouped.values(), key=lambda e: (-e["calls"], e["property"].lower()))
+    ]
 
 
 @router.post("/calls/sync")
