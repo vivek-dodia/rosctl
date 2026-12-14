@@ -49,6 +49,7 @@ function CallsContent() {
   const [view, setView] = useState<View>((params.get("view") as View) || "callers")
   const [days, setDays] = useState(params.get("days") ?? "0")
   const [callers, setCallers] = useState<CallerList | null>(null)
+  const [callerSort, setCallerSort] = useState<"calls" | "recent">(params.get("sort") === "recent" ? "recent" : "calls")
   // Waiting calls can be worked one number at a time; the other tabs are always a list of calls
   const waitingTab = state === "needs_unit" || state === "suggested"
   const byCaller = waitingTab && view === "callers"
@@ -65,9 +66,10 @@ function CallsContent() {
     if (debounced) q.set("q", debounced)
     if (view !== "callers") q.set("view", view)
     if (days !== "0") q.set("days", days)
+    if (callerSort !== "calls") q.set("sort", callerSort)
     const qs = q.toString()
     router.replace(qs ? `/calls?${qs}` : "/calls", { scroll: false })
-  }, [state, direction, debounced, view, days, router])
+  }, [state, direction, debounced, view, days, callerSort, router])
 
   const load = useCallback(async () => {
     try {
@@ -75,7 +77,7 @@ function CallsContent() {
       if (byCaller) {
         // The call list is still read (one row) for the tab counts and the sync time
         const [numbers, counts] = await Promise.all([
-          api.getCallers({ search: debounced || undefined, suggested: state === "suggested", skip: page * PAGE_SIZE, limit: PAGE_SIZE }),
+          api.getCallers({ search: debounced || undefined, sort: callerSort, suggested: state === "suggested", skip: page * PAGE_SIZE, limit: PAGE_SIZE }),
           api.getCalls({ state, limit: 1 }),
         ])
         setCallers(numbers)
@@ -89,7 +91,7 @@ function CallsContent() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load calls")
     }
-  }, [state, direction, debounced, page, byCaller, days])
+  }, [state, direction, debounced, page, byCaller, days, callerSort])
   useEffect(() => { load() }, [load])
 
   const handleSync = async () => {
@@ -239,6 +241,15 @@ function CallsContent() {
                       <SelectContent>
                         <SelectItem value="callers">By caller</SelectItem>
                         <SelectItem value="calls">By call</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {byCaller && (
+                    <Select value={callerSort} onValueChange={(v) => { setCallerSort(v as "calls" | "recent"); setPage(0) }}>
+                      <SelectTrigger className="h-8 w-44 text-sm" aria-label="Order"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="calls">Most calls first</SelectItem>
+                        <SelectItem value="recent">Most recent first</SelectItem>
                       </SelectContent>
                     </Select>
                   )}
