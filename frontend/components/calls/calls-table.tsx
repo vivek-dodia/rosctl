@@ -29,11 +29,12 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
  * Calls as rows, newest first; a row opens to its notes, voicemail text, summary and transcript.
  * `onAssign` / `onIgnore` are left out where the viewer may not edit, and `showUnit` on a unit's own page.
  */
-export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgnore }: {
+export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgnore, onNumber }: {
   calls: Call[]
   showUnit?: boolean
   onAssign?: (call: Call) => void
   onConfirm?: (call: Call) => void   // accept the call's only candidate
+  onNumber?: (number: string) => void // show this number's calls
   onIgnore?: (call: Call, ignored: boolean) => void
 }) {
   const [open, setOpen] = useState<number | null>(null)
@@ -75,7 +76,10 @@ export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgno
                   {c.line_name && <span className="block text-xs text-muted-foreground pl-6">{c.line_name}</span>}
                 </TableCell>
                 <TableCell className="text-sm tabular-nums whitespace-nowrap">
-                  {c.contact_number_display ?? <span className="text-muted-foreground">hidden</span>}
+                  {!c.contact_number_display ? <span className="text-muted-foreground">hidden</span>
+                    : onNumber && c.contact_number ? (
+                      <button onClick={() => onNumber(c.contact_number!)} className="hover:underline tabular-nums" title="Show every call with this number">{c.contact_number_display}</button>
+                    ) : c.contact_number_display}
                   {c.contact_name && <span className="block text-xs text-muted-foreground">{c.contact_name}</span>}
                 </TableCell>
                 <TableCell className="text-sm">{c.agent_name ?? <span className="text-muted-foreground">—</span>}</TableCell>

@@ -17,6 +17,7 @@ from app.core.calls_sync import rematch_calls
 from app.core.units_sync import sync_units
 from app.models import User
 from app.models.site import Site
+from app.models.call import Call
 from app.models.unit import Unit, UnitContact
 
 router = APIRouter()
@@ -51,6 +52,8 @@ class UnitResponse(BaseModel):
     contact_count: int = 0
     contact_name: str | None = None     # the most recently confirmed contact
     contact_phone: str | None = None
+    last_call_at: datetime | None = None
+    call_count: int = 0
 
 
 class UnitList(BaseModel):
@@ -63,11 +66,18 @@ class UnitDetail(UnitResponse):
     contacts: list[ContactResponse] = []
 
 
+class UnitBuilding(BaseModel):
+    code: str
+    name: str | None = None
+    units: int
+
+
 class UnitSiteSummary(BaseModel):
     site_id: int
     site_name: str
     units: int
     with_contact: int
+    buildings: list[UnitBuilding] = []
 
 
 class ContactBody(BaseModel):
@@ -90,7 +100,17 @@ def _contact(row: UnitContact) -> ContactResponse:
     )
 
 
-def _unit(row: Unit, site_name: str, contacts: list[UnitContact] | None = None) -> dict:
+async def _calls_by_unit(db, unit_ids: list[int]) -> dict[int, tuple[int, datetime]]:
+    """Each unit's call count and most recent call."""
+    if not unit_ids:
+        return {}
+    rows = (await db.execute(
+        select(Call.unit_id, func.count(Call.id), func.max(Call.started_at)).where(Call.unit_id.in_(unit_ids)).group_by(Call.unit_id)
+    )).all()
+    return {unit_id: (count, last) for unit_id, count, last in rows}
+
+
+def _unit(row: Unit, site_name: str, contacts: list[UnitContact] | None = None, calls: tuple[int, datetime] | None = None) -> dict:
     contacts = contacts or []
     first = contacts[0] if contacts else None
     return dict(
@@ -98,6 +118,7 @@ def _unit(row: Unit, site_name: str, contacts: list[UnitContact] | None = None) 
         group_name=row.group_name, building_code=row.building_code, building_name=row.building_name,
         removed=row.removed_at is not None, contact_count=len(contacts),
         contact_name=first.name if first else None, contact_phone=format_phone(first.phone) if first else None,
+        call_count=calls[0] if calls else 0, last_call_at=calls[1] if calls else None,
     )
 
 
@@ -158,8 +179,9 @@ async def list_units(
     rows.sort(key=lambda row: (row[1].lower(), *unit_sort_key(row[0].building_code, row[0].unit)))
     page = rows[skip:skip + limit]
     contacts = await _contacts_by_unit(db, [unit.id for unit, _ in rows])
+    calls = await _calls_by_unit(db, [unit.id for unit, _ in page])
     return UnitList(
-        units=[UnitResponse(**_unit(unit, site_name, contacts.get(unit.id))) for unit, site_name in page],
+        units=[UnitResponse(**_unit(unit, site_name, contacts.get(unit.id), calls.get(unit.id))) for unit, site_name in page],
         total=len(rows),
         with_contact=sum(1 for unit, _ in rows if unit.id in contacts),
     )
@@ -174,7 +196,13 @@ async def list_unit_sites(db: DB, current_user: CurrentUser):
         .join(Unit, Unit.site_id == Site.id).where(Unit.removed_at.is_(None))
         .group_by(Site.id, Site.name).order_by(Site.name)
     )).all()
-    return [UnitSiteSummary(site_id=i, site_name=n, units=u, with_contact=w) for i, n, u, w in rows]
+    buildings: dict[int, list[UnitBuilding]] = {}
+    for site_id, code, name, count in (await db.execute(
+        select(Unit.site_id, Unit.building_code, func.max(Unit.building_name), func.count(Unit.id))
+        .where(Unit.removed_at.is_(None)).group_by(Unit.site_id, Unit.building_code).order_by(Unit.site_id, Unit.building_code)
+    )).all():
+        buildings.setdefault(site_id, []).append(UnitBuilding(code=code, name=name, units=count))
+    return [UnitSiteSummary(site_id=i, site_name=n, units=u, with_contact=w, buildings=buildings.get(i, [])) for i, n, u, w in rows]
 
 
 @router.get("/units/lookup", response_model=list[PhoneMatch])
@@ -226,7 +254,8 @@ async def _get_unit(db, unit_id: int) -> tuple[Unit, str]:
 async def get_unit(unit_id: int, db: DB, current_user: CurrentUser):
     unit, site_name = await _get_unit(db, unit_id)
     contacts = (await _contacts_by_unit(db, [unit.id])).get(unit.id, [])
-    return UnitDetail(**_unit(unit, site_name, contacts), contacts=[_contact(c) for c in contacts])
+    calls = (await _calls_by_unit(db, [unit.id])).get(unit.id)
+    return UnitDetail(**_unit(unit, site_name, contacts, calls), contacts=[_contact(c) for c in contacts])
 
 
 def _clean(body: ContactBody) -> tuple[str | None, str | None, str | None, str | None]:
