@@ -1,5 +1,7 @@
 """Global search for the Cmd+K palette: devices, sites, DHCP leases and prefixes in one call."""
 import ipaddress
+import re
+from datetime import datetime
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
@@ -15,12 +17,13 @@ from app.models import Device
 from app.models.kea_lease import KeaLeaseRecord
 from app.models.kea_prefix import KeaPrefix
 from app.models.site import Site
+from app.models.call import Call
 from app.models.unit import Unit
 
 router = APIRouter()
 
 MIN_QUERY = 2
-DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT, UNIT_LIMIT = 8, 5, 8, 5, 8
+DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT, UNIT_LIMIT, CALLER_LIMIT = 8, 5, 8, 5, 8, 5
 
 
 class SearchDevice(BaseModel):
@@ -72,6 +75,13 @@ class SearchUnit(BaseModel):
     contact_phone: str | None = None
 
 
+class SearchCaller(BaseModel):
+    number: str             # digits
+    display: str | None = None
+    calls: int
+    last_call_at: datetime
+
+
 class SearchResponse(BaseModel):
     query: str
     devices: list[SearchDevice] = []
@@ -80,6 +90,7 @@ class SearchResponse(BaseModel):
     lease_total: int = 0             # active leases matching, of which `leases` is the first few
     prefixes: list[SearchPrefix] = []
     units: list[SearchUnit] = []
+    callers: list[SearchCaller] = []     # phone numbers in the call log, when the query is part of a number
 
 
 def ip_address_of(term: str) -> str | None:
@@ -214,6 +225,18 @@ async def global_search(
             contact_name=first.name if first else None, contact_phone=format_phone(first.phone) if first else None,
         ))
 
+    # Phone numbers in the call log: only for a query that is digits (with the usual punctuation)
+    callers = []
+    digits = re.sub(r"\D", "", query)
+    if len(digits) >= 4 and re.fullmatch(r"[\d\s()+.\-]+", query):
+        caller_rows = (await db.execute(
+            select(Call.contact_number, func.count(Call.id), func.max(Call.started_at))
+            .where(Call.contact_number.like(f"%{digits}%")).group_by(Call.contact_number)
+            .order_by(func.max(Call.started_at).desc()).limit(CALLER_LIMIT)
+        )).all()
+        callers = [SearchCaller(number=n, display=format_phone(n), calls=c, last_call_at=last) for n, c, last in caller_rows]
+
     return SearchResponse(
         query=query, devices=devices, sites=sites, leases=leases, lease_total=lease_total, prefixes=prefixes, units=units,
+        callers=callers,
     )
