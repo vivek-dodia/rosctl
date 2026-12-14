@@ -4,7 +4,9 @@ JustCall: reading the phone system's call log (API v2.1).
 `parse_call` turns one row of JustCall's call list into the fields rosctl keeps; it is pure so it
 can be tested without the network. `JustCallClient` does the HTTP.
 """
+import html
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -30,6 +32,16 @@ def _name(value: Any) -> str | None:
     """A contact's name; JustCall fills the field with the number itself when it has no name."""
     name = _text(value, 150)
     return name if name and any(ch.isalpha() for ch in name) else None
+
+
+def _note(value: Any) -> str | None:
+    """An agent's note as plain text: JustCall stores line breaks as <br/> and may include other tags."""
+    text = _text(value)
+    if not text:
+        return None
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = html.unescape(re.sub(r"<[^>]{1,200}>", "", text))
+    return "\n".join(line.strip() for line in text.splitlines() if line.strip()) or None
 
 
 def _transcript(value: Any) -> str | None:
@@ -73,7 +85,7 @@ def parse_call(row: dict) -> dict | None:
         duration_seconds=int(duration.get("total_duration") or 0),
         talk_seconds=int(duration.get("conversation_time") or 0),
         disposition=_text(info.get("disposition"), 255),
-        notes=_text(info.get("notes")),
+        notes=_note(info.get("notes")),
         recording_url=_text(info.get("recording"), 1000),
         voicemail_text=_text(info.get("voicemail_transcription")),
         summary=_text(ai.get("call_summary")),

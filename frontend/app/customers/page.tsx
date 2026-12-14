@@ -27,6 +27,7 @@ function CustomersContent() {
   const [search, setSearch] = useState(params.get("q") ?? "")
   const [debounced, setDebounced] = useState(search)
   const [siteId, setSiteId] = useState<string>(params.get("site") ?? "all")
+  const [building, setBuilding] = useState<string>(params.get("building") ?? "all")
   const [contact, setContact] = useState<ContactFilter>((params.get("contact") as ContactFilter) || "all")
   const [page, setPage] = useState(0)
   const [data, setData] = useState<UnitList | null>(null)
@@ -45,10 +46,11 @@ function CustomersContent() {
     const q = new URLSearchParams()
     if (debounced) q.set("q", debounced)
     if (siteId !== "all") q.set("site", siteId)
+    if (siteId !== "all" && building !== "all") q.set("building", building)
     if (contact !== "all") q.set("contact", contact)
     const qs = q.toString()
     router.replace(qs ? `/customers?${qs}` : "/customers", { scroll: false })
-  }, [debounced, siteId, contact, router])
+  }, [debounced, siteId, building, contact, router])
 
   const load = useCallback(async () => {
     try {
@@ -57,6 +59,7 @@ function CustomersContent() {
         api.getUnits({
           search: debounced || undefined,
           site_id: siteId !== "all" ? Number(siteId) : undefined,
+          building: siteId !== "all" && building !== "all" ? building : undefined,
           contact: contact !== "all" ? contact : undefined,
           skip: page * PAGE_SIZE,
           limit: PAGE_SIZE,
@@ -68,7 +71,7 @@ function CustomersContent() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load units")
     }
-  }, [debounced, siteId, contact, page])
+  }, [debounced, siteId, building, contact, page])
   useEffect(() => { load() }, [load])
 
   const handleSync = async () => {
@@ -89,6 +92,8 @@ function CustomersContent() {
   const allWithContact = sites.reduce((n, s) => n + s.with_contact, 0)
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
   const filtered = Boolean(debounced) || siteId !== "all" || contact !== "all"
+  // A building filter only means something within one site, and only when it has more than one
+  const buildings = sites.find((s) => String(s.site_id) === siteId)?.buildings ?? []
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -147,7 +152,7 @@ function CustomersContent() {
                   {data && <span className="text-muted-foreground font-normal"> ({data.total.toLocaleString()})</span>}
                 </h3>
                 <div className="flex items-center gap-2">
-                  <Select value={siteId} onValueChange={(v) => { setSiteId(v); setPage(0) }}>
+                  <Select value={siteId} onValueChange={(v) => { setSiteId(v); setBuilding("all"); setPage(0) }}>
                     <SelectTrigger className="h-8 w-44 text-sm" aria-label="Site"><SelectValue placeholder="All sites" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All sites</SelectItem>
@@ -156,6 +161,17 @@ function CustomersContent() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {buildings.length > 1 && (
+                    <Select value={building} onValueChange={(v) => { setBuilding(v); setPage(0) }}>
+                      <SelectTrigger className="h-8 w-52 text-sm" aria-label="Building"><SelectValue placeholder="All buildings" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All buildings</SelectItem>
+                        {buildings.map((b) => (
+                          <SelectItem key={b.code} value={b.code}>{b.code}{b.name ? ` · ${b.name.split(",")[0]}` : ""} ({b.units})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                   <Select value={contact} onValueChange={(v) => { setContact(v as ContactFilter); setPage(0) }}>
                     <SelectTrigger className="h-8 w-44 text-sm" aria-label="Contact"><SelectValue /></SelectTrigger>
                     <SelectContent>

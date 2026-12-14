@@ -9,8 +9,9 @@ import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CallsTable } from "@/components/calls/calls-table"
-import { AssignCallDialog } from "@/components/calls/assign-dialog"
-import { api, type Call, type CallList, type CallState } from "@/lib/api"
+import { CallersTable } from "@/components/calls/callers-table"
+import { AssignCallDialog, type AssignTarget } from "@/components/calls/assign-dialog"
+import { api, type Call, type Caller, type CallerList, type CallList, type CallState } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 
@@ -23,6 +24,8 @@ const STATES: { value: CallState; label: string }[] = [
   { value: "all", label: "All calls" },
 ]
 type Direction = "any" | "incoming" | "outgoing"
+type View = "callers" | "calls"
+const PERIODS = [{ value: "0", label: "Any time" }, { value: "1", label: "Last 24 hours" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }]
 
 /**
  * The support lines' call log, copied from JustCall. A call from a number already recorded at a
@@ -42,7 +45,13 @@ function CallsContent() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
-  const [assigning, setAssigning] = useState<Call | null>(null)
+  const [assigning, setAssigning] = useState<AssignTarget | null>(null)
+  const [view, setView] = useState<View>((params.get("view") as View) || "callers")
+  const [days, setDays] = useState(params.get("days") ?? "0")
+  const [callers, setCallers] = useState<CallerList | null>(null)
+  // Waiting calls can be worked one number at a time; the other tabs are always a list of calls
+  const waitingTab = state === "needs_unit" || state === "suggested"
+  const byCaller = waitingTab && view === "callers"
 
   useEffect(() => {
     const handle = setTimeout(() => { setDebounced(search.trim()); setPage(0) }, 250)
@@ -54,21 +63,33 @@ function CallsContent() {
     if (state !== "needs_unit") q.set("state", state)
     if (direction !== "any") q.set("direction", direction)
     if (debounced) q.set("q", debounced)
+    if (view !== "callers") q.set("view", view)
+    if (days !== "0") q.set("days", days)
     const qs = q.toString()
     router.replace(qs ? `/calls?${qs}` : "/calls", { scroll: false })
-  }, [state, direction, debounced, router])
+  }, [state, direction, debounced, view, days, router])
 
   const load = useCallback(async () => {
     try {
       setError(null)
+      if (byCaller) {
+        // The call list is still read (one row) for the tab counts and the sync time
+        const [numbers, counts] = await Promise.all([
+          api.getCallers({ search: debounced || undefined, suggested: state === "suggested", skip: page * PAGE_SIZE, limit: PAGE_SIZE }),
+          api.getCalls({ state, limit: 1 }),
+        ])
+        setCallers(numbers)
+        setData(counts)
+        return
+      }
       setData(await api.getCalls({
         state, direction: direction === "any" ? undefined : direction, search: debounced || undefined,
-        skip: page * PAGE_SIZE, limit: PAGE_SIZE,
+        days: days !== "0" ? Number(days) : undefined, skip: page * PAGE_SIZE, limit: PAGE_SIZE,
       }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load calls")
     }
-  }, [state, direction, debounced, page])
+  }, [state, direction, debounced, page, byCaller, days])
   useEffect(() => { load() }, [load])
 
   const handleSync = async () => {
@@ -103,8 +124,38 @@ function CallsContent() {
     }
   }
 
-  const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
-  const filtered = Boolean(debounced) || direction !== "any"
+  const confirmCaller = async (caller: Caller) => {
+    try {
+      await api.assignCall(caller.last_call_id, {
+        unit_id: caller.candidates[0].id, contact_name: caller.contact_name, remember_number: true, whole_number: true,
+      })
+      await load()
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Could not assign the caller")
+    }
+  }
+
+  const ignoreCaller = async (caller: Caller) => {
+    try {
+      await api.ignoreCall(caller.last_call_id, true)
+      await load()
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Could not set the number aside")
+    }
+  }
+
+  // A number's calls: the full list, searched for it
+  const showNumber = (number: string) => {
+    setState("all")
+    setSearch(number)
+    setPage(0)
+  }
+
+  const rowTotal = byCaller ? callers?.total ?? 0 : data?.total ?? 0
+  const pages = Math.max(1, Math.ceil(rowTotal / PAGE_SIZE))
+  const filtered = Boolean(debounced) || (!byCaller && (direction !== "any" || days !== "0"))
+  const ready = byCaller ? callers !== null && data !== null : data !== null
+  const empty = byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -175,23 +226,48 @@ function CallsContent() {
                   ))}
                 </div>
                 <div className="flex items-center gap-3">
-                  {data && <span className="text-sm text-muted-foreground tabular-nums">{data.total.toLocaleString()} {data.total === 1 ? "call" : "calls"}</span>}
-                  <Select value={direction} onValueChange={(v) => { setDirection(v as Direction); setPage(0) }}>
-                    <SelectTrigger className="h-8 w-40 text-sm" aria-label="Direction"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="any">Both directions</SelectItem>
-                      <SelectItem value="incoming">Incoming</SelectItem>
-                      <SelectItem value="outgoing">Outgoing</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {ready && (
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {byCaller
+                        ? `${(callers?.total ?? 0).toLocaleString()} ${callers?.total === 1 ? "number" : "numbers"} · ${(callers?.calls ?? 0).toLocaleString()} calls`
+                        : `${(data?.total ?? 0).toLocaleString()} ${data?.total === 1 ? "call" : "calls"}`}
+                    </span>
+                  )}
+                  {waitingTab && (
+                    <Select value={view} onValueChange={(v) => { setView(v as View); setPage(0) }}>
+                      <SelectTrigger className="h-8 w-36 text-sm" aria-label="Grouping"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="callers">By caller</SelectItem>
+                        <SelectItem value="calls">By call</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {!byCaller && (
+                    <>
+                      <Select value={days} onValueChange={(v) => { setDays(v); setPage(0) }}>
+                        <SelectTrigger className="h-8 w-40 text-sm" aria-label="Period"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <Select value={direction} onValueChange={(v) => { setDirection(v as Direction); setPage(0) }}>
+                        <SelectTrigger className="h-8 w-40 text-sm" aria-label="Direction"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="any">Both directions</SelectItem>
+                          <SelectItem value="incoming">Incoming</SelectItem>
+                          <SelectItem value="outgoing">Outgoing</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </>
+                  )}
                 </div>
               </div>
 
               {error ? (
                 <div className="p-6 text-center text-sm text-destructive">{error}</div>
-              ) : !data ? (
+              ) : !ready || !data ? (
                 <div className="flex items-center justify-center h-32"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-              ) : data.calls.length === 0 ? (
+              ) : empty ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
                   {filtered ? "No calls match the current search and filters."
                     : state === "needs_unit" ? "Every call has a unit or was set aside."
@@ -201,10 +277,20 @@ function CallsContent() {
                 </div>
               ) : (
                 <>
-                  <CallsTable calls={data.calls} onAssign={canEdit ? setAssigning : undefined} onConfirm={canEdit ? handleConfirm : undefined} onIgnore={canEdit ? handleIgnore : undefined} />
+                  {byCaller ? (
+                    <CallersTable
+                      callers={callers?.callers ?? []}
+                      onNumber={showNumber}
+                      onAssign={canEdit ? (c) => setAssigning({ id: c.last_call_id, contact_number: c.contact_number, contact_number_display: c.contact_number_display, contact_name: c.contact_name, candidates: c.candidates, waiting: c.calls }) : undefined}
+                      onConfirm={canEdit ? confirmCaller : undefined}
+                      onIgnore={canEdit ? ignoreCaller : undefined}
+                    />
+                  ) : (
+                    <CallsTable calls={data.calls} onNumber={showNumber} onAssign={canEdit ? setAssigning : undefined} onConfirm={canEdit ? handleConfirm : undefined} onIgnore={canEdit ? handleIgnore : undefined} />
+                  )}
                   {pages > 1 && (
                     <div className="flex items-center justify-between px-4 py-3 border-t border-border text-sm text-muted-foreground">
-                      <span>{(page * PAGE_SIZE + 1).toLocaleString()}–{Math.min((page + 1) * PAGE_SIZE, data.total).toLocaleString()} of {data.total.toLocaleString()}</span>
+                      <span>{(page * PAGE_SIZE + 1).toLocaleString()}–{Math.min((page + 1) * PAGE_SIZE, rowTotal).toLocaleString()} of {rowTotal.toLocaleString()}</span>
                       <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="Previous page" disabled={page === 0} onClick={() => setPage((p) => p - 1)}><ChevronLeft className="h-4 w-4" /></Button>
                         <span className="px-2 tabular-nums">{page + 1} / {pages}</span>
