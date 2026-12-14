@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from app.core.justcall import parse_call
-from app.core.units import account_key, units_named_in
+from app.core.units import account_in_note, account_key, account_property, units_named_in
 
 ROW = {
     "id": 9001, "call_sid": "CA123", "contact_number": "19545550142", "contact_name": "", "justcall_number": "13055550100",
@@ -64,3 +64,22 @@ def test_notes_are_plain_text():
     assert note("Issue : - Savoy4Unit12K - Follow up<br/>TicketLink : https://example.com/t/1<br>") == "Issue : - Savoy4Unit12K - Follow up\nTicketLink : https://example.com/t/1"
     assert note("<p>Tom &amp; Ann</p>") == "Tom & Ann"
     assert note("<br/>") is None and note("a < b") == "a < b"
+
+
+def test_account_named_in_a_note():
+    assert account_in_note("#5055 EssexUnit216 - No Internet") == "EssexUnit216"
+    assert account_in_note("Issue : - Savoy4Unit12K - Follow up for missed call") == "Savoy4Unit12K"
+    assert account_in_note("#5022 NYCHA1452SterlingPl1B - 12/06/2026") == "NYCHA1452SterlingPl1B"
+    assert account_in_note("called about billing for FindlayUnit202 again") == "FindlayUnit202"
+    assert account_in_note("#5055 Customer called back") is None            # a plain word after the ticket number
+    assert account_in_note("Issue : - Follow up for missed call") is None
+    assert account_in_note("Unit 12 has no power") is None and account_in_note(None) is None
+
+
+def test_property_of_an_account():
+    assert account_property("EssexUnit216") == "Essex"
+    assert account_property("Savoy4Unit12K") == "Savoy4"
+    assert account_property("NYCHA1452SterlingPl1B") == "NYCHA1452SterlingPl"
+    assert account_property("Lobby") == "Lobby"
+    assert account_property("harborunit12") == "harbor"                       # agents do not capitalise consistently
+    assert account_property("CommunityCenter5") == "CommunityCenter"          # "unit" inside a word is not the split

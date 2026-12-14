@@ -11,17 +11,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CallsTable } from "@/components/calls/calls-table"
 import { CallersTable } from "@/components/calls/callers-table"
 import { AssignCallDialog, type AssignTarget } from "@/components/calls/assign-dialog"
-import { api, type Call, type Caller, type CallerList, type CallList, type CallState } from "@/lib/api"
+import { MissingUnitsTable } from "@/components/calls/missing-units"
+import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type MissingProperty } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
-const STATES: { value: CallState; label: string }[] = [
+type Tab = CallState | "missing"
+const STATES: { value: Tab; label: string }[] = [
   { value: "needs_unit", label: "Needs a unit" },
   { value: "suggested", label: "Suggested" },
   { value: "matched", label: "Matched" },
   { value: "ignored", label: "Set aside" },
   { value: "all", label: "All calls" },
+  { value: "missing", label: "Missing units" },
 ]
 type Direction = "any" | "incoming" | "outgoing"
 type View = "callers" | "calls"
@@ -36,7 +39,8 @@ function CallsContent() {
   const params = useSearchParams()
   const { canManageDevices, canWrite } = useAuth()
   const canEdit = canWrite("customers:write")
-  const [state, setState] = useState<CallState>((params.get("state") as CallState) || "needs_unit")
+  const [state, setState] = useState<Tab>((params.get("state") as Tab) || "needs_unit")
+  const [missing, setMissing] = useState<MissingProperty[] | null>(null)
   const [direction, setDirection] = useState<Direction>((params.get("direction") as Direction) || "any")
   const [search, setSearch] = useState(params.get("q") ?? "")
   const [debounced, setDebounced] = useState(search)
@@ -74,6 +78,12 @@ function CallsContent() {
   const load = useCallback(async () => {
     try {
       setError(null)
+      if (state === "missing") {
+        const [properties, counts] = await Promise.all([api.getMissingUnits(), api.getCalls({ state: "all", limit: 1 })])
+        setMissing(properties)
+        setData(counts)
+        return
+      }
       if (byCaller) {
         // The call list is still read (one row) for the tab counts and the sync time
         const [numbers, counts] = await Promise.all([
@@ -147,17 +157,26 @@ function CallsContent() {
   }
 
   // A number's calls: the full list, searched for it
+  // A property from the Missing units tab: the waiting callers whose notes name it
+  const showProperty = (property: string) => {
+    setState("needs_unit")
+    setView("callers")
+    setSearch(property)
+    setPage(0)
+  }
+
   const showNumber = (number: string) => {
     setState("all")
     setSearch(number)
     setPage(0)
   }
 
-  const rowTotal = byCaller ? callers?.total ?? 0 : data?.total ?? 0
+  const onMissing = state === "missing"
+  const rowTotal = onMissing ? 0 : byCaller ? callers?.total ?? 0 : data?.total ?? 0
   const pages = Math.max(1, Math.ceil(rowTotal / PAGE_SIZE))
   const filtered = Boolean(debounced) || (!byCaller && (direction !== "any" || days !== "0"))
-  const ready = byCaller ? callers !== null && data !== null : data !== null
-  const empty = byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
+  const ready = onMissing ? missing !== null && data !== null : byCaller ? callers !== null && data !== null : data !== null
+  const empty = onMissing ? missing?.length === 0 : byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -230,7 +249,9 @@ function CallsContent() {
                 <div className="flex items-center gap-3">
                   {ready && (
                     <span className="text-sm text-muted-foreground tabular-nums">
-                      {byCaller
+                      {onMissing
+                        ? `${missing?.length ?? 0} ${missing?.length === 1 ? "property" : "properties"} · ${(missing ?? []).reduce((n, m) => n + m.calls, 0).toLocaleString()} calls`
+                        : byCaller
                         ? `${(callers?.total ?? 0).toLocaleString()} ${callers?.total === 1 ? "number" : "numbers"} · ${(callers?.calls ?? 0).toLocaleString()} calls`
                         : `${(data?.total ?? 0).toLocaleString()} ${data?.total === 1 ? "call" : "calls"}`}
                     </span>
@@ -253,7 +274,7 @@ function CallsContent() {
                       </SelectContent>
                     </Select>
                   )}
-                  {!byCaller && (
+                  {!byCaller && !onMissing && (
                     <>
                       <Select value={days} onValueChange={(v) => { setDays(v); setPage(0) }}>
                         <SelectTrigger className="h-8 w-40 text-sm" aria-label="Period"><SelectValue /></SelectTrigger>
@@ -280,7 +301,8 @@ function CallsContent() {
                 <div className="flex items-center justify-center h-32"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
               ) : empty ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
-                  {filtered ? "No calls match the current search and filters."
+                  {onMissing ? "No waiting call names an account that rosctl has no unit for."
+                    : filtered ? "No calls match the current search and filters."
                     : state === "needs_unit" ? "Every call has a unit or was set aside."
                     : state === "suggested" ? "No suggestions waiting. A unit is suggested when an agent's note names its account."
                     : state === "all" ? "No calls yet. Calls are copied from JustCall once it is enabled in Settings."
@@ -288,7 +310,14 @@ function CallsContent() {
                 </div>
               ) : (
                 <>
-                  {byCaller ? (
+                  {onMissing ? (
+                    <>
+                      <p className="px-4 py-3 text-sm text-muted-foreground border-b border-border">
+                        Agents name these accounts in their notes, but rosctl has no units for them. Add a property&apos;s units in NetBox and its waiting calls become one-click suggestions.
+                      </p>
+                      <MissingUnitsTable properties={missing ?? []} onProperty={showProperty} />
+                    </>
+                  ) : byCaller ? (
                     <CallersTable
                       callers={callers?.callers ?? []}
                       onNumber={showNumber}
