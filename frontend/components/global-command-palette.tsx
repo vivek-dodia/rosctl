@@ -14,6 +14,7 @@ import {
   Loader2,
   ArrowRight,
   Users,
+  Phone,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -318,6 +319,21 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
                           {[unit.contact_name, unit.contact_phone].filter(Boolean).join(" • ") || unit.name}
                         </span>
                       </div>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {results && results.callers.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Calls">
+                  {results.callers.map((caller) => (
+                    <CommandItem key={caller.number} value={`${SERVER_RESULT}caller-${caller.number}`} onSelect={() => goTo(`/calls?state=all&q=${caller.number}`)}>
+                      <Phone className="h-4 w-4 text-muted-foreground" />
+                      <span className="font-medium tabular-nums flex-1">{caller.display ?? caller.number}</span>
+                      <span className="text-xs text-muted-foreground/50">{caller.calls} {caller.calls === 1 ? "call" : "calls"}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>
