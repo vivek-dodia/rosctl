@@ -75,6 +75,16 @@ export default function UnitPage() {
     }
   }
 
+  // A call's number the unit does not have yet: saved as a contact, named as JustCall names it
+  const saveNumber = async (call: Call) => {
+    try {
+      await api.addUnitContact(id, { phone: call.contact_number, name: call.contact_name })
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the number")
+    }
+  }
+
   // Two clicks to delete: the first arms the button, the second removes the contact
   const remove = async (contact: UnitContact) => {
     if (armedDelete !== contact.id) {
@@ -185,7 +195,12 @@ export default function UnitPage() {
                       </h3>
                       <Link href={`/calls?state=matched&q=${encodeURIComponent(unit.name)}`} className="text-sm text-muted-foreground hover:text-foreground hover:underline">Open in Calls</Link>
                     </div>
-                    <CallsTable calls={calls.calls} showUnit={false} />
+                    <CallsTable
+                      calls={calls.calls}
+                      showUnit={false}
+                      names={Object.fromEntries(unit.contacts.filter((c) => c.phone).map((c) => [c.phone as string, c.name ?? ""]))}
+                      onSaveNumber={canEdit ? saveNumber : undefined}
+                    />
                   </div>
                 )}
               </>
