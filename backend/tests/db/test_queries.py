@@ -5,7 +5,7 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
-from app.api.calls import AssignBody, IgnoreBody, assign_call, ignore_call, list_callers, list_calls, list_missing_units
+from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, ignore_call, list_callers, list_calls, list_missing_units
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import store_calls
 from app.core.units import PlannedUnit
@@ -388,6 +388,20 @@ class TestCalls:
         assert [(c.number, c.calls) for c in found.callers] == [("13475550111", 2)]
         assert run(lambda db: global_search(db=db, current_user=None, q="essex")).callers == []      # words never search numbers
         assert run(lambda db: global_search(db=db, current_user=None, q="555")).callers == []        # too short to be a number
+
+    def test_stats_count_volume_and_what_is_waiting(self, run):
+        everything = run(lambda db: call_stats(db=db, current_user=None, days=365, site_id=None))
+        assert (everything.calls, everything.incoming, everything.answered, everything.missed, everything.voicemails) == (5, 4, 3, 1, 1)
+        assert (everything.waiting_numbers, everything.waiting_calls) == (3, 4)
+        recent = run(lambda db: call_stats(db=db, current_user=None, days=1, site_id=None))
+        assert (recent.calls, recent.waiting_calls) == (0, 4)                        # what is waiting is not limited to the period
+
+        async def essex(db):
+            from sqlalchemy import select
+            from app.models import Site
+            site_id = (await db.execute(select(Site.id).where(Site.name == "000005"))).scalar_one()
+            return await call_stats(db=db, current_user=None, days=365, site_id=site_id)
+        assert run(essex).calls == 1                                                 # only the call matched to an Essex unit
 
     def test_filters_and_search(self, run):
         assert self.listing(run, state="matched").total == 1

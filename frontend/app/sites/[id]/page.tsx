@@ -36,12 +36,14 @@ export default function SitePage() {
   const [error, setError] = useState<string | null>(null)
 
   const [units, setUnits] = useState<{ units: Unit[]; total: number; with_contact: number } | null>(null)
+  const [siteCalls, setSiteCalls] = useState<number | null>(null)   // calls with this site's units, last 30 days
 
   const load = useCallback(async () => {
     try {
       setError(null)
       // Units are a second request so a problem there cannot hide the rest of the page
       api.getUnits({ site_id: id, limit: 500 }).then(setUnits).catch(() => setUnits(null))
+      api.getCallStats({ site_id: id, days: 30 }).then((s) => setSiteCalls(s.calls)).catch(() => setSiteCalls(null))
       setData(await api.getSiteOverview(id))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load the site")
@@ -165,7 +167,10 @@ export default function SitePage() {
                     <div className="p-4 border-b border-border flex items-center justify-between gap-3">
                       <h3 className="text-sm font-medium">
                         Units ({units.total.toLocaleString()})
-                        <span className="text-muted-foreground font-normal"> · {units.with_contact.toLocaleString()} with a contact</span>
+                        <span className="text-muted-foreground font-normal">
+                          {" "}· {units.with_contact.toLocaleString()} with a contact
+                          {siteCalls !== null && siteCalls > 0 && ` · ${siteCalls.toLocaleString()} ${siteCalls === 1 ? "call" : "calls"} in 30 days`}
+                        </span>
                       </h3>
                       <Link href={`/customers?site=${site.id}`} className="text-sm text-muted-foreground hover:text-foreground hover:underline">Open in Customers</Link>
                     </div>

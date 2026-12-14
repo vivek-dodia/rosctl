@@ -536,6 +536,14 @@ class ApiClient {
     return this.request<CallerList>(`/calls/callers${qs ? `?${qs}` : ""}`);
   }
 
+  async getCallStats(params: { days?: number; site_id?: number } = {}): Promise<CallStats> {
+    const q = new URLSearchParams();
+    if (params.days) q.set("days", String(params.days));
+    if (params.site_id) q.set("site_id", String(params.site_id));
+    const qs = q.toString();
+    return this.request<CallStats>(`/calls/stats${qs ? `?${qs}` : ""}`);
+  }
+
   // Properties whose accounts agents name in call notes but which have no units in rosctl
   async getMissingUnits(): Promise<MissingProperty[]> {
     return this.request<MissingProperty[]>("/calls/missing-units");
@@ -2625,6 +2633,17 @@ export interface Caller {
   last_note: string | null;
   candidates: CallUnit[];
   noted_account: string | null;
+}
+
+export interface CallStats {
+  days: number;
+  calls: number;
+  incoming: number;
+  answered: number;                        // incoming calls that reached an agent
+  missed: number;                          // incoming calls that did not
+  voicemails: number;
+  waiting_numbers: number;
+  waiting_calls: number;
 }
 
 export interface MissingProperty {
