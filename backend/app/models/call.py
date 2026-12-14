@@ -19,6 +19,7 @@ class Call(Base):
         Index("ix_calls_started", "started_at"),
         Index("ix_calls_number", "contact_number"),
         Index("ix_calls_unit", "unit_id"),
+        Index("ix_calls_noted_account", "noted_account"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -44,6 +45,8 @@ class Call(Base):
     unit_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("units.id", ondelete="SET NULL"), nullable=True)
     # The one unit the agent's notes name (see calls_sync.suggest_from_notes); offered, never applied on its own
     suggested_unit_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("units.id", ondelete="SET NULL"), nullable=True)
+    # The account the notes name when rosctl has no unit for it ("EssexUnit216"); shows which units are missing
+    noted_account: Mapped[str | None] = mapped_column(String(100), nullable=True)
     match_source: Mapped[str | None] = mapped_column(String(16), nullable=True)    # auto | manual
     ignored: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

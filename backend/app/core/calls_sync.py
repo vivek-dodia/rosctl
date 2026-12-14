@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, or_, select, update
 
 from app.core.justcall import JustCallClient, JustCallError, parse_call
-from app.core.units import account_key, units_named_in
+from app.core.units import account_in_note, account_key, units_named_in
 from app.models.call import Call
 from app.models.unit import Unit, UnitContact
 
@@ -64,7 +64,8 @@ async def rematch_calls(session, numbers: set[str] | None = None) -> int:
 async def suggest_from_notes(session) -> int:
     """
     For calls still without a unit: when the agent's notes name exactly one unit's account
-    ("FedSunriseUnit101"), record it as the suggestion. Returns how many calls carry one.
+    ("FedSunriseUnit101"), record it as the suggestion; when they name an account rosctl has no
+    unit for, record that name instead. Returns how many calls carry a suggestion.
     """
     accounts = {
         account_key(description): unit_id
@@ -73,7 +74,7 @@ async def suggest_from_notes(session) -> int:
         )).all() if len(account_key(description)) >= 5
     }
     calls = (await session.execute(
-        select(Call).where(Call.unit_id.is_(None), Call.ignored.is_(False), or_(Call.notes.isnot(None), Call.suggested_unit_id.isnot(None)))
+        select(Call).where(Call.unit_id.is_(None), Call.ignored.is_(False), or_(Call.notes.isnot(None), Call.suggested_unit_id.isnot(None), Call.noted_account.isnot(None)))
     )).scalars().all()
     suggested = 0
     for call in calls:
@@ -81,6 +82,11 @@ async def suggest_from_notes(session) -> int:
         unit_id = named[0] if len(named) == 1 else None
         if call.suggested_unit_id != unit_id:
             call.suggested_unit_id = unit_id
+        missing = None if named else account_in_note(call.notes)
+        if missing and account_key(missing) in accounts:      # a unit after all, named in a way the word scan missed
+            missing = None
+        if call.noted_account != missing:
+            call.noted_account = missing
         suggested += unit_id is not None
     return suggested
 
