@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { format, formatDistanceToNow } from "date-fns"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Unit } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -16,6 +17,7 @@ export function UnitsTable({ units, showSite = true }: { units: Unit[]; showSite
           <TableHead>Building</TableHead>
           <TableHead>Contact</TableHead>
           <TableHead>Phone</TableHead>
+          <TableHead>Last call</TableHead>
           <TableHead>NetBox name</TableHead>
         </TableRow>
       </TableHeader>
@@ -44,6 +46,14 @@ export function UnitsTable({ units, showSite = true }: { units: Unit[]; showSite
               )}
             </TableCell>
             <TableCell className="text-sm tabular-nums whitespace-nowrap">{u.contact_phone || <span className="text-muted-foreground">—</span>}</TableCell>
+            <TableCell className="text-sm whitespace-nowrap">
+              {u.last_call_at ? (
+                <span title={`${format(new Date(u.last_call_at), "PPpp")} · ${u.call_count} ${u.call_count === 1 ? "call" : "calls"}`}>
+                  {formatDistanceToNow(new Date(u.last_call_at), { addSuffix: true })}
+                  <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{u.call_count}</span>
+                </span>
+              ) : <span className="text-muted-foreground">—</span>}
+            </TableCell>
             <TableCell><code className="text-xs text-muted-foreground">{u.name}</code></TableCell>
           </TableRow>
         ))}

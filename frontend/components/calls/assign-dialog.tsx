@@ -6,14 +6,24 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { api, type Call, type CallUnit } from "@/lib/api"
+import { api, type CallUnit } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /**
  * Pick the unit a call was with. Saving also records the number on the unit (unless unticked),
  * so the other calls from that number, and the next ones, match by themselves.
  */
-export function AssignCallDialog({ call, onClose, onSaved }: { call: Call | null; onClose: () => void; onSaved: () => void }) {
+/** What is being assigned: one call, or (from the callers view) a number with all its waiting calls. */
+export interface AssignTarget {
+  id: number                       // the call to assign
+  contact_number: string | null
+  contact_number_display: string | null
+  contact_name: string | null
+  candidates: CallUnit[]
+  waiting?: number                 // set for a whole number: how many calls follow
+}
+
+export function AssignCallDialog({ call, onClose, onSaved }: { call: AssignTarget | null; onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState("")
   const [results, setResults] = useState<CallUnit[]>([])
   const [searching, setSearching] = useState(false)
@@ -60,7 +70,9 @@ export function AssignCallDialog({ call, onClose, onSaved }: { call: Call | null
     setSaving(true)
     setError(null)
     try {
-      await api.assignCall(call.id, { unit_id: picked.id, contact_name: name.trim() || null, remember_number: remember })
+      await api.assignCall(call.id, {
+        unit_id: picked.id, contact_name: name.trim() || null, remember_number: remember, whole_number: call.waiting !== undefined,
+      })
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not assign the call")
@@ -75,10 +87,11 @@ export function AssignCallDialog({ call, onClose, onSaved }: { call: Call | null
     <Dialog open={call !== null} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Which unit was this call with?</DialogTitle>
+          <DialogTitle>{call?.waiting !== undefined ? "Which unit is this caller at?" : "Which unit was this call with?"}</DialogTitle>
           <DialogDescription>
             {call?.contact_number_display ?? "Unknown number"}
             {call?.contact_name && ` · ${call.contact_name}`}
+            {call?.waiting !== undefined && ` · ${call.waiting} waiting ${call.waiting === 1 ? "call" : "calls"}`}
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save() }}>
@@ -123,7 +136,9 @@ export function AssignCallDialog({ call, onClose, onSaved }: { call: Call | null
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-0.5 h-4 w-4" />
               <span>
                 Remember this number for the unit
-                <span className="block text-xs text-muted-foreground">Other calls from it are matched too, and so are future ones.</span>
+                <span className="block text-xs text-muted-foreground">
+                  {call.waiting !== undefined ? "Future calls from it are matched without asking." : "Other calls from it are matched too, and so are future ones."}
+                </span>
               </span>
             </label>
           )}

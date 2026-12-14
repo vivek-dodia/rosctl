@@ -56,3 +56,11 @@ def test_units_named_in_notes():
     assert units_named_in("FedSunriseUnit10 ok", ACCOUNTS) == [2]              # not unit 101
     assert units_named_in("FedSunriseUnit1012", ACCOUNTS) == []                # nor a longer number
     assert units_named_in("unit 101", ACCOUNTS) == [] and units_named_in(None, ACCOUNTS) == [] and units_named_in("", ACCOUNTS) == []
+
+
+def test_notes_are_plain_text():
+    def note(text):
+        return parse_call({**ROW, "call_info": {**ROW["call_info"], "notes": text}})["notes"]
+    assert note("Issue : - Savoy4Unit12K - Follow up<br/>TicketLink : https://example.com/t/1<br>") == "Issue : - Savoy4Unit12K - Follow up\nTicketLink : https://example.com/t/1"
+    assert note("<p>Tom &amp; Ann</p>") == "Tom & Ann"
+    assert note("<br/>") is None and note("a < b") == "a < b"
