@@ -5,6 +5,11 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
+from app.api.calls import AssignBody, IgnoreBody, assign_call, ignore_call, list_calls
+from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
+from app.core.calls_sync import store_calls
+from app.core.units import PlannedUnit
+from app.core.units_sync import apply_units
 from app.api.uplink_traffic import get_poe_fleet_stats, get_uplink_fleet_stats
 
 ESSEX = ["100.64.36.210", "100.64.36.227", "100.64.36.233", "100.64.37.75"]
@@ -228,3 +233,192 @@ class TestPoeFleetStats:
     def test_a_role_without_poe_is_empty(self, run):
         stats = self.stats(run, "OOB")
         assert stats.device_count == 0 and stats.highest is None
+
+
+class TestUnits:
+    def names(self, run, **filters):
+        params = dict(search=None, site_id=None, building=None, contact=None, include_removed=False, skip=0, limit=100)
+        params.update(filters)
+        return [u.name for u in run(lambda db: list_units(db=db, current_user=None, **params)).units]
+
+    def test_list_is_ordered_by_site_building_and_unit_number(self, run):
+        assert self.names(run) == ["000005.001.Unit9", "000005.001.Unit101", "000005.001.Unit102", "000007.001.Unit101"]
+        assert "000005.002.Unit201" in self.names(run, include_removed=True)
+
+    def test_counts_and_first_contact(self, run):
+        result = run(lambda db: list_units(db=db, current_user=None, search="essex 101", site_id=None, building=None,
+                                           contact=None, include_removed=False, skip=0, limit=100))
+        assert (result.total, result.with_contact) == (1, 1)
+        unit = result.units[0]
+        assert (unit.contact_count, unit.contact_name, unit.contact_phone) == (2, "Maria Lopez", "+1 (954) 555-0142")
+
+    def test_search_by_unit_site_name_and_phone(self, run):
+        assert self.names(run, search="102") == ["000005.001.Unit102"]
+        assert self.names(run, search="000007") == ["000007.001.Unit101"]
+        assert self.names(run, search="maria") == ["000005.001.Unit101"]
+        assert self.names(run, search="555-0142") == ["000005.001.Unit101"]
+        assert self.names(run, search="(212) 555") == ["000005.001.Unit101", "000007.001.Unit101"]
+        assert self.names(run, search="bronx 101") == []            # site location is not searched, name and description are
+        assert self.names(run, search="50%") == []
+
+    def test_filters(self, run):
+        assert self.names(run, contact="without") == ["000005.001.Unit9", "000005.001.Unit102"]
+        assert self.names(run, contact="with") == ["000005.001.Unit101", "000007.001.Unit101"]
+        assert self.names(run, building="002", include_removed=True) == ["000005.002.Unit201"]
+
+    def test_sites_with_units(self, run):
+        summary = {s.site_name: (s.units, s.with_contact) for s in run(lambda db: list_unit_sites(db=db, current_user=None))}
+        assert summary == {"000005": (3, 1), "000007": (1, 1)}
+
+    def test_lookup_returns_every_unit_a_number_is_on_newest_first(self, run):
+        matches = run(lambda db: lookup_phone(db=db, current_user=None, phone="212-555-0100"))
+        assert [m.unit.name for m in matches] == ["000007.001.Unit101", "000005.001.Unit101"]
+        assert run(lambda db: lookup_phone(db=db, current_user=None, phone="+1 (954) 555-0142"))[0].contact.name == "Maria Lopez"
+        assert run(lambda db: lookup_phone(db=db, current_user=None, phone="954 555 9999")) == []
+        assert run(lambda db: lookup_phone(db=db, current_user=None, phone="abc")) == []
+
+    def test_unit_detail_lists_contacts_newest_first(self, run):
+        async def detail(db):
+            from sqlalchemy import select
+            from app.models import Unit
+            unit_id = (await db.execute(select(Unit.id).where(Unit.name == "000005.001.Unit101"))).scalar_one()
+            return await get_unit(unit_id=unit_id, db=db, current_user=None)
+        unit = run(detail)
+        assert [c.name for c in unit.contacts] == ["Maria Lopez", "Property Manager"]
+        assert (unit.site_name, unit.building_name, unit.removed) == ("000005", "12 Essex St", False)
+
+    def test_sync_adds_updates_and_removes_without_touching_other_units(self, run):
+        """Runs against the shared data, so every plan carries the units that are already there."""
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Site, Unit
+            rows = (await db.execute(select(Unit, Site.name).join(Site, Site.id == Unit.site_id).where(Unit.removed_at.is_(None)))).all()
+            current = [PlannedUnit(u.netbox_tenant_id, u.name, u.unit, u.description, site, u.group_name, u.building_code, u.building_name) for u, site in rows]
+            new = [PlannedUnit(900, "000300.001.Unit1", "1", "first", "000300", "000300.001", "001", "1 New St"),
+                   PlannedUnit(901, "000300.001.Unit2", "2", None, "000300", "000300.001", "001", "1 New St")]
+            added = await apply_units(db, current + new)
+            again = await apply_units(db, current + new)
+            renamed = [PlannedUnit(900, "000300.001.Unit1A", "1A", "first", "000300", "000300.001", "001", "1 New St")]
+            changed = await apply_units(db, current + renamed)          # 900 renamed, 901 gone
+            back = await apply_units(db, current + renamed + new[1:])   # 901 returns
+            final = await apply_units(db, current)                      # both gone again
+            await db.commit()
+            left = (await db.execute(select(Unit.name, Unit.removed_at.isnot(None)).where(Unit.netbox_tenant_id.in_([900, 901])).order_by(Unit.netbox_tenant_id))).all()
+            return added, again, changed, back, final, [tuple(r) for r in left]
+        added, again, changed, back, final, left = run(scenario)
+        assert (added["created"], added["sites_created"], added["removed"]) == (2, 1, 0)   # a unit already marked removed is not counted again
+        assert (again["created"], again["updated"], again["removed"], again["sites_created"]) == (0, 0, 0, 0)
+        assert (changed["updated"], changed["removed"]) == (1, 1)
+        assert (back["updated"], back["removed"]) == (1, 0)
+        assert final["removed"] == 2
+        assert left == [("000300.001.Unit1A", True), ("000300.001.Unit2", True)]
+        assert self.names(run) == ["000005.001.Unit9", "000005.001.Unit101", "000005.001.Unit102", "000007.001.Unit101"]
+
+
+def jc_row(call_id, number, minutes_ago, *, direction="Incoming", kind="answered", notes=""):
+    """A JustCall call-list row, `minutes_ago` before a fixed time."""
+    from datetime import datetime, timedelta, timezone
+    at = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc) - timedelta(minutes=minutes_ago)
+    return {"id": call_id, "contact_number": number, "contact_name": "", "agent_name": "Agent One", "justcall_line_name": "Support",
+            "call_date": at.strftime("%Y-%m-%d"), "call_time": at.strftime("%H:%M:%S"),
+            "call_info": {"direction": direction, "type": kind, "notes": notes}, "call_duration": {"total_duration": 60}}
+
+
+class TestCalls:
+    """One scenario, in order: these tests share the calls they store."""
+
+    def listing(self, run, **filters):
+        params = dict(state="all", direction=None, unit_id=None, days=None, search=None, skip=0, limit=50)
+        params.update(filters)
+        return run(lambda db: list_calls(db=db, current_user=None, **params))
+
+    def test_store_matches_known_numbers_and_suggests_from_notes(self, run):
+        rows = [
+            jc_row(1, "19545550142", 50),                                   # Maria's number: one unit, matched on its own
+            jc_row(2, "12125550100", 40),                                   # the property manager: two units, left to a person
+            jc_row(3, "13475550111", 30, notes="EssexUnit101 no internet"),  # unknown number, the note names a unit
+            jc_row(4, "13475550111", 20, kind="voicemail"),                 # same number, no note
+            jc_row(5, "18005550199", 10, direction="Outgoing"),             # a vendor
+        ]
+        first = run(lambda db: _stored(db, rows))
+        assert (first["calls"], first["created"], first["matched"], first["suggested"]) == (5, 5, 1, 1)
+        again = run(lambda db: _stored(db, rows))
+        assert (again["created"], again["updated"], again["matched"]) == (0, 0, 0)
+
+        everything = self.listing(run)
+        assert (everything.total, everything.needs_unit, everything.suggested) == (5, 4, 1)
+        by_number = {(c.contact_number, c.call_type): c for c in everything.calls}
+        assert [c.contact_number for c in everything.calls][0] == "18005550199"          # newest first
+        matched = by_number[("19545550142", "answered")]
+        assert (matched.unit.name, matched.match_source, matched.candidates) == ("000005.001.Unit101", "auto", [])
+        manager = by_number[("12125550100", "answered")]
+        assert manager.unit is None and sorted(c.name for c in manager.candidates) == ["000005.001.Unit101", "000007.001.Unit101"]
+        assert {c.reason for c in manager.candidates} == {"number"}
+        noted = by_number[("13475550111", "answered")]
+        assert [(c.name, c.reason) for c in noted.candidates] == [("000005.001.Unit101", "note")]
+        assert by_number[("13475550111", "voicemail")].candidates == []
+
+    def test_filters_and_search(self, run):
+        assert self.listing(run, state="matched").total == 1
+        assert self.listing(run, state="suggested").total == 1
+        assert self.listing(run, state="needs_unit", direction="incoming").total == 3
+        assert self.listing(run, search="(347) 555").total == 2
+        assert self.listing(run, search="no internet").total == 1
+        assert self.listing(run, search="000005 101").total == 1                       # by the matched unit
+        assert self.listing(run, days=1).total == 0                                   # the scenario's calls are old
+
+    def test_assigning_remembers_the_number_for_the_other_calls(self, run):
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call, Unit, UnitContact
+            call = (await db.execute(select(Call).where(Call.justcall_id == 3))).scalar_one()
+            unit_id = (await db.execute(select(Unit.id).where(Unit.name == "000005.001.Unit102"))).scalar_one()
+            assigned = await assign_call(call_id=call.id, body=AssignBody(unit_id=unit_id, contact_name="Sam Carter"), db=db, current_user=None)
+            other = (await db.execute(select(Call).where(Call.justcall_id == 4))).scalar_one()
+            contact = (await db.execute(select(UnitContact).where(UnitContact.phone == "13475550111"))).scalar_one()
+            return assigned, (other.unit_id == unit_id, other.match_source), (contact.unit_id == unit_id, contact.name, contact.source)
+        assigned, other, contact = run(scenario)
+        assert (assigned.unit.name, assigned.match_source) == ("000005.001.Unit102", "manual")
+        assert other == (True, "auto") and contact == (True, "Sam Carter", "call")
+        # A later call from that number arrives already matched
+        later = run(lambda db: _stored(db, [jc_row(6, "13475550111", 5)]))
+        assert (later["created"], later["matched"]) == (1, 1)
+        assert self.listing(run, state="matched").total == 4
+
+    def test_assigning_without_remembering_and_taking_a_unit_off(self, run):
+        async def scenario(db):
+            from sqlalchemy import func, select
+            from app.models import Call, Unit, UnitContact
+            call = (await db.execute(select(Call).where(Call.justcall_id == 2))).scalar_one()
+            unit_id = (await db.execute(select(Unit.id).where(Unit.name == "000007.001.Unit101"))).scalar_one()
+            before = (await db.execute(select(func.count(UnitContact.id)))).scalar_one()
+            assigned = await assign_call(call_id=call.id, body=AssignBody(unit_id=unit_id, remember_number=False), db=db, current_user=None)
+            after = (await db.execute(select(func.count(UnitContact.id)))).scalar_one()
+            cleared = await assign_call(call_id=call.id, body=AssignBody(unit_id=None), db=db, current_user=None)
+            return assigned.unit.name, before == after, cleared.unit, len(cleared.candidates)
+        assert run(scenario) == ("000007.001.Unit101", True, None, 2)
+
+    def test_setting_a_number_aside_covers_its_later_calls(self, run):
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call
+            call = (await db.execute(select(Call).where(Call.justcall_id == 5))).scalar_one()
+            return await ignore_call(call_id=call.id, body=IgnoreBody(ignored=True), db=db, current_user=None)
+        assert run(scenario).ignored is True
+        run(lambda db: _stored(db, [jc_row(7, "18005550199", 2, direction="Outgoing")]))
+        assert self.listing(run, state="ignored").total == 2
+        assert self.listing(run).needs_unit == 1                                       # only the property manager's call is left
+
+        async def restore(db):
+            from sqlalchemy import select
+            from app.models import Call
+            call = (await db.execute(select(Call).where(Call.justcall_id == 7))).scalar_one()
+            return await ignore_call(call_id=call.id, body=IgnoreBody(ignored=False), db=db, current_user=None)
+        assert run(restore).ignored is False
+        assert self.listing(run, state="ignored").total == 0
+
+
+async def _stored(db, rows):
+    result = await store_calls(db, rows)
+    await db.commit()
+    return result
