@@ -382,6 +382,13 @@ class TestCalls:
         sites = {s.site_name: [(b.code, b.units) for b in s.buildings] for s in run(lambda db: list_unit_sites(db=db, current_user=None))}
         assert sites == {"000005": [("001", 3)], "000007": [("001", 1)]}
 
+    def test_global_search_finds_numbers_in_the_call_log(self, run):
+        from app.api.search import global_search
+        found = run(lambda db: global_search(db=db, current_user=None, q="(347) 555"))
+        assert [(c.number, c.calls) for c in found.callers] == [("13475550111", 2)]
+        assert run(lambda db: global_search(db=db, current_user=None, q="essex")).callers == []      # words never search numbers
+        assert run(lambda db: global_search(db=db, current_user=None, q="555")).callers == []        # too short to be a number
+
     def test_filters_and_search(self, run):
         assert self.listing(run, state="matched").total == 1
         assert self.listing(run, state="suggested").total == 1
