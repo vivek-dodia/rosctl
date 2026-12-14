@@ -65,10 +65,30 @@ class CallList(BaseModel):
     sync_error: str | None = None
 
 
+class Caller(BaseModel):
+    """One number that still needs a unit, with all its waiting calls rolled up."""
+    contact_number: str
+    contact_number_display: str | None = None
+    contact_name: str | None = None
+    calls: int
+    incoming: int
+    last_call_at: datetime
+    last_call_id: int                   # the call to assign or set aside; the rest of the number's calls follow
+    last_note: str | None = None        # the most recent agent note among them
+    candidates: list[CallUnit] = []
+
+
+class CallerList(BaseModel):
+    callers: list[Caller]
+    total: int                          # numbers waiting
+    calls: int                          # calls those numbers account for
+
+
 class AssignBody(BaseModel):
     unit_id: int | None = None                        # None takes the unit off the call
     contact_name: str | None = Field(None, max_length=150)
     remember_number: bool = True                      # save the number on the unit so later calls match
+    whole_number: bool = False                        # also give this unit to every waiting call from the number
 
 
 class IgnoreBody(BaseModel):
@@ -164,6 +184,70 @@ async def list_calls(
     )
 
 
+@router.get("/calls/callers", response_model=CallerList)
+async def list_callers(
+    db: DB, current_user: CurrentUser,
+    search: str | None = Query(None, max_length=100),
+    sort: str = Query("calls", pattern="^(calls|recent)$"),
+    suggested: bool = Query(False, description="Only numbers with a unit suggested by an agent's note"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """
+    The numbers that still need a unit, busiest first: working the queue one number at a time
+    clears every call from it at once.
+    """
+    conditions = [*NEEDS_UNIT, Call.contact_number.isnot(None)]
+    for word in (search or "").split():
+        like = like_pattern(word)
+        digits = re.sub(r"\D", "", word)
+        match = [Call.contact_name.ilike(like, escape="\\"), Call.notes.ilike(like, escape="\\"), Call.agent_name.ilike(like, escape="\\")]
+        if len(digits) >= 3 and not re.search(r"[A-Za-z]", word):
+            match.append(Call.contact_number.like(f"%{digits}%"))
+        # A number is kept when any of its waiting calls matches the word
+        conditions.append(Call.contact_number.in_(select(Call.contact_number).where(*NEEDS_UNIT, or_(*match))))
+    grouped = (
+        select(
+            Call.contact_number, func.count(Call.id).label("calls"),
+            func.count(Call.id).filter(Call.direction == "incoming").label("incoming"),
+            func.max(Call.started_at).label("last_call_at"), func.max(Call.contact_name).label("contact_name"),
+            func.count(Call.suggested_unit_id).label("suggestions"),
+        ).where(*conditions).group_by(Call.contact_number)
+    )
+    if suggested:
+        grouped = grouped.having(func.count(Call.suggested_unit_id) > 0)
+    numbers = grouped.subquery()
+    total, call_total = (await db.execute(select(func.count(), func.coalesce(func.sum(numbers.c.calls), 0)).select_from(numbers))).one()
+    order = (numbers.c.calls.desc(), numbers.c.last_call_at.desc()) if sort == "calls" else (numbers.c.last_call_at.desc(),)
+    rows = (await db.execute(select(numbers).order_by(*order, numbers.c.contact_number).offset(skip).limit(limit))).all()
+
+    page_numbers = [r.contact_number for r in rows]
+    waiting: dict[str, list[Call]] = {}
+    if page_numbers:
+        for call in (await db.execute(
+            select(Call).where(*NEEDS_UNIT, Call.contact_number.in_(page_numbers)).order_by(Call.started_at.desc(), Call.id.desc())
+        )).scalars():
+            waiting.setdefault(call.contact_number, []).append(call)
+    by_number = await units_by_number(db, set(page_numbers))
+    noted = {n: list(dict.fromkeys(c.suggested_unit_id for c in calls if c.suggested_unit_id)) for n, calls in waiting.items()}
+    units = await _units(db, {i for ids in by_number.values() for i in ids} | {i for ids in noted.values() for i in ids})
+    callers = []
+    for r in rows:
+        calls = waiting.get(r.contact_number, [])
+        if not calls:
+            continue
+        from_note = [i for i in noted.get(r.contact_number, []) if i in units]
+        from_number = [i for i in by_number.get(r.contact_number, []) if i in units and i not in from_note]
+        callers.append(Caller(
+            contact_number=r.contact_number, contact_number_display=format_phone(r.contact_number), contact_name=r.contact_name,
+            calls=r.calls, incoming=r.incoming, last_call_at=r.last_call_at, last_call_id=calls[0].id,
+            last_note=next((c.notes for c in calls if c.notes), None),
+            candidates=[units[i].model_copy(update={"reason": "note"}) for i in from_note]
+            + [units[i].model_copy(update={"reason": "number"}) for i in from_number],
+        ))
+    return CallerList(callers=callers, total=total, calls=call_total)
+
+
 @router.post("/calls/sync")
 async def sync_calls_now(current_user: CurrentAdmin):
     """Read JustCall now instead of waiting for the next sync."""
@@ -210,6 +294,11 @@ async def assign_call(call_id: int, body: AssignBody, db: DB, current_user: Cust
             contact.name, contact.confirmed_at = name or contact.name, datetime.now(timezone.utc)
         await db.flush()
         await rematch_calls(db, {call.contact_number})
+    if body.whole_number and call.contact_number:
+        await db.execute(
+            update(Call).where(Call.contact_number == call.contact_number, Call.unit_id.is_(None), Call.ignored.is_(False))
+            .values(unit_id=unit.id, match_source="manual")
+        )
     await db.commit()
     await db.refresh(call)
     return (await _responses(db, [call]))[0]

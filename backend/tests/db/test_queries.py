@@ -5,7 +5,7 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
-from app.api.calls import AssignBody, IgnoreBody, assign_call, ignore_call, list_calls
+from app.api.calls import AssignBody, IgnoreBody, assign_call, ignore_call, list_callers, list_calls
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import store_calls
 from app.core.units import PlannedUnit
@@ -358,6 +358,30 @@ class TestCalls:
         assert [(c.name, c.reason) for c in noted.candidates] == [("000005.001.Unit101", "note")]
         assert by_number[("13475550111", "voicemail")].candidates == []
 
+    def test_callers_roll_up_the_waiting_calls_per_number(self, run):
+        def callers(**filters):
+            params = dict(search=None, sort="calls", suggested=False, skip=0, limit=50)
+            params.update(filters)
+            return run(lambda db: list_callers(db=db, current_user=None, **params))
+        everyone = callers()
+        assert (everyone.total, everyone.calls) == (3, 4)
+        busiest = everyone.callers[0]
+        assert (busiest.contact_number, busiest.calls, busiest.incoming, busiest.last_note) == ("13475550111", 2, 2, "EssexUnit101 no internet")
+        assert [(c.name, c.reason) for c in busiest.candidates] == [("000005.001.Unit101", "note")]
+        assert [c.contact_number for c in callers(sort="recent").callers][0] == "18005550199"
+        assert [c.contact_number for c in callers(suggested=True).callers] == ["13475550111"]
+        assert [c.contact_number for c in callers(search="no internet").callers] == ["13475550111"]
+        assert [c.contact_number for c in callers(search="212 555").callers] == ["12125550100"]
+        manager = callers(search="212 555").callers[0]
+        assert len(manager.candidates) == 2 and {c.reason for c in manager.candidates} == {"number"}
+
+    def test_unit_list_shows_its_calls(self, run):
+        result = run(lambda db: list_units(db=db, current_user=None, search="000005 101", site_id=None, building=None,
+                                           contact=None, include_removed=False, skip=0, limit=100))
+        assert result.units[0].call_count == 1 and result.units[0].last_call_at is not None
+        sites = {s.site_name: [(b.code, b.units) for b in s.buildings] for s in run(lambda db: list_unit_sites(db=db, current_user=None))}
+        assert sites == {"000005": [("001", 3)], "000007": [("001", 1)]}
+
     def test_filters_and_search(self, run):
         assert self.listing(run, state="matched").total == 1
         assert self.listing(run, state="suggested").total == 1
@@ -398,6 +422,18 @@ class TestCalls:
             return assigned.unit.name, before == after, cleared.unit, len(cleared.candidates)
         assert run(scenario) == ("000007.001.Unit101", True, None, 2)
 
+    def test_assigning_a_whole_number_takes_its_waiting_calls_even_when_it_is_on_several_units(self, run):
+        run(lambda db: _stored(db, [jc_row(8, "12125550100", 3)]))          # a second call from the property manager
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call, Unit
+            call = (await db.execute(select(Call).where(Call.justcall_id == 8))).scalar_one()
+            unit_id = (await db.execute(select(Unit.id).where(Unit.name == "000007.001.Unit101"))).scalar_one()
+            await assign_call(call_id=call.id, body=AssignBody(unit_id=unit_id, whole_number=True), db=db, current_user=None)
+            rows = (await db.execute(select(Call.unit_id, Call.match_source).where(Call.contact_number == "12125550100"))).all()
+            return [(u == unit_id, m) for u, m in rows]
+        assert run(scenario) == [(True, "manual"), (True, "manual")]
+
     def test_setting_a_number_aside_covers_its_later_calls(self, run):
         async def scenario(db):
             from sqlalchemy import select
@@ -407,7 +443,7 @@ class TestCalls:
         assert run(scenario).ignored is True
         run(lambda db: _stored(db, [jc_row(7, "18005550199", 2, direction="Outgoing")]))
         assert self.listing(run, state="ignored").total == 2
-        assert self.listing(run).needs_unit == 1                                       # only the property manager's call is left
+        assert self.listing(run).needs_unit == 0                                       # everything has a unit or was set aside
 
         async def restore(db):
             from sqlalchemy import select

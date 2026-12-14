@@ -524,11 +524,23 @@ class ApiClient {
     return this.request<CallList>(`/calls${qs ? `?${qs}` : ""}`);
   }
 
+  // The numbers that still need a unit, each with its waiting calls rolled up
+  async getCallers(params: { search?: string; sort?: "calls" | "recent"; suggested?: boolean; skip?: number; limit?: number } = {}): Promise<CallerList> {
+    const q = new URLSearchParams();
+    if (params.search) q.set("search", params.search);
+    if (params.sort) q.set("sort", params.sort);
+    if (params.suggested) q.set("suggested", "true");
+    if (params.skip) q.set("skip", String(params.skip));
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return this.request<CallerList>(`/calls/callers${qs ? `?${qs}` : ""}`);
+  }
+
   async syncCalls(): Promise<{ calls: number; created: number; updated: number; matched: number }> {
     return this.request("/calls/sync", { method: "POST" });
   }
 
-  async assignCall(callId: number, body: { unit_id: number | null; contact_name?: string | null; remember_number?: boolean }): Promise<Call> {
+  async assignCall(callId: number, body: { unit_id: number | null; contact_name?: string | null; remember_number?: boolean; whole_number?: boolean }): Promise<Call> {
     return this.request<Call>(`/calls/${callId}/assign`, { method: "POST", body: JSON.stringify(body) });
   }
 
@@ -2595,6 +2607,24 @@ export interface Call {
   candidates: CallUnit[];                  // for a call without a unit: units its number is recorded at
 }
 
+export interface Caller {
+  contact_number: string;
+  contact_number_display: string | null;
+  contact_name: string | null;
+  calls: number;
+  incoming: number;
+  last_call_at: string;
+  last_call_id: number;                    // assign or set aside through this call; the number's other calls follow
+  last_note: string | null;
+  candidates: CallUnit[];
+}
+
+export interface CallerList {
+  callers: Caller[];
+  total: number;                           // numbers waiting
+  calls: number;                           // calls those numbers account for
+}
+
 export type CallState = "all" | "needs_unit" | "suggested" | "matched" | "ignored";
 
 export interface CallQuery {
@@ -2630,6 +2660,8 @@ export interface Unit {
   contact_count: number;
   contact_name: string | null;   // the most recently confirmed contact
   contact_phone: string | null;
+  last_call_at: string | null;
+  call_count: number;
 }
 
 export interface UnitList {
@@ -2652,6 +2684,7 @@ export interface UnitSiteSummary {
   site_name: string;
   units: number;
   with_contact: number;
+  buildings: { code: string; name: string | null; units: number }[];
 }
 
 export interface UnitContact {
