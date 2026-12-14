@@ -121,7 +121,8 @@ def test_every_route_requires_authentication_unless_listed_public(client):
             continue
         url = path
         for name in ("device_id", "backup_id", "change_id", "key_id", "user_id", "site_id",
-                     "credential_id", "set_id", "prefix_id", "lease_id", "permission_set_id"):
+                     "credential_id", "set_id", "prefix_id", "lease_id", "permission_set_id",
+                     "unit_id", "contact_id", "call_id"):
             url = url.replace("{" + name + "}", "1")
         while "{" in url:  # any remaining string parameter
             start, end = url.index("{"), url.index("}")

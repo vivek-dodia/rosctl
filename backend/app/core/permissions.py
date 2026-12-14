@@ -13,6 +13,11 @@ View access is always allowed - permissions only control write operations.
 # Grouped by category for UI organization
 AVAILABLE_ACTIONS = {
     # =========================================================================
+    # CUSTOMERS
+    # =========================================================================
+    "customers:write": "Edit the contacts of units (names, phone numbers, notes)",
+
+    # =========================================================================
     # NETWORK
     # =========================================================================
     "interfaces:write": "Manage interfaces (enable/disable, edit)",
@@ -141,6 +146,9 @@ AVAILABLE_ACTIONS = {
 
 # Group actions by category for UI display
 ACTION_CATEGORIES = {
+    "Customers": [
+        "customers:write",
+    ],
     "Network": [
         "interfaces:write",
         "vlans:write",

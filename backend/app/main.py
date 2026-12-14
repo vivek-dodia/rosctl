@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea, oob, switch, router_view, uplink_traffic, search
+from app.api import auth, devices, terminal, users, enrollment, settings as settings_router, agent, backups, firmware, credentials, sites, staging, mac_vendor, permission_sets, romon, wifi, kea, oob, switch, router_view, uplink_traffic, search, units, calls
 from app.core.device_roles import backfill_roles, remap_netbox_roles
 from app.core.mac_vendor import load_oui_database, download_oui_database, OUI_FILE
 from app.database import async_session_maker, engine, Base
@@ -40,6 +40,7 @@ from app.core.mqtt_client import mqtt_client
 from app.core.mqtt_handlers import register_handlers
 from app.core.health_scheduler import health_scheduler
 from app.core.netbox_scheduler import netbox_scheduler
+from app.core.calls_sync import justcall_scheduler
 from app.core.kea_scheduler import kea_scheduler
 from app.core.wifi_scheduler import wifi_scheduler
 from app.core.oob_usage import oob_usage_scheduler
@@ -198,6 +199,7 @@ async def lifespan(app: FastAPI):
 
     # Start NetBox sync scheduler
     await netbox_scheduler.start()
+    await justcall_scheduler.start()
     await kea_scheduler.start()
     await wifi_scheduler.start()
     await oob_usage_scheduler.start()
@@ -225,6 +227,7 @@ async def lifespan(app: FastAPI):
     ws_rate_limiter.stop_cleanup_task()
     logger.info("WebSocket rate limiter stopped")
     await netbox_scheduler.stop()
+    await justcall_scheduler.stop()
     await kea_scheduler.stop()
     await wifi_scheduler.stop()
     await oob_usage_scheduler.stop()
@@ -291,6 +294,8 @@ app.include_router(switch.router, prefix="/api/v1", tags=["switch"])
 app.include_router(router_view.router, prefix="/api/v1", tags=["router"])
 app.include_router(uplink_traffic.router, prefix="/api/v1", tags=["uplink-traffic"])
 app.include_router(search.router, prefix="/api/v1", tags=["search"])
+app.include_router(units.router, prefix="/api/v1", tags=["units"])
+app.include_router(calls.router, prefix="/api/v1", tags=["calls"])
 app.include_router(kea.router, prefix="/api/v1/kea", tags=["kea"])
 
 

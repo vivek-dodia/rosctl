@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.database import Base
-from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaRelayLabel, PoeSample, KeaPrefix, Site, UplinkTrafficSample
+from app.models import Device, InterfaceUsageDay, KeaLeaseRecord, KeaRelayLabel, PoeSample, Unit, UnitContact, KeaPrefix, Site, UplinkTrafficSample
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -90,6 +90,23 @@ async def _load(session: AsyncSession) -> None:
             session.add(PoeSample(device_id=device.id, sampled_at=now - timedelta(minutes=5 * n),
                                   watts=watts * (2 if n == 6 else 1), ports=ports, ports_powered=powered, ports_fault=fault))
     session.add(PoeSample(device_id=down.id, sampled_at=now - timedelta(days=2), watts=50.0, ports=24, ports_powered=5, ports_fault=0))
+
+    # Units: three at Essex (one of them gone from NetBox), two at NYCHA. Unit 101 has two
+    # contacts; the property manager's number is on a unit at each site.
+    def unit(tenant_id, site, code, label, **extra):
+        return Unit(netbox_tenant_id=tenant_id, site_id=site.id, name=f"{site.name}.{code}.Unit{label}", unit=label,
+                    group_name=f"{site.name}.{code}", building_code=code, **extra)
+    u101 = unit(1, essex, "001", "101", description="EssexUnit101", building_name="12 Essex St")
+    u102, u9 = unit(2, essex, "001", "102"), unit(3, essex, "001", "9")
+    gone = unit(4, essex, "002", "201", removed_at=now)
+    n101 = unit(5, nycha, "001", "101")
+    session.add_all([u101, u102, u9, gone, n101])
+    await session.flush()
+    session.add_all([
+        UnitContact(unit_id=u101.id, name="Maria Lopez", phone="19545550142", email="maria@example.com", confirmed_at=now),
+        UnitContact(unit_id=u101.id, name="Property Manager", phone="12125550100", confirmed_at=now - timedelta(days=30)),
+        UnitContact(unit_id=n101.id, name="Property Manager", phone="12125550100", confirmed_at=now - timedelta(days=2)),
+    ])
 
     # Two LTE boxes: the first used 3 GB this month and 5 GB last month, the second 1 GB this
     # month; WireGuard bytes ride on top of LTE and must not be counted twice

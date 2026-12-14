@@ -57,6 +57,10 @@ DEFAULT_SETTINGS = {
     "health_ping_interval_oob": "120",
     "health_ping_interval_other": "120",
     # NetBox Integration settings
+    "justcall_enabled": "false",       # copy the phone system's call log (Calls page)
+    "justcall_api_key": "",            # encrypted
+    "justcall_api_secret": "",         # encrypted
+    "justcall_sync_interval": "5",     # minutes
     "netbox_enabled": "false",
     # JSON object: NetBox role name → rosctl role (router|switch|ap|cpe|other); overrides the built-in substring match
     "netbox_role_map": "{}",
@@ -130,6 +134,10 @@ class SettingsResponse(BaseModel):
     health_ping_interval_oob: str
     health_ping_interval_other: str
     # NetBox settings
+    justcall_enabled: bool
+    justcall_api_key_set: bool      # the key and secret themselves are never returned
+    justcall_api_secret_set: bool
+    justcall_sync_interval: str
     netbox_enabled: bool
     netbox_role_map: str  # JSON object, see DEFAULT_SETTINGS
     netbox_url: str
@@ -185,6 +193,10 @@ class SettingsUpdate(BaseModel):
     health_ping_interval_oob: str | None = None
     health_ping_interval_other: str | None = None
     # NetBox settings
+    justcall_enabled: bool | None = None
+    justcall_api_key: str | None = Field(None, max_length=200)
+    justcall_api_secret: str | None = Field(None, max_length=200)
+    justcall_sync_interval: str | None = Field(None, max_length=5)
     netbox_enabled: bool | None = None
     netbox_role_map: str | None = Field(None, max_length=10000)
     netbox_url: str | None = None
@@ -264,6 +276,10 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         health_ping_interval_cpe=g("health_ping_interval_cpe"),
         health_ping_interval_oob=g("health_ping_interval_oob"),
         health_ping_interval_other=g("health_ping_interval_other"),
+        justcall_enabled=g("justcall_enabled") == "true",
+        justcall_api_key_set=bool(g("justcall_api_key")),
+        justcall_api_secret_set=bool(g("justcall_api_secret")),
+        justcall_sync_interval=g("justcall_sync_interval"),
         netbox_enabled=g("netbox_enabled") == "true",
         netbox_role_map=g("netbox_role_map") or "{}",
         netbox_url=g("netbox_url"),
@@ -405,6 +421,16 @@ async def update_settings(
         value = getattr(data, f"health_ping_interval_{role}")
         if value is not None and value.strip().isdigit():
             await set_setting(db, f"health_ping_interval_{role}", str(max(30, int(value.strip()))))
+
+    # JustCall (phone system): an empty key or secret clears it
+    if data.justcall_enabled is not None:
+        await set_setting(db, "justcall_enabled", "true" if data.justcall_enabled else "false")
+    for field in ("justcall_api_key", "justcall_api_secret"):
+        value = getattr(data, field)
+        if value is not None:
+            await set_setting(db, field, encrypt_credential(value.strip()) if value.strip() else "")
+    if data.justcall_sync_interval is not None and data.justcall_sync_interval.strip().isdigit():
+        await set_setting(db, "justcall_sync_interval", str(min(1440, max(1, int(data.justcall_sync_interval.strip())))))
 
     # NetBox settings
     if data.netbox_enabled is not None:
@@ -563,6 +589,34 @@ class NetBoxFetchResponse(BaseModel):
     updated: int = 0
     unchanged: int = 0
     total: int = 0
+
+
+class JustCallStatus(BaseModel):
+    success: bool
+    message: str
+    last_sync: datetime | None = None
+
+
+@router.post("/justcall/test", response_model=JustCallStatus)
+async def test_justcall_connection(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Check the saved JustCall key and secret by reading the call log."""
+    from app.core.calls_sync import justcall_scheduler
+    from app.core.justcall import JustCallClient, JustCallError
+    key, secret = await get_setting(db, "justcall_api_key", ""), await get_setting(db, "justcall_api_secret", "")
+    if not key or not secret:
+        return JustCallStatus(success=False, message="JustCall API key and secret are not both saved")
+    try:
+        client = JustCallClient(decrypt_credential(key), decrypt_credential(secret))
+    except Exception:
+        return JustCallStatus(success=False, message="The stored JustCall credentials cannot be decrypted. Re-enter them and save.")
+    try:
+        total = await client.test()
+    except JustCallError as error:
+        return JustCallStatus(success=False, message=str(error), last_sync=justcall_scheduler.last_sync)
+    return JustCallStatus(success=True, message=f"Connected. JustCall holds {total:,} calls.", last_sync=justcall_scheduler.last_sync)
 
 
 @router.post("/netbox/test", response_model=NetBoxTestResponse)

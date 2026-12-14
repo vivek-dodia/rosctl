@@ -13,6 +13,7 @@ import {
   Server,
   Loader2,
   ArrowRight,
+  Users,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -300,6 +301,25 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
                       <span>See all {results.lease_total.toLocaleString()} matching leases</span>
                     </CommandItem>
                   )}
+                </CommandGroup>
+              </>
+            )}
+
+            {results && results.units.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Customers">
+                  {results.units.map((unit) => (
+                    <CommandItem key={unit.id} value={`${SERVER_RESULT}unit-${unit.id}`} onSelect={() => goTo(`/customers/${unit.id}`)}>
+                      <Users className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <span className="font-medium truncate">Unit {unit.unit} <span className="text-muted-foreground font-normal">· {unit.site_name}</span></span>
+                        <span className="text-xs text-muted-foreground/60 truncate">
+                          {[unit.contact_name, unit.contact_phone].filter(Boolean).join(" • ") || unit.name}
+                        </span>
+                      </div>
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               </>
             )}

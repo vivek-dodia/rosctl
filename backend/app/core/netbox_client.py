@@ -313,6 +313,27 @@ class NetBoxClient:
             logger.exception(f"Failed to fetch {path} from NetBox")
         return rows
 
+    async def fetch_rows(self, path: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]] | None:
+        """Every row of a NetBox list endpoint as raw JSON, or None when any page failed
+        (unlike `_fetch_paged`, which returns what it got so far)."""
+        rows: list[dict[str, Any]] = []
+        query = {"limit": 200, "offset": 0, **(params or {})}
+        try:
+            async with httpx.AsyncClient(timeout=30.0, verify=True) as client:
+                while True:
+                    response = await client.get(f"{self.base_url}{path}", headers=self.headers, params=query)
+                    if response.status_code != 200:
+                        logger.error(f"NetBox API error for {path}: HTTP {response.status_code}")
+                        return None
+                    data = response.json()
+                    rows.extend(data.get("results", []))
+                    if not data.get("next"):
+                        return rows
+                    query["offset"] += query["limit"]
+        except Exception:
+            logger.exception(f"Failed to fetch {path} from NetBox")
+            return None
+
     async def fetch_prefix_roles(self) -> list[NetBoxDeviceRole]:
         """IPAM prefix/VLAN roles (/api/ipam/roles/); same shape as device roles for the UI."""
         return [
