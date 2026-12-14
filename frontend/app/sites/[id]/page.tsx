@@ -10,7 +10,8 @@ import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tile, UtilizationBar } from "@/components/kea/shared"
-import { api, type SiteDevice, type SiteOverview } from "@/lib/api"
+import { api, type SiteDevice, type SiteOverview, type Unit } from "@/lib/api"
+import { UnitsTable } from "@/components/customers/units-table"
 import { formatBps } from "@/lib/router-view"
 import { cn } from "@/lib/utils"
 
@@ -34,9 +35,13 @@ export default function SitePage() {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [units, setUnits] = useState<{ units: Unit[]; total: number; with_contact: number } | null>(null)
+
   const load = useCallback(async () => {
     try {
       setError(null)
+      // Units are a second request so a problem there cannot hide the rest of the page
+      api.getUnits({ site_id: id, limit: 500 }).then(setUnits).catch(() => setUnits(null))
       setData(await api.getSiteOverview(id))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load the site")
@@ -154,6 +159,21 @@ export default function SitePage() {
                     </Table>
                   )}
                 </div>
+
+                {units && units.total > 0 && (
+                  <div className="bg-card rounded-lg border border-border overflow-hidden">
+                    <div className="p-4 border-b border-border flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-medium">
+                        Units ({units.total.toLocaleString()})
+                        <span className="text-muted-foreground font-normal"> · {units.with_contact.toLocaleString()} with a contact</span>
+                      </h3>
+                      <Link href={`/customers?site=${site.id}`} className="text-sm text-muted-foreground hover:text-foreground hover:underline">Open in Customers</Link>
+                    </div>
+                    <div className="max-h-[420px] overflow-y-auto">
+                      <UnitsTable units={units.units} showSite={false} />
+                    </div>
+                  </div>
+                )}
 
                 <div className="bg-card rounded-lg border border-border overflow-hidden">
                   <div className="p-4 border-b border-border flex items-center gap-2"><Network className="h-4 w-4 text-muted-foreground" /><h3 className="text-sm font-medium">DHCP prefixes ({data.prefixes.length})</h3></div>

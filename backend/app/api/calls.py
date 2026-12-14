@@ -1,0 +1,237 @@
+"""Calls: the phone system's call log, and which unit each call was with."""
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select, update
+
+from app.api.deps import DB, CurrentAdmin, CurrentUser, require_write_permission
+from app.core.calls_sync import justcall_scheduler, rematch_calls, units_by_number
+from app.core.justcall import JustCallError
+from app.core.kea_search import like_pattern
+from app.core.units import format_phone
+from app.models import User
+from app.models.call import Call
+from app.models.site import Site
+from app.models.unit import Unit, UnitContact
+
+router = APIRouter()
+
+CustomerEditor = Annotated[User | None, Depends(require_write_permission("customers:write"))]
+
+
+class CallUnit(BaseModel):
+    id: int
+    unit: str
+    name: str
+    site_id: int
+    site_name: str
+    reason: str | None = None    # on a candidate: "note" (the agent's note names the unit) or "number"
+
+
+class CallResponse(BaseModel):
+    id: int
+    direction: str                      # incoming | outgoing
+    call_type: str                      # answered, missed, voicemail, abandoned
+    contact_number: str | None = None   # digits
+    contact_number_display: str | None = None
+    contact_name: str | None = None     # the name saved in JustCall, if any
+    line_name: str | None = None
+    agent_name: str | None = None
+    started_at: datetime
+    duration_seconds: int
+    talk_seconds: int
+    disposition: str | None = None
+    notes: str | None = None
+    recording_url: str | None = None
+    voicemail_text: str | None = None
+    summary: str | None = None
+    transcript: str | None = None
+    sentiment: str | None = None
+    unit: CallUnit | None = None
+    match_source: str | None = None     # auto | manual
+    ignored: bool = False
+    candidates: list[CallUnit] = []     # for a call without a unit: units named in its notes, then units its number is recorded at
+
+
+class CallList(BaseModel):
+    calls: list[CallResponse]
+    total: int            # matching the filters
+    needs_unit: int       # across everything: calls with no unit that were not set aside
+    suggested: int        # of those, how many have a unit suggested by the agent's notes
+    last_sync: datetime | None = None
+    sync_error: str | None = None
+
+
+class AssignBody(BaseModel):
+    unit_id: int | None = None                        # None takes the unit off the call
+    contact_name: str | None = Field(None, max_length=150)
+    remember_number: bool = True                      # save the number on the unit so later calls match
+
+
+class IgnoreBody(BaseModel):
+    ignored: bool
+
+
+async def _units(db, unit_ids: set[int]) -> dict[int, CallUnit]:
+    if not unit_ids:
+        return {}
+    rows = (await db.execute(select(Unit, Site.name).join(Site, Site.id == Unit.site_id).where(Unit.id.in_(unit_ids)))).all()
+    return {u.id: CallUnit(id=u.id, unit=u.unit, name=u.name, site_id=u.site_id, site_name=site) for u, site in rows}
+
+
+async def _responses(db, calls: list[Call]) -> list[CallResponse]:
+    waiting = {c.contact_number for c in calls if c.unit_id is None and c.contact_number}
+    by_number = await units_by_number(db, waiting)
+    suggested = {c.id: c.suggested_unit_id for c in calls if c.unit_id is None and c.suggested_unit_id}
+    units = await _units(
+        db, {c.unit_id for c in calls if c.unit_id} | {i for ids in by_number.values() for i in ids} | set(suggested.values())
+    )
+    out = []
+    for c in calls:
+        candidates = []
+        if c.unit_id is None:
+            from_note = [suggested[c.id]] if suggested.get(c.id) in units else []
+            from_number = [i for i in by_number.get(c.contact_number or "", []) if i in units and i not in from_note]
+            candidates = [units[i].model_copy(update={"reason": "note"}) for i in from_note]
+            candidates += [units[i].model_copy(update={"reason": "number"}) for i in from_number]
+        out.append(CallResponse(
+            id=c.id, direction=c.direction, call_type=c.call_type, contact_number=c.contact_number,
+            contact_number_display=format_phone(c.contact_number), contact_name=c.contact_name, line_name=c.line_name,
+            agent_name=c.agent_name, started_at=c.started_at, duration_seconds=c.duration_seconds, talk_seconds=c.talk_seconds,
+            disposition=c.disposition, notes=c.notes, recording_url=c.recording_url, voicemail_text=c.voicemail_text,
+            summary=c.summary, transcript=c.transcript, sentiment=c.sentiment, unit=units.get(c.unit_id) if c.unit_id else None,
+            match_source=c.match_source, ignored=c.ignored, candidates=candidates,
+        ))
+    return out
+
+
+NEEDS_UNIT = (Call.unit_id.is_(None), Call.ignored.is_(False))
+
+
+@router.get("/calls", response_model=CallList)
+async def list_calls(
+    db: DB, current_user: CurrentUser,
+    state: str = Query("all", pattern="^(all|needs_unit|suggested|matched|ignored)$"),
+    direction: str | None = Query(None, pattern="^(incoming|outgoing)$"),
+    unit_id: int | None = Query(None),
+    days: int | None = Query(None, ge=1, le=365, description="Only calls from the last N days"),
+    search: str | None = Query(None, max_length=100),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """The call log, newest first."""
+    conditions = []
+    if state == "needs_unit":
+        conditions += NEEDS_UNIT
+    elif state == "suggested":
+        conditions += [*NEEDS_UNIT, Call.suggested_unit_id.isnot(None)]
+    elif state == "matched":
+        conditions.append(Call.unit_id.isnot(None))
+    elif state == "ignored":
+        conditions.append(Call.ignored.is_(True))
+    if direction:
+        conditions.append(Call.direction == direction)
+    if unit_id is not None:
+        conditions.append(Call.unit_id == unit_id)
+    if days:
+        conditions.append(Call.started_at >= datetime.now(timezone.utc) - timedelta(days=days))
+    for word in (search or "").split():
+        like = like_pattern(word)
+        digits = re.sub(r"\D", "", word)
+        match = [
+            Call.contact_name.ilike(like, escape="\\"), Call.agent_name.ilike(like, escape="\\"), Call.notes.ilike(like, escape="\\"),
+            Call.disposition.ilike(like, escape="\\"), Call.line_name.ilike(like, escape="\\"),
+            Call.unit_id.in_(select(Unit.id).join(Site, Site.id == Unit.site_id).where(or_(
+                Unit.name.ilike(like, escape="\\"), Unit.unit.ilike(like, escape="\\"), Site.name.ilike(like, escape="\\"),
+            ))),
+        ]
+        if len(digits) >= 3 and not re.search(r"[A-Za-z]", word):
+            match.append(Call.contact_number.like(f"%{digits}%"))
+        conditions.append(or_(*match))
+    total = (await db.execute(select(func.count(Call.id)).where(*conditions))).scalar_one()
+    needs_unit, suggested = (await db.execute(
+        select(func.count(Call.id), func.count(Call.suggested_unit_id)).where(*NEEDS_UNIT)
+    )).one()
+    rows = (await db.execute(
+        select(Call).where(*conditions).order_by(Call.started_at.desc(), Call.id.desc()).offset(skip).limit(limit)
+    )).scalars().all()
+    return CallList(
+        calls=await _responses(db, list(rows)), total=total, needs_unit=needs_unit, suggested=suggested,
+        last_sync=justcall_scheduler.last_sync, sync_error=justcall_scheduler.last_error,
+    )
+
+
+@router.post("/calls/sync")
+async def sync_calls_now(current_user: CurrentAdmin):
+    """Read JustCall now instead of waiting for the next sync."""
+    try:
+        result = await justcall_scheduler.sync_now()
+    except JustCallError as error:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error))
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="JustCall is not enabled, or its API key and secret are not saved")
+    return result
+
+
+async def _get_call(db, call_id: int) -> Call:
+    call = (await db.execute(select(Call).where(Call.id == call_id))).scalar_one_or_none()
+    if call is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Call not found")
+    return call
+
+
+@router.post("/calls/{call_id}/assign", response_model=CallResponse)
+async def assign_call(call_id: int, body: AssignBody, db: DB, current_user: CustomerEditor):
+    """
+    Say which unit a call was with. With `remember_number` the number is saved on the unit (or
+    confirmed again if it is already there), and the other calls from it that were still waiting
+    follow. `unit_id: null` takes the unit off this call only.
+    """
+    call = await _get_call(db, call_id)
+    if body.unit_id is None:
+        call.unit_id, call.match_source = None, None
+        await db.commit()
+        return (await _responses(db, [call]))[0]
+    unit = (await db.execute(select(Unit).where(Unit.id == body.unit_id))).scalar_one_or_none()
+    if unit is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unit not found")
+    call.unit_id, call.match_source, call.ignored = unit.id, "manual", False
+    name = (body.contact_name or "").strip() or None
+    if body.remember_number and call.contact_number:
+        contact = (await db.execute(
+            select(UnitContact).where(UnitContact.unit_id == unit.id, UnitContact.phone == call.contact_number)
+        )).scalars().first()
+        if contact is None:
+            db.add(UnitContact(unit_id=unit.id, name=name or call.contact_name, phone=call.contact_number, source="call"))
+        else:
+            contact.name, contact.confirmed_at = name or contact.name, datetime.now(timezone.utc)
+        await db.flush()
+        await rematch_calls(db, {call.contact_number})
+    await db.commit()
+    await db.refresh(call)
+    return (await _responses(db, [call]))[0]
+
+
+@router.post("/calls/{call_id}/ignore", response_model=CallResponse)
+async def ignore_call(call_id: int, body: IgnoreBody, db: DB, current_user: CustomerEditor):
+    """
+    Set a call aside as not a customer's (a vendor, a wrong number), with every other call from
+    the same number that has no unit; later calls from the number are set aside as they arrive.
+    """
+    call = await _get_call(db, call_id)
+    call.ignored = body.ignored
+    if body.ignored:
+        call.unit_id, call.match_source = None, None
+    if call.contact_number:
+        await db.execute(
+            update(Call).where(Call.contact_number == call.contact_number, Call.unit_id.is_(None)).values(ignored=body.ignored)
+        )
+    if not body.ignored:
+        await db.flush()
+        await rematch_calls(db, {call.contact_number} if call.contact_number else set())
+    await db.commit()
+    await db.refresh(call)
+    return (await _responses(db, [call]))[0]

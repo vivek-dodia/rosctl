@@ -1,5 +1,6 @@
 "use client"
 
+import { JustCallSettings } from "@/components/settings/justcall-settings"
 import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -1258,6 +1259,8 @@ export default function SettingsPage() {
                 </div>
               ))}
             </div>}
+
+            {canManageUsers && <JustCallSettings />}
 
             {/* NetBox Integration Section */}
             {canManageUsers && <div className="space-y-4">

@@ -335,6 +335,17 @@ class NetBoxScheduler:
 
                 await session.commit()
 
+                # Units (NetBox tenants). Its own commit: a problem here must not undo the device sync
+                try:
+                    from app.core.units_sync import sync_units
+                    units = await sync_units(session, client)
+                    await session.commit()
+                    if units is not None:
+                        result["units"] = units
+                except Exception:  # noqa: BLE001
+                    await session.rollback()
+                    logger.exception("Unit sync failed")
+
                 self._last_sync = datetime.now(timezone.utc)
                 result["success"] = True
                 result["cleaned_up"] = cleaned_up

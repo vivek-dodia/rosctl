@@ -1,0 +1,58 @@
+"""JustCall rows as rosctl stores them (core/justcall.py), and unit names found in agents' notes."""
+from datetime import datetime, timezone
+
+from app.core.justcall import parse_call
+from app.core.units import account_key, units_named_in
+
+ROW = {
+    "id": 9001, "call_sid": "CA123", "contact_number": "19545550142", "contact_name": "", "justcall_number": "13055550100",
+    "justcall_line_name": "Support", "agent_name": "Agent One", "call_date": "2026-12-14", "call_time": "20:29:21",
+    "call_user_date": "2026-12-14", "call_user_time": "15:29:21",
+    "call_info": {"direction": "Incoming", "type": "Answered", "disposition": "Issue Resolved", "notes": " FedSunriseUnit101 slow wifi ",
+                  "recording": "https://example.com/r.mp3", "voicemail_transcription": ""},
+    "call_duration": {"total_duration": 75, "conversation_time": 60},
+    "justcall_ai": {"call_summary": "", "customer_sentiment": "", "call_score": 0},
+}
+
+
+def test_parse_call_reads_the_fields_rosctl_keeps():
+    call = parse_call(ROW)
+    assert call["justcall_id"] == 9001 and call["direction"] == "incoming" and call["call_type"] == "answered"
+    assert call["started_at"] == datetime(2026, 12, 14, 20, 29, 21, tzinfo=timezone.utc)     # the UTC pair, not the user's
+    assert (call["contact_number"], call["justcall_number"]) == ("19545550142", "13055550100")
+    assert (call["duration_seconds"], call["talk_seconds"]) == (75, 60)
+    assert call["notes"] == "FedSunriseUnit101 slow wifi" and call["disposition"] == "Issue Resolved"
+    assert call["contact_name"] is None and call["summary"] is None and call["transcript"] is None and call["voicemail_text"] is None
+
+
+def test_parse_call_outgoing_and_ai_fields():
+    row = {**ROW, "contact_name": "Maria Lopez", "call_info": {"direction": "Outgoing", "type": "unanswered"},
+           "justcall_ai": {"call_summary": "Asked about wifi.", "customer_sentiment": "Positive",
+                           "call_transcription": [{"speaker": "Agent", "sentence": "Hello"}, {"speaker": "Customer", "sentence": "Hi"}, {"sentence": ""}]}}
+    call = parse_call(row)
+    assert (call["direction"], call["call_type"], call["contact_name"]) == ("outgoing", "unanswered", "Maria Lopez")
+    assert call["summary"] == "Asked about wifi." and call["sentiment"] == "Positive"
+    assert call["transcript"] == "Agent: Hello\nCustomer: Hi"
+    assert parse_call({**ROW, "justcall_ai": {"call_transcription": "plain text"}})["transcript"] == "plain text"
+
+
+def test_parse_call_tolerates_missing_and_odd_values():
+    assert parse_call({}) is None
+    assert parse_call({**ROW, "call_date": "not a date"}) is None
+    bare = parse_call({"id": "7", "call_date": "2026-01-02", "call_time": "03:04:05"})
+    assert bare["justcall_id"] == 7 and bare["direction"] == "outgoing" and bare["call_type"] == "unknown"
+    assert bare["contact_number"] is None and bare["duration_seconds"] == 0
+    assert parse_call({**ROW, "contact_name": "+ 13056201074"})["contact_name"] is None     # JustCall puts the number where a name is missing
+    assert parse_call({**ROW, "contact_number": "anonymous"})["contact_number"] is None
+
+
+ACCOUNTS = {account_key("FedSunriseUnit101"): 1, account_key("FedSunriseUnit10"): 2, account_key("FindlayUnit410"): 3}
+
+
+def test_units_named_in_notes():
+    assert units_named_in("#5088 FindlayUnit410 - Opt in for free internet service", ACCOUNTS) == [3]
+    assert units_named_in("fedsunriseunit101: router offline", ACCOUNTS) == [1]
+    assert units_named_in("FedSunrise Unit 101, also FindlayUnit410", ACCOUNTS) == [3, 1]
+    assert units_named_in("FedSunriseUnit10 ok", ACCOUNTS) == [2]              # not unit 101
+    assert units_named_in("FedSunriseUnit1012", ACCOUNTS) == []                # nor a longer number
+    assert units_named_in("unit 101", ACCOUNTS) == [] and units_named_in(None, ACCOUNTS) == [] and units_named_in("", ACCOUNTS) == []
