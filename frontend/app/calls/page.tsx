@@ -365,6 +365,7 @@ function CallsContent() {
         start={ticketing}
         onClose={() => setTicketing(null)}
         onCreated={(t) => { setTicketing(null); setNotice(`Opened ticket ${t.identifier}: ${t.title}`); load() }}
+        onLinked={(t) => { setTicketing(null); setNotice(`Added the call to ticket ${t.identifier}: ${t.title}`); load() }}
       />
     </div>
   )
