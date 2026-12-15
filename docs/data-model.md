@@ -181,6 +181,22 @@ One row per access point per WiFi collector run (every `wifi_collect_interval` m
 
 `devices.interface_macs` (JSON list of upper-case MACs from `/interface`) is refreshed by the device-info fetch and by the WiFi collector, so option-82 remote-ids and registration-table entries can be mapped back to the switch or AP they came from.
 
+## units
+
+One apartment or suite, copied from a NetBox tenant ([conventions](customers-calls-tickets.md#units-come-from-netbox)): `netbox_tenant_id` (unique), `site_id` (FK `sites`, CASCADE), `name` (`000027.001.Unit101`), `unit` (`101`), `description` (the account name agents use), `group_name`, `building_code`, `building_name`, `removed_at` (set when the tenant is gone from NetBox; the row is kept), `created_at`, `updated_at`.
+
+## unit_contacts
+
+People reachable at a unit; kept in rosctl only. `unit_id` (FK `units`, CASCADE), `name`, `phone` (digits only, indexed), `email`, `notes`, `source` (`manual`, `call`, `splynx`), `confirmed_at`, `created_at`. The same phone may be on several units.
+
+## calls
+
+One call copied from JustCall. From JustCall, overwritten on each sync: `justcall_id` (unique), `call_sid`, `direction` (`incoming`, `outgoing`), `call_type` (`answered`, `missed`, `voicemail`, `abandoned`, …), `contact_number` (digits), `contact_name`, `justcall_number`, `line_name`, `agent_name`, `started_at`, `duration_seconds`, `talk_seconds`, `disposition`, `notes`, `recording_url`, `voicemail_text`, `summary`, `transcript`, `sentiment`. Owned by rosctl: `unit_id` (FK `units`, SET NULL), `match_source` (`auto`, `manual`), `suggested_unit_id` (the one unit the notes name), `noted_account` (an account the notes name that has no unit), `ignored` (set aside), `ticket_id` (FK `tickets`, SET NULL). Indexes on `started_at`, `contact_number`, `unit_id`, `noted_account`, `ticket_id`.
+
+## tickets
+
+rosctl's side of a task stored in Vikunja. A copy of the task for listing and search: `vikunja_task_id` (unique), `identifier` (`TKT-12`), `title`, `done`, `priority` (1 low … 4 urgent), `opened_at`, `updated_at`, `closed_at`. Known only to rosctl: `unit_id` (FK `units`, SET NULL), `contact_number`, `contact_name`, `assignee_id` and `created_by_id` (FK `users`, SET NULL). The details and comments are not stored here; they are read from Vikunja when a ticket is opened.
+
 ## users
 
 `id`, `uuid`, `username` (unique), `email` (unique), `password_hash` (bcrypt), `role` (`superuser`, `admin`, `viewer`), `is_active`, `permission_set_id` (FK), `password_changed_at`, `created_at`, `updated_at`.
@@ -193,7 +209,7 @@ Tokens issued before `password_changed_at` are rejected by the REST auth depende
 
 Seeded sets: **Superuser** (all actions) and **CX Tech** (`bridge-ports:write`, `interfaces:write`).
 
-The action catalog lives in `backend/app/core/permissions.py`: one `<section>:write` action per RouterOS section (for example `vlans:write`, `bridge-ports:write`, `ip-firewall:write`, `vpn-wireguard:write`), plus `terminal`, `backup:create`, `backup:delete`, `backup:download`, `backup:github`, `system-reboot`, `device:edit`, `device:delete`. Which of these the backend actually checks is listed in [Security](security.md#what-is-enforced-server-side).
+The action catalog lives in `backend/app/core/permissions.py`: one `<section>:write` action per RouterOS section (for example `vlans:write`, `bridge-ports:write`, `ip-firewall:write`, `vpn-wireguard:write`), plus `terminal`, `backup:create`, `backup:delete`, `backup:download`, `backup:github`, `system-reboot`, `device:edit`, `device:delete`, and for the support pages `customers:write` (unit contacts, assigning calls) and `tickets:write` (open, edit, assign, comment on and close tickets). Which of these the backend actually checks is listed in [Security](security.md#what-is-enforced-server-side).
 
 ## system_settings
 
@@ -220,6 +236,9 @@ Key/value store (`key` unique, `value` varchar(500)). Defaults from `api/setting
 | `netbox_default_api_credential_id`, `netbox_default_ssh_credential_id` | `""` | Empty = fall back to the credential set named **admin** of that type (SSH first tries the set named like the chosen API set), or the only saved set of that type |
 | `netbox_default_snmp_enabled` | `false` | |
 | `netbox_default_terminal_enabled` | `true` | |
+| `justcall_enabled`, `justcall_api_key`, `justcall_api_secret` | off | Copy the JustCall call log; key and secret encrypted and never returned by the API |
+| `justcall_sync_interval` | `5` | minutes (1 to 1440) |
+| `vikunja_enabled`, `vikunja_url`, `vikunja_api_token`, `vikunja_project_id` | off | Tickets: the address the backend reaches Vikunja at, the API token (encrypted, never returned) and the number of the project that holds the tickets |
 | `kea_enabled`, `kea_url` | off, `""` | Kea Control Agent base URL |
 | `kea_username`, `kea_password` | `""` | Optional HTTP Basic auth for the Control Agent; password encrypted |
 | `kea_sync_interval` | `15` | minutes |

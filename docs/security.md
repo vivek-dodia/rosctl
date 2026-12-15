@@ -4,7 +4,7 @@ What protects what, how it is implemented, and where the current implementation 
 
 ## Credential encryption
 
-Device API/SSH passwords, SNMP communities, the GitHub token and the NetBox token are encrypted at rest with Fernet (`cryptography`). The key is `sha256(SECRET_KEY)`, derived once and cached.
+Device API/SSH passwords, SNMP communities, the GitHub token, the NetBox token, the JustCall API key and secret and the Vikunja API token are encrypted at rest with Fernet (`cryptography`). The key is `sha256(SECRET_KEY)`, derived once and cached.
 
 Consequence: **rotating `SECRET_KEY` makes every stored secret undecryptable.** Re-enter device credentials and integration tokens after a rotation. `SECRET_KEY` also signs JWTs, so a rotation logs everyone out.
 
@@ -37,6 +37,8 @@ Three roles (`superuser`, `admin`, `viewer`) plus optional permission sets with 
 | Non-viewer | agent terminal WebSocket |
 | The resource's `*:write` action | `/resource` and staging a change (see below) |
 | Device staging flag | `/resource` answers 409 while `staging_enabled` is set on the device, for every role |
+| `customers:write` | unit contacts, assigning a call to a unit, setting a number aside |
+| `tickets:write` | opening, editing, commenting on and closing tickets, linking a call to a ticket |
 | Role `admin`+ | agent relay (`/agent/ws/status`, `/agent/ws/send`), `POST /mac-vendor/update` |
 | Device token | `/agent/poll`, `/agent/heartbeat`, `/agent/response` |
 | Any authenticated user | `/command` (read-only), RoMON discover, MAC vendor lookups, the permission catalog, reading everything |

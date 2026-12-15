@@ -238,6 +238,38 @@ The last two helper endpoints and the heartbeat/response endpoints have no authe
 | GET | `/kea/sites/{name}/history` | U | Same shape as the prefix history, summed over the site's leaf prefixes |
 | GET | `/kea/sites/{name}/leases` | U | Same shape and filters as the prefix lease list, across every prefix of the site |
 
+## Customers, calls and tickets
+
+Background in [Customers, Calls and Tickets](customers-calls-tickets.md).
+
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/units` | U | Units, paginated. `search` (unit, NetBox name, description, building, site, contact name / email / phone digits), `site_id`, `building`, `contact=with\|without`, `include_removed` → `{units:[{…, contact_count, contact_name, contact_phone, last_call_at, call_count}], total, with_contact}` |
+| GET | `/units/sites` | U | Sites that have units, each with `buildings:[{code, name, units}]` |
+| GET | `/units/lookup?phone=` | U | The units a phone number is recorded at |
+| POST | `/units/sync` | A | Read units from NetBox now |
+| GET | `/units/{id}` | U | One unit with its contacts |
+| POST | `/units/{id}/contacts` | P(`customers:write`) | Add a contact; the same phone on the unit is confirmed again instead of duplicated. Waiting calls from the number are re-matched |
+| PUT/DELETE | `/unit-contacts/{id}` | P(`customers:write`) | Edit / delete a contact |
+| GET | `/calls` | U | Calls, newest first. `state=all\|needs_unit\|suggested\|matched\|ignored`, `direction`, `unit_id`, `days`, `search` → `{calls:[{…, unit, candidates:[{…, reason: note\|number}], noted_account, ticket}], total, needs_unit, suggested, last_sync, sync_error}` |
+| GET | `/calls/callers` | U | Calls still needing a unit, rolled up per number (`sort=calls\|recent`, `suggested`, `search`) |
+| GET | `/calls/stats?days=&site_id=` | U | Calls, incoming, answered, missed, voicemails, and numbers / calls waiting for a unit |
+| GET | `/calls/missing-units` | U | Accounts named in notes of waiting calls that have no unit, grouped by property |
+| POST | `/calls/sync` | A | Read JustCall now |
+| POST | `/calls/{id}/assign` | P(`customers:write`) | `{unit_id\|null, contact_name?, remember_number?, whole_number?}`. `remember_number` saves the number on the unit and matches the number's other waiting calls |
+| POST | `/calls/{id}/ignore` | P(`customers:write`) | `{ignored}` sets aside (or restores) every unmatched call from the number |
+| POST | `/calls/{id}/ticket` | P(`tickets:write`) | `{ticket_id\|null}` adds the call to an existing ticket or takes it off; a ticket without a unit or caller takes them from the call |
+| GET | `/tickets` | U | `state=open\|closed\|all`, `assignee=me\|none\|<user id>`, `unit_id`, `search` (title, ticket number, caller, unit) → `{tickets:[…], total, open, mine, unassigned, enabled, last_sync, sync_error}`. `enabled` is false until Vikunja is set up |
+| GET | `/tickets/assignees` | U | Active users a ticket can be given to |
+| POST | `/tickets` | P(`tickets:write`) | `{title, details?, priority 1-4, unit_id?, call_id?, assignee_id?, contact_number?, contact_name?}`. With `call_id` the call is linked and its unit and caller are the defaults; 409 when the call already has a ticket or Vikunja is not set up |
+| GET | `/tickets/{id}` | U | The ticket with `details`, `comments`, `linked_calls` and `vikunja_url`, read from Vikunja (which refreshes rosctl's copy); 404 and the row is dropped when the task was deleted in Vikunja |
+| PUT | `/tickets/{id}` | P(`tickets:write`) | Only the fields sent change: `title`, `details`, `priority`, `done` go to Vikunja; `unit_id`, `assignee_id` (both nullable), `contact_number`, `contact_name` are kept in rosctl |
+| POST | `/tickets/{id}/comments` | P(`tickets:write`) | `{text, close?}` adds a comment under the caller's username, optionally closing the ticket |
+| POST | `/tickets/sync` | A | Re-read every ticket from Vikunja |
+| POST | `/settings/justcall/test`, `/settings/vikunja/test` | A | Check the saved credentials → `{success, message, last_sync}` |
+
+Vikunja errors surface as 502 with a message that is safe to show. `GET /search` also returns `units` and, for a query that is mostly digits, `callers` from the call log.
+
 ## Other
 
 | Method | Path | Auth | Purpose |
