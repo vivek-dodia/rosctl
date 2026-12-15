@@ -181,7 +181,20 @@ export default function TicketPage() {
                     {ticket.linked_calls.length > 0 && (
                       <div className="bg-card rounded-lg border border-border overflow-hidden">
                         <div className="p-4 border-b border-border"><h3 className="text-sm font-medium">Calls ({ticket.linked_calls.length})</h3></div>
-                        <CallsTable calls={ticket.linked_calls} showUnit={false} showTicket={false} />
+                        <CallsTable
+                          calls={ticket.linked_calls}
+                          showUnit={false}
+                          showTicket={false}
+                          expandAll
+                          onUnlink={canEdit ? async (call) => {
+                            try {
+                              await api.setCallTicket(call.id, null)
+                              await load()
+                            } catch (e) {
+                              setNotice(e instanceof Error ? e.message : "Could not remove the call")
+                            }
+                          } : undefined}
+                        />
                       </div>
                     )}
                   </div>

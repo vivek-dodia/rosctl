@@ -29,11 +29,13 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
  * Calls as rows, newest first; a row opens to its notes, voicemail text, summary and transcript.
  * `onAssign` / `onIgnore` are left out where the viewer may not edit, and `showUnit` on a unit's own page.
  */
-export function CallsTable({ calls, showUnit = true, showTicket, onTicket, onAssign, onConfirm, onIgnore, onNumber, names, onSaveNumber }: {
+export function CallsTable({ calls, showUnit = true, showTicket, expandAll, onUnlink, onTicket, onAssign, onConfirm, onIgnore, onNumber, names, onSaveNumber }: {
   calls: Call[]
   showUnit?: boolean
   showTicket?: boolean               // the Ticket column; by default shown when a ticket can be opened or a call has one
-  onTicket?: (call: Call) => void    // open a ticket from this call
+  onTicket?: (call: Call) => void    // open a ticket from this call, or add it to one
+  expandAll?: boolean                // every call's notes and transcript open from the start (a ticket's page)
+  onUnlink?: (call: Call) => void    // on a ticket's page: take the call off the ticket
   onAssign?: (call: Call) => void
   onConfirm?: (call: Call) => void   // accept the call's only candidate
   onNumber?: (number: string) => void // show this number's calls
@@ -43,7 +45,7 @@ export function CallsTable({ calls, showUnit = true, showTicket, onTicket, onAss
 }) {
   const [open, setOpen] = useState<number | null>(null)
   const withTicket = showTicket ?? (onTicket !== undefined || calls.some((c) => c.ticket))
-  const columns = 6 + (showUnit ? 1 : 0) + (withTicket ? 1 : 0)
+  const columns = 6 + (showUnit ? 1 : 0) + (withTicket ? 1 : 0) + (onUnlink ? 1 : 0)
 
   return (
     <Table>
@@ -57,19 +59,20 @@ export function CallsTable({ calls, showUnit = true, showTicket, onTicket, onAss
           <TableHead className="text-right">Length</TableHead>
           {showUnit && <TableHead>Unit</TableHead>}
           {withTicket && <TableHead>Ticket</TableHead>}
+          {onUnlink && <TableHead className="w-20" />}
         </TableRow>
       </TableHeader>
       <TableBody>
         {calls.map((c) => {
           const detail = callHasDetail(c)
-          const isOpen = open === c.id
+          const isOpen = detail && (expandAll ? open !== c.id : open === c.id)
           const when = new Date(c.started_at)
           return (
             <Fragment key={c.id}>
               <TableRow className={cn(c.ignored && "opacity-60")}>
                 <TableCell className="pr-0">
                   {detail && (
-                    <button onClick={() => setOpen(isOpen ? null : c.id)} aria-expanded={isOpen} aria-label={isOpen ? "Hide call details" : "Show call details"} className="text-muted-foreground hover:text-foreground">
+                    <button onClick={() => setOpen(expandAll ? (isOpen ? c.id : null) : isOpen ? null : c.id)} aria-expanded={isOpen} aria-label={isOpen ? "Hide call details" : "Show call details"} className="text-muted-foreground hover:text-foreground">
                       <ChevronRight className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")} />
                     </button>
                   )}
@@ -146,8 +149,13 @@ export function CallsTable({ calls, showUnit = true, showTicket, onTicket, onAss
                         {c.ticket.identifier}
                       </Link>
                     ) : onTicket && !c.ignored ? (
-                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onTicket(c)}>Open ticket</Button>
+                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onTicket(c)} title="Open a ticket from this call, or add the call to an open one">Ticket</Button>
                     ) : null}
+                  </TableCell>
+                )}
+                {onUnlink && (
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onUnlink(c)} title="Take this call off the ticket">Remove</Button>
                   </TableCell>
                 )}
               </TableRow>

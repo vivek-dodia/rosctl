@@ -346,10 +346,17 @@ async def add_comment(ticket_id: int, body: CommentBody, db: DB, current_user: T
 
 @router.post("/calls/{call_id}/ticket", response_model=CallResponse)
 async def set_call_ticket(call_id: int, body: CallTicketBody, db: DB, current_user: TicketEditor):
-    """Add a call to a ticket that already exists, or take it off its ticket."""
+    """
+    Add a call to a ticket that already exists, or take it off its ticket. A ticket that had no
+    unit or caller yet takes them from the call.
+    """
     call = await _get_call(db, call_id)
     if body.ticket_id is not None:
-        await _get_ticket(db, body.ticket_id)
+        ticket = await _get_ticket(db, body.ticket_id)
+        if ticket.unit_id is None and call.unit_id is not None:
+            ticket.unit_id = call.unit_id
+        if ticket.contact_number is None and call.contact_number:
+            ticket.contact_number, ticket.contact_name = call.contact_number, ticket.contact_name or call.contact_name
     call.ticket_id = body.ticket_id
     await db.commit()
     await db.refresh(call)
