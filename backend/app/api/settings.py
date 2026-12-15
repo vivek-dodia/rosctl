@@ -61,6 +61,10 @@ DEFAULT_SETTINGS = {
     "justcall_api_key": "",            # encrypted
     "justcall_api_secret": "",         # encrypted
     "justcall_sync_interval": "5",     # minutes
+    "vikunja_enabled": "false",        # tickets are stored as tasks in Vikunja (Tickets page)
+    "vikunja_url": "",                 # e.g. http://vikunja:3456
+    "vikunja_api_token": "",           # encrypted
+    "vikunja_project_id": "",          # the Vikunja project that holds the tickets
     "netbox_enabled": "false",
     # JSON object: NetBox role name → rosctl role (router|switch|ap|cpe|other); overrides the built-in substring match
     "netbox_role_map": "{}",
@@ -138,6 +142,10 @@ class SettingsResponse(BaseModel):
     justcall_api_key_set: bool      # the key and secret themselves are never returned
     justcall_api_secret_set: bool
     justcall_sync_interval: str
+    vikunja_enabled: bool
+    vikunja_url: str
+    vikunja_api_token_set: bool     # the token itself is never returned
+    vikunja_project_id: str
     netbox_enabled: bool
     netbox_role_map: str  # JSON object, see DEFAULT_SETTINGS
     netbox_url: str
@@ -197,6 +205,10 @@ class SettingsUpdate(BaseModel):
     justcall_api_key: str | None = Field(None, max_length=200)
     justcall_api_secret: str | None = Field(None, max_length=200)
     justcall_sync_interval: str | None = Field(None, max_length=5)
+    vikunja_enabled: bool | None = None
+    vikunja_url: str | None = Field(None, max_length=255)
+    vikunja_api_token: str | None = Field(None, max_length=200)
+    vikunja_project_id: str | None = Field(None, max_length=10)
     netbox_enabled: bool | None = None
     netbox_role_map: str | None = Field(None, max_length=10000)
     netbox_url: str | None = None
@@ -280,6 +292,10 @@ def _build_settings_response(settings: dict[str, str]) -> "SettingsResponse":
         justcall_api_key_set=bool(g("justcall_api_key")),
         justcall_api_secret_set=bool(g("justcall_api_secret")),
         justcall_sync_interval=g("justcall_sync_interval"),
+        vikunja_enabled=g("vikunja_enabled") == "true",
+        vikunja_url=g("vikunja_url"),
+        vikunja_api_token_set=bool(g("vikunja_api_token")),
+        vikunja_project_id=g("vikunja_project_id"),
         netbox_enabled=g("netbox_enabled") == "true",
         netbox_role_map=g("netbox_role_map") or "{}",
         netbox_url=g("netbox_url"),
@@ -431,6 +447,20 @@ async def update_settings(
             await set_setting(db, field, encrypt_credential(value.strip()) if value.strip() else "")
     if data.justcall_sync_interval is not None and data.justcall_sync_interval.strip().isdigit():
         await set_setting(db, "justcall_sync_interval", str(min(1440, max(1, int(data.justcall_sync_interval.strip())))))
+
+    # Vikunja (tickets): an empty token clears it
+    if data.vikunja_enabled is not None:
+        await set_setting(db, "vikunja_enabled", "true" if data.vikunja_enabled else "false")
+    if data.vikunja_url is not None:
+        url = data.vikunja_url.strip().rstrip("/")
+        if url and not url.lower().startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="The Vikunja URL must start with http:// or https://")
+        await set_setting(db, "vikunja_url", url)
+    if data.vikunja_api_token is not None:
+        token = data.vikunja_api_token.strip()
+        await set_setting(db, "vikunja_api_token", encrypt_credential(token) if token else "")
+    if data.vikunja_project_id is not None and (data.vikunja_project_id.strip().isdigit() or not data.vikunja_project_id.strip()):
+        await set_setting(db, "vikunja_project_id", data.vikunja_project_id.strip())
 
     # NetBox settings
     if data.netbox_enabled is not None:
@@ -617,6 +647,29 @@ async def test_justcall_connection(
     except JustCallError as error:
         return JustCallStatus(success=False, message=str(error), last_sync=justcall_scheduler.last_sync)
     return JustCallStatus(success=True, message=f"Connected. JustCall holds {total:,} calls.", last_sync=justcall_scheduler.last_sync)
+
+
+@router.post("/vikunja/test", response_model=JustCallStatus)
+async def test_vikunja_connection(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Check the saved Vikunja address, token and project by reading the project."""
+    from app.core.tickets_sync import ticket_scheduler, vikunja_settings
+    from app.core.vikunja import VikunjaClient, VikunjaError
+    saved = await vikunja_settings(db)
+    if not saved["url"] or not saved["token"] or not saved["project_id"].isdigit():
+        return JustCallStatus(success=False, message="The Vikunja address, API token and project are not all saved")
+    try:
+        client = VikunjaClient(saved["url"], decrypt_credential(saved["token"]), int(saved["project_id"]))
+    except Exception:
+        return JustCallStatus(success=False, message="The stored Vikunja token cannot be decrypted. Re-enter it and save.")
+    try:
+        title = await client.test()
+    except VikunjaError as error:
+        message = "Vikunja has no project with that number" if error.not_found else str(error)
+        return JustCallStatus(success=False, message=message, last_sync=ticket_scheduler.last_sync)
+    return JustCallStatus(success=True, message=f'Connected. Tickets go to the Vikunja project "{title}".', last_sync=ticket_scheduler.last_sync)
 
 
 @router.post("/netbox/test", response_model=NetBoxTestResponse)

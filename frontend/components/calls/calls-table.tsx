@@ -29,9 +29,11 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
  * Calls as rows, newest first; a row opens to its notes, voicemail text, summary and transcript.
  * `onAssign` / `onIgnore` are left out where the viewer may not edit, and `showUnit` on a unit's own page.
  */
-export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgnore, onNumber, names, onSaveNumber }: {
+export function CallsTable({ calls, showUnit = true, showTicket, onTicket, onAssign, onConfirm, onIgnore, onNumber, names, onSaveNumber }: {
   calls: Call[]
   showUnit?: boolean
+  showTicket?: boolean               // the Ticket column; by default shown when a ticket can be opened or a call has one
+  onTicket?: (call: Call) => void    // open a ticket from this call
   onAssign?: (call: Call) => void
   onConfirm?: (call: Call) => void   // accept the call's only candidate
   onNumber?: (number: string) => void // show this number's calls
@@ -40,7 +42,8 @@ export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgno
   onIgnore?: (call: Call, ignored: boolean) => void
 }) {
   const [open, setOpen] = useState<number | null>(null)
-  const columns = 6 + (showUnit ? 1 : 0)
+  const withTicket = showTicket ?? (onTicket !== undefined || calls.some((c) => c.ticket))
+  const columns = 6 + (showUnit ? 1 : 0) + (withTicket ? 1 : 0)
 
   return (
     <Table>
@@ -53,6 +56,7 @@ export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgno
           <TableHead>Agent</TableHead>
           <TableHead className="text-right">Length</TableHead>
           {showUnit && <TableHead>Unit</TableHead>}
+          {withTicket && <TableHead>Ticket</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -133,6 +137,17 @@ export function CallsTable({ calls, showUnit = true, onAssign, onConfirm, onIgno
                         )}
                       </span>
                     </div>
+                  </TableCell>
+                )}
+                {withTicket && (
+                  <TableCell className="text-sm whitespace-nowrap">
+                    {c.ticket ? (
+                      <Link href={`/tickets/${c.ticket.id}`} className={cn("font-medium tabular-nums hover:underline", c.ticket.done && "text-muted-foreground font-normal")} title={`${c.ticket.title}${c.ticket.done ? " (closed)" : ""}`}>
+                        {c.ticket.identifier}
+                      </Link>
+                    ) : onTicket && !c.ignored ? (
+                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onTicket(c)}>Open ticket</Button>
+                    ) : null}
                   </TableCell>
                 )}
               </TableRow>
