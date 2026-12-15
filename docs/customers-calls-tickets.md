@@ -1,0 +1,90 @@
+# Customers, Calls and Tickets
+
+rosctl is also the support desk for the properties it manages: who lives where, who called, and what is being done about it. Three pages build on each other.
+
+| Page | What it holds | Where the data comes from |
+|------|---------------|---------------------------|
+| **Customers** (`/customers`) | Units (apartments, suites) and the people reachable at each | Units from NetBox tenants; contacts are kept in rosctl |
+| **Calls** (`/calls`) | The support lines' call log, and the unit each call was with | JustCall, copied every few minutes |
+| **Tickets** (`/tickets`) | Support work on a unit, with comments and the calls behind it | Stored as tasks in Vikunja; unit, caller and assignee kept in rosctl |
+
+Nothing is created automatically from a call. A call is matched to a unit when rosctl can be sure of it, and a person opens a ticket from a call, or adds the call to an open ticket, when there is work to do.
+
+## Units come from NetBox
+
+Units are read-only in rosctl. NetBox is where they are added, renamed and removed.
+
+| NetBox object | Convention | Example |
+|---------------|------------|---------|
+| Tenant group | One per building: `<site>.<building>` | `000027.001` |
+| Tenant | One per unit: `<group>.Unit<number>` | `000027.001.Unit101` |
+| Tenant description | The account name agents use for the unit | `FedSunriseUnit101` |
+| Custom field `building` on the tenant group | The building's address or name | `5010 N Nob Hill Rd, Sunrise, FL` |
+| Custom field `unit_groups` on the site | The tenant groups that belong to the site | `000027.001` |
+
+The units sync runs after every NetBox device sync (`netbox_sync_interval`) and on **Customers → Sync from NetBox**. It uses the NetBox address and token saved in Settings. A site named in NetBox that rosctl does not have yet is created. A tenant that disappears from NetBox is not deleted: the unit is marked removed (`units.removed_at`) so its contacts, calls and tickets are kept, and it comes back if the tenant returns.
+
+Contacts (name, phone, email, notes) are added on the unit's page or saved from a call. Phone numbers are stored as digits so a caller can be looked up. The same number may be on several units (a property manager), and a unit may have several numbers.
+
+## Calls come from JustCall
+
+**Settings → JustCall** takes the API key and secret (stored encrypted) and the sync interval. The first sync reads 30 days; later syncs re-read the last 3 days, because notes and dispositions are added to a call after it ends. JustCall is only read, never changed.
+
+Each call ends up in one of these states:
+
+| State | When |
+|-------|------|
+| **Matched** | The number is recorded at exactly one unit (automatic), or a person picked the unit |
+| **Suggested** | The agent's note names one unit's account (the tenant description). One click confirms it |
+| **Needs a unit** | Neither of the above. Assigning it saves the number on the unit, so later calls match by themselves |
+| **Set aside** | Not a customer (a vendor, a wrong number). Later calls from the number are set aside as they arrive |
+
+A number recorded at several units is never matched automatically. Calls a person assigned are never changed by the sync.
+
+**Missing units** lists the accounts agents name in notes that have no unit in rosctl, grouped by property. It is the priority list for adding units to NetBox: once a property's units exist, its waiting calls become one-click suggestions.
+
+Call transcripts and summaries are stored and shown when JustCall sends them. That depends on JustCall AI being enabled on the account; without it, calls carry agent notes, dispositions, voicemail text and a recording link.
+
+## Tickets are stored in Vikunja
+
+[Vikunja](https://vikunja.io) is a small task tracker (one container, about 50 MB of memory). rosctl uses one Vikunja project as the ticket store and talks to it as a single service account.
+
+| Kept in Vikunja | Kept in rosctl |
+|-----------------|----------------|
+| Title, details, priority, open or closed, comments | Unit, caller number and name, linked calls, assignee (a rosctl user), who opened it |
+
+rosctl keeps a copy of the title, state, priority and dates so tickets can be listed and searched with their units. The copy is refreshed on every change made here, whenever a ticket is opened, and every 5 minutes for changes made in Vikunja's own pages. A task created directly in Vikunja becomes a ticket with no unit. A task deleted in Vikunja disappears from rosctl the next time the ticket is opened.
+
+Consequences of the single service account:
+
+- Vikunja shows every task and comment as written by the service account. rosctl records the author's username at the top of each comment and shows it as the author.
+- The assignee exists only in rosctl. Vikunja's own assignee field is not used.
+- Vikunja's board does not show the unit or caller. Work tickets in rosctl; use Vikunja's pages for bulk views if wanted.
+
+### Working a ticket
+
+- **From a call**: the **Ticket** button on a call row opens a dialog that lists the open tickets for that unit or caller first (**Add call**), then a form for a new ticket prefilled from the agent's note and voicemail text. A call belongs to at most one ticket.
+- **By hand**: **New ticket** on the Tickets page or on a unit's page.
+- **On the ticket page**: edit the title and details, comment, **Comment and close**, reopen, change priority, assignee and unit. Linked calls are shown with their notes, voicemail, summary, transcript and recording, and can be removed from the ticket.
+- A ticket without a unit or caller takes them from the first call added to it.
+
+Opening, editing and commenting need the `tickets:write` permission. Editing contacts and assigning calls need `customers:write`. Reading is open to every signed-in user.
+
+### Setting up Vikunja
+
+The compose file runs Vikunja as `rosctl-vikunja` on port 3456 with registration turned off.
+
+```bash
+docker compose up -d vikunja
+docker exec rosctl-vikunja /app/vikunja/vikunja user create -u rosctl -e rosctl@example.com -p '<password>'
+```
+
+1. Sign in at `http://<host>:3456` as that user and create a project (for example "Support tickets" with the identifier `TKT`). Its number is in the address: `/projects/2`.
+2. Under **Settings → API Tokens** create a token with these permissions: tasks (create, read all, read one, update, delete), task comments (create, read all, read one, update, delete), projects (read all, read one).
+3. In rosctl, **Settings → Tickets (Vikunja)**: enter the address the backend reaches Vikunja at (`http://vikunja:3456` inside compose), the project number and the token, enable it, save, and press **Test connection**.
+
+The **Open in Vikunja** link on a ticket uses the same address, so it only works from a browser when that address is reachable from the browser too.
+
+Set `VIKUNJA_SECRET` and `VIKUNJA_PUBLIC_URL` for anything but local use (see [Deployment](deployment.md#production-overrides)). Vikunja's data is in the `vikunja_db` volume (SQLite) and attachments in `vikunja_files`; back both up with the rosctl database, since a ticket's text lives only there.
+
+Email is not connected: tickets are opened from calls or by hand.

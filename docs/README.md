@@ -6,6 +6,7 @@ Technical reference for operators and contributors. For a product overview and q
 |------|----------------|
 | [Architecture](architecture.md) | System topology, components, background services, frontend structure and caching |
 | [Connection Modes](connection-modes.md) | Direct, MQTT agent and container agent: capabilities, router setup, enrollment and adoption flow |
+| [Customers, Calls and Tickets](customers-calls-tickets.md) | Units from NetBox tenants, the JustCall call log and how calls are matched, tickets stored in Vikunja and how to set it up |
 | [API Reference](api.md) | Every REST and WebSocket endpoint with auth requirements, rate limits, and the CRUD whitelist |
 | [Data Model](data-model.md) | Database tables, system settings keys, roles and permission sets |
 | [Protocols](protocols.md) | MQTT topics, HTTP command polling, container-agent WebSocket, terminal and RoMON WebSocket frames |
