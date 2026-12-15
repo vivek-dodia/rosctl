@@ -14,6 +14,7 @@ from app.models.uplink_traffic import UplinkTrafficSample
 from app.models.poe_sample import PoeSample
 from app.models.unit import Unit, UnitContact
 from app.models.call import Call
+from app.models.ticket import Ticket
 from app.models.kea_prefix import KeaPrefix
 from app.models.kea_lease import KeaPrefixSample, KeaLeaseRecord, WifiApSample
 from app.models.kea_relay_label import KeaRelayLabel

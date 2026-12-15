@@ -15,6 +15,7 @@ from app.core.units import account_property, format_phone
 from app.models import User
 from app.models.call import Call
 from app.models.site import Site
+from app.models.ticket import Ticket
 from app.models.unit import Unit, UnitContact
 
 router = APIRouter()
@@ -29,6 +30,13 @@ class CallUnit(BaseModel):
     site_id: int
     site_name: str
     reason: str | None = None    # on a candidate: "note" (the agent's note names the unit) or "number"
+
+
+class CallTicket(BaseModel):
+    id: int
+    identifier: str
+    title: str
+    done: bool
 
 
 class CallResponse(BaseModel):
@@ -55,6 +63,7 @@ class CallResponse(BaseModel):
     ignored: bool = False
     candidates: list[CallUnit] = []     # for a call without a unit: units named in its notes, then units its number is recorded at
     noted_account: str | None = None    # the account its notes name that rosctl has no unit for
+    ticket: CallTicket | None = None    # the ticket this call is about, if one was opened
 
 
 class CallList(BaseModel):
@@ -132,6 +141,11 @@ async def _responses(db, calls: list[Call]) -> list[CallResponse]:
     units = await _units(
         db, {c.unit_id for c in calls if c.unit_id} | {i for ids in by_number.values() for i in ids} | set(suggested.values())
     )
+    ticket_ids = {c.ticket_id for c in calls if c.ticket_id}
+    tickets = {}
+    if ticket_ids:
+        tickets = {t.id: CallTicket(id=t.id, identifier=t.identifier, title=t.title, done=t.done)
+                   for t in (await db.execute(select(Ticket).where(Ticket.id.in_(ticket_ids)))).scalars()}
     out = []
     for c in calls:
         candidates = []
@@ -147,7 +161,7 @@ async def _responses(db, calls: list[Call]) -> list[CallResponse]:
             disposition=c.disposition, notes=c.notes, recording_url=c.recording_url, voicemail_text=c.voicemail_text,
             summary=c.summary, transcript=c.transcript, sentiment=c.sentiment, unit=units.get(c.unit_id) if c.unit_id else None,
             match_source=c.match_source, ignored=c.ignored, candidates=candidates,
-            noted_account=c.noted_account if c.unit_id is None else None,
+            noted_account=c.noted_account if c.unit_id is None else None, ticket=tickets.get(c.ticket_id),
         ))
     return out
 

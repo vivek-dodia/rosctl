@@ -6,8 +6,11 @@ from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
 from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, ignore_call, list_callers, list_calls, list_missing_units
+from app.api.tickets import CallTicketBody, CommentBody, TicketCreate, TicketUpdate, add_comment, create_ticket, get_ticket, list_tickets, set_call_ticket, update_ticket
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import store_calls
+from app.core.tickets_sync import store_tasks
+from app.core.vikunja import VikunjaError, comment_html, text_to_html
 from app.core.units import PlannedUnit
 from app.core.units_sync import apply_units
 from app.api.uplink_traffic import get_poe_fleet_stats, get_uplink_fleet_stats
@@ -494,3 +497,126 @@ async def _stored(db, rows):
     result = await store_calls(db, rows)
     await db.commit()
     return result
+
+
+class FakeVikunja:
+    """Stands in for Vikunja: keeps tasks and comments in memory, in the shapes the real one answers with."""
+
+    def __init__(self):
+        self.tasks, self.comments = {}, {}
+
+    async def create_task(self, title, details, priority):
+        task_id = 500 + len(self.tasks)
+        self.tasks[task_id] = {"id": task_id, "identifier": f"TKT-{task_id}", "title": title, "description": text_to_html(details),
+                               "priority": priority, "done": False, "created": "2026-12-01T12:00:00Z", "updated": "2026-12-01T12:00:00Z"}
+        return dict(self.tasks[task_id])
+
+    async def get_task(self, task_id):
+        if task_id not in self.tasks:
+            raise VikunjaError("Vikunja no longer has this", not_found=True)
+        return dict(self.tasks[task_id])
+
+    async def update_task(self, task_id, **changes):
+        task = await self.get_task(task_id)
+        task.update(changes, updated="2026-12-01T13:00:00Z", done_at="2026-12-01T13:00:00Z" if changes.get("done") else None)
+        self.tasks[task_id] = task
+        return dict(task)
+
+    async def list_comments(self, task_id):
+        return list(self.comments.get(task_id, []))
+
+    async def add_comment(self, task_id, author, text):
+        await self.get_task(task_id)
+        self.comments.setdefault(task_id, []).append({"id": len(self.comments.get(task_id, [])) + 1, "comment": comment_html(author, text),
+                                                      "author": {"username": "rosctl"}, "created": "2026-12-01T12:30:00Z"})
+
+
+class TestTickets:
+    """One scenario, in order: these tests share the tickets they open."""
+
+    vikunja = FakeVikunja()
+
+    @pytest.fixture(autouse=True)
+    def _fake_vikunja(self, monkeypatch):
+        async def client(db):
+            return self.vikunja
+        monkeypatch.setattr("app.api.tickets.vikunja_client", client)
+
+    def listing(self, run, **filters):
+        params = dict(state="open", assignee=None, unit_id=None, search=None, skip=0, limit=50)
+        params.update(filters)
+        return run(lambda db: list_tickets(db=db, current_user=None, **params))
+
+    def test_a_ticket_opened_from_a_call_takes_its_unit_and_caller(self, run):
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call
+            call = (await db.execute(select(Call).where(Call.justcall_id == 1))).scalar_one()
+            body = TicketCreate(title=" No internet ", details="Lights are off.\n\nCall back after 5", priority=3, call_id=call.id)
+            opened = await create_ticket(body=body, db=db, current_user=None)
+            try:
+                await create_ticket(body=TicketCreate(title="again", call_id=call.id), db=db, current_user=None)
+                second = None
+            except Exception as error:  # noqa: BLE001
+                second = getattr(error, "status_code", None)
+            return opened, second
+        opened, second = run(scenario)
+        assert (opened.title, opened.priority_label, opened.done, opened.calls) == ("No internet", "high", False, 1)
+        assert opened.details == "Lights are off.\n\nCall back after 5"
+        assert (opened.unit.name, opened.contact_number) == ("000005.001.Unit101", "19545550142")
+        assert [c.ticket.identifier for c in opened.linked_calls] == [opened.identifier]
+        assert second == 409                                         # a call has one ticket
+        TestTickets.first = opened.id
+
+    def test_comments_and_changes_go_to_vikunja_and_come_back(self, run):
+        ticket_id = TestTickets.first
+        commented = run(lambda db: add_comment(ticket_id=ticket_id, body=CommentBody(text="Tech booked"), db=db, current_user=None))
+        assert [(c.author, c.text) for c in commented.comments] == [("rosctl", "Tech booked")]
+        changed = run(lambda db: update_ticket(ticket_id=ticket_id, body=TicketUpdate(priority=4, unit_id=None), db=db, current_user=None))
+        assert (changed.priority_label, changed.unit, changed.details) == ("urgent", None, "Lights are off.\n\nCall back after 5")
+        closed = run(lambda db: add_comment(ticket_id=ticket_id, body=CommentBody(text="Fixed", close=True), db=db, current_user=None))
+        assert closed.done and closed.closed_at is not None and len(closed.comments) == 2
+        assert (self.listing(run).total, self.listing(run, state="closed").total) == (0, 1)
+        reopened = run(lambda db: update_ticket(ticket_id=ticket_id, body=TicketUpdate(done=False), db=db, current_user=None))
+        assert reopened.done is False and reopened.closed_at is None
+
+    def test_tasks_made_or_changed_in_vikunja_are_copied(self, run):
+        async def scenario(db):
+            first = await store_tasks(db, [
+                {"id": 900, "identifier": "TKT-900", "title": "Opened in Vikunja", "priority": 5, "done": False, "created": "2026-12-02T09:00:00Z", "updated": "2026-12-02T09:00:00Z"},
+                {"id": 500, "identifier": "TKT-500", "title": "No internet at all", "priority": 4, "done": False, "created": "2026-12-01T12:00:00Z", "updated": "2026-12-02T09:00:00Z"},
+            ])
+            again = await store_tasks(db, [{"id": 900, "identifier": "TKT-900", "title": "Opened in Vikunja", "priority": 5, "done": False, "updated": "2026-12-02T09:00:00Z"}])
+            await db.commit()
+            return first, again
+        first, again = run(scenario)
+        assert (first["created"], first["updated"]) == (1, 1) and (again["created"], again["updated"]) == (0, 0)
+        everything = self.listing(run)
+        assert (everything.total, everything.open, everything.unassigned, everything.mine) == (2, 2, 2, 0)
+        assert [(t.identifier, t.title, t.priority_label) for t in everything.tickets] == [
+            ("TKT-900", "Opened in Vikunja", "urgent"), ("TKT-500", "No internet at all", "urgent"),
+        ]
+        assert [t.identifier for t in self.listing(run, search="internet").tickets] == ["TKT-500"]
+        assert [t.identifier for t in self.listing(run, search="954555").tickets] == ["TKT-500"]      # the caller's number
+        assert self.listing(run, assignee="me").total == 0 and self.listing(run, assignee="none").total == 2
+
+    def test_a_call_can_join_a_ticket_and_a_ticket_deleted_in_vikunja_goes(self, run):
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call
+            call = (await db.execute(select(Call).where(Call.justcall_id == 2))).scalar_one()
+            joined = await set_call_ticket(call_id=call.id, body=CallTicketBody(ticket_id=TestTickets.first), db=db, current_user=None)
+            detail = await get_ticket(ticket_id=TestTickets.first, db=db, current_user=None)
+            left = await set_call_ticket(call_id=call.id, body=CallTicketBody(ticket_id=None), db=db, current_user=None)
+            return joined, detail, left
+        joined, detail, left = run(scenario)
+        assert joined.ticket.id == TestTickets.first and detail.calls == 2 and left.ticket is None
+        self.vikunja.tasks.clear()
+
+        async def gone(db):
+            try:
+                await get_ticket(ticket_id=TestTickets.first, db=db, current_user=None)
+            except Exception as error:  # noqa: BLE001
+                return getattr(error, "status_code", None)
+        assert run(gone) == 404
+        assert [t.identifier for t in self.listing(run).tickets] == ["TKT-900"]

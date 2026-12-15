@@ -35,6 +35,37 @@ services:
       retries: 3
       start_period: 5s
 
+  # Tickets are stored as tasks in Vikunja. After the first start: create a user
+  # (docker exec rosctl-vikunja /app/vikunja/vikunja user create -u rosctl -e <email> -p <password>),
+  # sign in on port 3456, make a project and an API token, and enter them in rosctl's Settings.
+  vikunja-init:
+    image: postgres:16-alpine          # only for chown: Vikunja runs as uid 1000 and new volumes belong to root
+    user: "0:0"
+    entrypoint: ["chown", "-R", "1000:0", "/db", "/files"]
+    volumes:
+      - vikunja_db:/db
+      - vikunja_files:/files
+
+  vikunja:
+    image: vikunja/vikunja:2.8.0
+    container_name: rosctl-vikunja
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "${ROSCTL_VIKUNJA_PORT:-3456}:3456"
+    environment:
+      VIKUNJA_SERVICE_PUBLICURL: ${VIKUNJA_PUBLIC_URL:-http://localhost:3456/}
+      VIKUNJA_SERVICE_SECRET: ${VIKUNJA_SECRET:-dev-vikunja-secret-change-in-production}
+      VIKUNJA_SERVICE_ENABLEREGISTRATION: "false"
+      VIKUNJA_DATABASE_TYPE: sqlite
+      VIKUNJA_DATABASE_PATH: /db/vikunja.db
+    volumes:
+      - vikunja_db:/db
+      - vikunja_files:/app/vikunja/files
+    depends_on:
+      vikunja-init:
+        condition: service_completed_successfully
+
   backend:
     image: ghcr.io/vivek-dodia/rosctl-backend:latest
     container_name: rosctl-backend
@@ -76,3 +107,5 @@ services:
 
 volumes:
   postgres_data:
+  vikunja_db:
+  vikunja_files:
