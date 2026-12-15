@@ -46,7 +46,7 @@ rosctl is a RouterOS fleet controller. A FastAPI backend and a Next.js frontend 
 | SSH | asyncssh | Terminal proxy, config export (`/export`), RoMON discovery and chaining |
 | MQTT client | aiomqtt | Subscribes to registration, heartbeat and response topics; reconnects every 5s |
 | SNMP | pysnmp-lextudio | Optional health checks; a single module-level `SnmpEngine` is reused |
-| HTTP client | httpx | NetBox API, GitHub Contents API, MikroTik firmware RSS |
+| HTTP client | httpx | NetBox API, GitHub Contents API, MikroTik firmware RSS, JustCall API, Vikunja API |
 | Auth | PyJWT (HS256), passlib/bcrypt, Fernet | See [Security](security.md) |
 | Rate limiting | slowapi plus a custom WebSocket limiter | See [API Reference](api.md#rate-limits) |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript | Standalone output; all pages are client components |
@@ -72,6 +72,7 @@ backend/app/
 │   ├── romon.py         # RoMON discovery and RoMON terminal WebSocket
 │   ├── wifi.py          # One-call WiFi summary (wifi/wireless detection, monitor, clients, uplink)
 │   ├── kea.py           # Kea DHCP pages: prefix/site snapshot, lease history, lease table, vendor split
+│   ├── units.py         calls.py        tickets.py     # Customers, Calls and Tickets pages
 │   ├── backups.py       credentials.py  sites.py       firmware.py
 │   ├── enrollment.py    # Enrollment keys, pending devices, adoption
 │   ├── agent.py         # MQTT-agent HTTP endpoints and container-agent WebSocket
@@ -85,6 +86,9 @@ backend/app/
 │   ├── ssh_manager.py       # Direct-mode terminal sessions
 │   ├── netbox_client.py     netbox_scheduler.py
 │   ├── kea_client.py        kea_scheduler.py   # Kea DHCP: AP addresses, per-prefix usage + history, lease table
+│   ├── units.py             units_sync.py      # Units from NetBox tenants; phone and account-name helpers
+│   ├── justcall.py          calls_sync.py      # JustCall call log: client, upsert, matching calls to units
+│   ├── vikunja.py           tickets_sync.py    # Tickets stored as Vikunja tasks: client, copy-back sync
 │   ├── github.py            mac_vendor.py
 │   ├── permissions.py       # Catalog of permission-set action strings
 │   ├── device_roles.py      # Normalized device role: board inference, NetBox mapping, startup backfill
@@ -105,7 +109,7 @@ There is no separate services layer. Route handlers in `api/` call the RouterOS 
 3. Backfill `devices.role` for devices that have a board name but no role yet (idempotent; see [Data Model → Device roles](data-model.md#device-roles-devicesrole)).
 4. Register MQTT handlers and start the MQTT client.
 5. Start the health scheduler.
-6. Start the NetBox scheduler and the Kea scheduler.
+6. Start the NetBox scheduler, the Kea scheduler, the JustCall scheduler and the ticket scheduler.
 7. Load the OUI database (downloaded from IEEE if missing).
 8. Start the WebSocket rate-limiter cleanup task.
 
@@ -141,6 +145,14 @@ Every `wifi_collect_interval` minutes (default 5, `wifi_collect_enabled`) it rea
 
 When `kea_enabled` is on, every `kea_sync_interval` minutes (default 15) it resolves addresses for NetBox access points that have no primary IP (active NetBox devices with the configured role only) from active Kea leases by hostname, keeps adopted ones following their lease by MAC, optionally discovers non-NetBox hosts by hostname pattern, and measures active leases per NetBox CGNAT prefix into `kea_prefixes` for the Kea DHCP Leases page — against the pool size read from the Kea configuration (`config-get`) with Kea's own counters (`statistic-get-all`) as a cross-check. Each sync also appends one `kea_prefix_samples` row per prefix (90-day history for the graphs), upserts every active lease into `kea_leases` (MAC, OUI vendor class, first/last seen, linked device), logs pools crossing 80 % and infrastructure leases found inside customer pools, and records its outcome in `kea_last_success_at` / `kea_last_failure_at` / `kea_last_error` for the page's health banner. It skips the Kea call entirely when nothing needs resolving. Details in [Connection Modes](connection-modes.md#kea-dhcp-addresses-for-access-points).
 
+### JustCall scheduler (`core/calls_sync.py`)
+
+When `justcall_enabled` is on, every `justcall_sync_interval` minutes (default 5) it reads the call log (30 days on the first run, the last 3 days afterwards, since notes are added after a call ends), upserts `calls`, matches calls whose number is recorded at exactly one unit, and records which unit or missing account each agent note names. Calls a person assigned are never changed. The NetBox scheduler runs the units sync (`core/units_sync.py`) after each device sync.
+
+### Ticket scheduler (`core/tickets_sync.py`)
+
+When `vikunja_enabled` is on, every 5 minutes it reads the tasks of the configured Vikunja project that changed since the last run (everything on the first run) and copies title, state, priority and dates onto `tickets`, creating rows for tasks made in Vikunja directly. Writes go the other way at request time: the tickets API changes Vikunja first and then its own copy. See [Customers, Calls and Tickets](customers-calls-tickets.md).
+
 ### MQTT client (`core/mqtt_client.py`, `core/mqtt_handlers.py`)
 
 Subscribes to `rosctl/+/pending/#`, `rosctl/+/devices/+/status` and `rosctl/+/devices/+/responses`. Handlers create pending devices, update heartbeats and resolve command responses. Reconnects every 5 seconds on failure; pending command futures are cancelled on reconnect. Topic formats are in [Protocols](protocols.md#mqtt-topics).
@@ -164,6 +176,9 @@ frontend/
 ├── app/
 │   ├── page.tsx                 # Public landing page
 │   ├── login/                   dashboard/        sites/        enrollment/
+│   ├── customers/               # Units and contacts; [id]/ one unit with its contacts, tickets and calls
+│   ├── calls/                   # Call log and the queue of calls needing a unit
+│   ├── tickets/                 # Ticket list; [id]/ one ticket with comments and linked calls
 │   ├── kea-leases/              # Kea DHCP: per-site CGNAT prefix usage; [id]/ prefix, site/[name]/ site, relays/ switch ports
 │   ├── devices/
 │   │   ├── page.tsx             # Device list (server-side paging/sorting/role filter, 15s status polling)
@@ -178,6 +193,7 @@ frontend/
 │   ├── sections/                # ~110 device sections, one per RouterOS menu
 │   ├── sections/flows/          # MAC trace
 │   ├── simple-view/             # Role dashboards for the Simple view (ap-dashboard.tsx)
+│   ├── customers/  calls/  tickets/   # Tables and dialogs for the support pages (unit picker, assign and ticket dialogs)
 │   ├── kea/                     # Kea DHCP pages: lease history chart, lease table, vendor breakdown, shared tiles
 │   ├── forms/                   # VLAN, bridge, bridge-port forms (staging-aware)
 │   ├── terminal.tsx             # xterm.js SSH terminal

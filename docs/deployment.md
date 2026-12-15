@@ -10,6 +10,8 @@
 | `mqtt` | `emqx/nanomq:latest` | 1883, 8083 | 256 MB, 0.5 CPU | Config bind-mounted from `mqtt/nanomq.conf` |
 | `backend` | `ghcr.io/vivek-dodia/rosctl-backend:latest` | 8000 | 1 GB, 2 CPU, nofile 65536 | Waits for `db` and `mqtt` healthchecks |
 | `frontend` | `ghcr.io/vivek-dodia/rosctl-frontend:latest` | 3200 → 3000 | 1 GB, 1 CPU | `BACKEND_URL=http://backend:8000` |
+| `vikunja` | `vikunja/vikunja:2.8.0` | 3456 | 256 MB, 0.5 CPU | Ticket store ([setup](customers-calls-tickets.md#setting-up-vikunja)); SQLite in volume `vikunja_db`, attachments in `vikunja_files`; registration off |
+| `vikunja-init` | `postgres:16-alpine` | none | | Runs once and exits: gives the two Vikunja volumes to uid 1000, which Vikunja runs as |
 
 ```bash
 git clone https://github.com/vivek-dodia/rosctl.git && cd rosctl
@@ -42,6 +44,10 @@ services:
     ports: []                      # reach the backend only through the proxy
   db:
     ports: []
+  vikunja:
+    environment:
+      VIKUNJA_SERVICE_SECRET: "<32+ random bytes>"
+      VIKUNJA_SERVICE_PUBLICURL: https://tickets.example.com/
   mqtt:
     ports:
       - "1883:1883"                # routers using the MQTT agent need this reachable

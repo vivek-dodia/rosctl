@@ -2,7 +2,7 @@
 
 RouterOS fleet management controller — manage your MikroTik devices from one web interface, whether they are on your network or behind NAT.
 
-**Documentation:** [docs/](docs/README.md) · [Architecture](docs/architecture.md) · [Connection Modes](docs/connection-modes.md) · [API](docs/api.md) · [Deployment](docs/deployment.md) · [Security](docs/security.md) · [Container Agent](agent/README.md)
+**Documentation:** [docs/](docs/README.md) · [Architecture](docs/architecture.md) · [Connection Modes](docs/connection-modes.md) · [Customers, Calls and Tickets](docs/customers-calls-tickets.md) · [API](docs/api.md) · [Deployment](docs/deployment.md) · [Security](docs/security.md) · [Container Agent](agent/README.md)
 
 ## What it does
 
@@ -15,6 +15,7 @@ RouterOS fleet management controller — manage your MikroTik devices from one w
 - **Device roles and a Simple view** — devices are classified as router, switch, access point or CPE (from NetBox, the board name, or by hand). Access points and CPEs open in an eero-style dashboard — radios, SSIDs, connected clients with signal, uplink, health — with one toggle to the full RouterOS view. The dashboard filters the whole fleet by role. WiFi data covers the RouterOS 7 `wifi` package (hAP ax / cAP ax) including live channel, TX power and peer counts.
 - **Backups** — `/export` stored in the database, downloadable as `.rsc`, optional push to a GitHub repo.
 - **Monitoring** — ping and optional SNMP health checks, agent heartbeat timeouts, dashboard with online/offline counts and firmware-outdated devices, system log viewer with 7-day retention.
+- **Customers, calls and tickets** — units and their contacts from NetBox tenants, the support lines' call log from JustCall matched to units, and support tickets stored in a bundled Vikunja; a ticket is opened from a call or a call is added to an open one. [Details →](docs/customers-calls-tickets.md)
 - **Access control** — superuser/admin/viewer roles plus permission sets for granular write rights; JWT auth with rate limiting.
 
 ## Quick start
