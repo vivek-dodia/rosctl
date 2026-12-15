@@ -35,8 +35,17 @@ Where rosctl stands and what is planned. Implementation details for finished ite
 | Router Simple view: active and standby uplinks with throughput, OSPF and BGP state, busiest interfaces, DHCP pools and relays, connection table, hardware health; verified against two CCR2004 units (BGP mapped from documentation only) | ✅ |
 | Dashboard WiFi usage for access-point roles: connected now, distinct clients over 24 hours and 7 days, busiest AP | ✅ |
 | `oob` role class with an LTE Simple view: modem registration and signal, uplink path, WireGuard tunnel state, RoMON neighbours, month-to-date LTE / WireGuard usage | ✅ (LTE `monitor` field mapping not yet verified against a live modem) |
+| Customers, Calls and Tickets: units from NetBox tenants with contacts, the JustCall call log matched to units, tickets stored in Vikunja and opened from calls | ✅ ([details](customers-calls-tickets.md)) |
 
 ## Planned
+
+### Support desk
+
+- Email intake for tickets (a support mailbox turned into tickets).
+- Ticket status beyond open and closed, follow-up dates and categories.
+- A callback queue for missed calls and voicemails that were never returned.
+- Vikunja accounts per rosctl user, so assignees and comment authors show in Vikunja too.
+- Import of customers and ticket history from the previous CRM.
 
 ### Access points and CPEs
 
