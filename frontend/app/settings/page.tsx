@@ -1,6 +1,7 @@
 "use client"
 
 import { JustCallSettings } from "@/components/settings/justcall-settings"
+import { VikunjaSettings } from "@/components/settings/vikunja-settings"
 import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -1261,6 +1262,8 @@ export default function SettingsPage() {
             </div>}
 
             {canManageUsers && <JustCallSettings />}
+
+            {canManageUsers && <VikunjaSettings />}
 
             {/* NetBox Integration Section */}
             {canManageUsers && <div className="space-y-4">
