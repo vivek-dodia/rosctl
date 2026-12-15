@@ -237,7 +237,7 @@ export default function UnitPage() {
         </main>
       </div>
 
-      <NewTicketDialog start={ticketing} onClose={() => setTicketing(null)} onCreated={() => { setTicketing(null); load() }} />
+      <NewTicketDialog start={ticketing} onClose={() => setTicketing(null)} onCreated={() => { setTicketing(null); load() }} onLinked={() => { setTicketing(null); load() }} />
 
       <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }}>
         <DialogContent>
