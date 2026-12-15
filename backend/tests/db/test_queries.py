@@ -620,3 +620,15 @@ class TestTickets:
                 return getattr(error, "status_code", None)
         assert run(gone) == 404
         assert [t.identifier for t in self.listing(run).tickets] == ["TKT-900"]
+
+    def test_a_ticket_without_a_unit_takes_it_from_the_call_added_to_it(self, run):
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call
+            from app.models.ticket import Ticket
+            call = (await db.execute(select(Call).where(Call.justcall_id == 1))).scalar_one()
+            ticket = (await db.execute(select(Ticket).where(Ticket.identifier == "TKT-900"))).scalar_one()
+            await set_call_ticket(call_id=call.id, body=CallTicketBody(ticket_id=ticket.id), db=db, current_user=None)
+        run(scenario)
+        placed = self.listing(run).tickets[0]
+        assert (placed.unit.name, placed.contact_number, placed.calls) == ("000005.001.Unit101", "19545550142", 1)
