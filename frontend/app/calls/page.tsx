@@ -13,6 +13,7 @@ import { CallsTable } from "@/components/calls/calls-table"
 import { CallersTable } from "@/components/calls/callers-table"
 import { AssignCallDialog, type AssignTarget } from "@/components/calls/assign-dialog"
 import { MissingUnitsTable } from "@/components/calls/missing-units"
+import { NewTicketDialog, type TicketStart } from "@/components/tickets/ticket-dialog"
 import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type CallStats, type MissingProperty } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
@@ -40,6 +41,8 @@ function CallsContent() {
   const params = useSearchParams()
   const { canManageDevices, canWrite } = useAuth()
   const canEdit = canWrite("customers:write")
+  const canTicket = canWrite("tickets:write")
+  const [ticketing, setTicketing] = useState<TicketStart | null>(null)
   const [state, setState] = useState<Tab>((params.get("state") as Tab) || "needs_unit")
   const [missing, setMissing] = useState<MissingProperty[] | null>(null)
   const [stats, setStats] = useState<CallStats | null>(null)
@@ -338,7 +341,7 @@ function CallsContent() {
                       onIgnore={canEdit ? ignoreCaller : undefined}
                     />
                   ) : (
-                    <CallsTable calls={data.calls} onNumber={showNumber} onAssign={canEdit ? setAssigning : undefined} onConfirm={canEdit ? handleConfirm : undefined} onIgnore={canEdit ? handleIgnore : undefined} />
+                    <CallsTable calls={data.calls} onNumber={showNumber} onAssign={canEdit ? setAssigning : undefined} onConfirm={canEdit ? handleConfirm : undefined} onIgnore={canEdit ? handleIgnore : undefined} onTicket={canTicket ? (call) => setTicketing({ call }) : undefined} />
                   )}
                   {pages > 1 && (
                     <div className="flex items-center justify-between px-4 py-3 border-t border-border text-sm text-muted-foreground">
@@ -358,6 +361,11 @@ function CallsContent() {
       </div>
 
       <AssignCallDialog call={assigning} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />
+      <NewTicketDialog
+        start={ticketing}
+        onClose={() => setTicketing(null)}
+        onCreated={(t) => { setTicketing(null); setNotice(`Opened ticket ${t.identifier}: ${t.title}`); load() }}
+      />
     </div>
   )
 }

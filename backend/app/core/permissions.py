@@ -16,6 +16,7 @@ AVAILABLE_ACTIONS = {
     # CUSTOMERS
     # =========================================================================
     "customers:write": "Edit the contacts of units (names, phone numbers, notes)",
+    "tickets:write": "Open, edit, assign, comment on and close support tickets",
 
     # =========================================================================
     # NETWORK
@@ -148,6 +149,7 @@ AVAILABLE_ACTIONS = {
 ACTION_CATEGORIES = {
     "Customers": [
         "customers:write",
+        "tickets:write",
     ],
     "Network": [
         "interfaces:write",

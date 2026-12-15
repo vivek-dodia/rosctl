@@ -12,8 +12,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { api, type Call, type UnitContact, type UnitDetail } from "@/lib/api"
+import { api, type Call, type TicketList, type UnitContact, type UnitDetail } from "@/lib/api"
 import { CallsTable } from "@/components/calls/calls-table"
+import { TicketsTable } from "@/components/tickets/tickets-table"
+import { NewTicketDialog, type TicketStart } from "@/components/tickets/ticket-dialog"
 import { useAuth } from "@/contexts/auth-context"
 
 const SOURCE_LABEL: Record<string, string> = { manual: "added by hand", call: "from a call", splynx: "from Splynx" }
@@ -25,6 +27,9 @@ export default function UnitPage() {
   const id = Number(params.id)
   const { canWrite } = useAuth()
   const canEdit = canWrite("customers:write")
+  const canTicket = canWrite("tickets:write")
+  const [tickets, setTickets] = useState<TicketList | null>(null)
+  const [ticketing, setTicketing] = useState<TicketStart | null>(null)
   const [unit, setUnit] = useState<UnitDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +47,7 @@ export default function UnitPage() {
     try {
       setError(null)
       api.getCalls({ unit_id: id, limit: 25 }).then(setCalls).catch(() => setCalls(null))
+      api.getTickets({ unit_id: id, state: "all", limit: 25 }).then(setTickets).catch(() => setTickets(null))
       setUnit(await api.getUnit(id))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load the unit")
@@ -186,6 +192,27 @@ export default function UnitPage() {
                   )}
                 </div>
 
+                {tickets && (tickets.total > 0 || (tickets.enabled && canTicket)) && (
+                  <div className="bg-card rounded-lg border border-border overflow-hidden">
+                    <div className="p-4 border-b border-border flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-medium">
+                        Tickets ({tickets.total.toLocaleString()})
+                        {tickets.total > 0 && <span className="text-muted-foreground font-normal"> · {tickets.tickets.filter((t) => !t.done).length} open</span>}
+                      </h3>
+                      {tickets.enabled && canTicket && !unit.removed && (
+                        <Button size="sm" variant="outline" onClick={() => setTicketing({ unit: { id: unit.id, unit: unit.unit, name: unit.name, site_id: unit.site_id, site_name: unit.site_name } })}>
+                          <Plus className="h-4 w-4 mr-1" />New ticket
+                        </Button>
+                      )}
+                    </div>
+                    {tickets.total === 0 ? (
+                      <div className="p-6 text-center text-sm text-muted-foreground">No tickets for this unit.</div>
+                    ) : (
+                      <TicketsTable tickets={tickets.tickets} showUnit={false} />
+                    )}
+                  </div>
+                )}
+
                 {calls && calls.total > 0 && (
                   <div className="bg-card rounded-lg border border-border overflow-hidden">
                     <div className="p-4 border-b border-border flex items-center justify-between gap-3">
@@ -200,6 +227,7 @@ export default function UnitPage() {
                       showUnit={false}
                       names={Object.fromEntries(unit.contacts.filter((c) => c.phone).map((c) => [c.phone as string, c.name ?? ""]))}
                       onSaveNumber={canEdit ? saveNumber : undefined}
+                      onTicket={tickets?.enabled && canTicket ? (call) => setTicketing({ call }) : undefined}
                     />
                   </div>
                 )}
@@ -208,6 +236,8 @@ export default function UnitPage() {
           </div>
         </main>
       </div>
+
+      <NewTicketDialog start={ticketing} onClose={() => setTicketing(null)} onCreated={() => { setTicketing(null); load() }} />
 
       <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }}>
         <DialogContent>

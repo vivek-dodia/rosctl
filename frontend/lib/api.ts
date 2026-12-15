@@ -565,6 +565,53 @@ class ApiClient {
     return this.request("/settings/justcall/test", { method: "POST" });
   }
 
+  // Tickets: support work on a unit, stored as tasks in Vikunja
+  async getTickets(params: TicketQuery = {}): Promise<TicketList> {
+    const q = new URLSearchParams();
+    if (params.state) q.set("state", params.state);
+    if (params.assignee) q.set("assignee", params.assignee);
+    if (params.unit_id) q.set("unit_id", String(params.unit_id));
+    if (params.search) q.set("search", params.search);
+    if (params.skip) q.set("skip", String(params.skip));
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return this.request<TicketList>(`/tickets${qs ? `?${qs}` : ""}`);
+  }
+
+  async getTicket(ticketId: number): Promise<TicketDetail> {
+    return this.request<TicketDetail>(`/tickets/${ticketId}`);
+  }
+
+  async getTicketAssignees(): Promise<TicketUser[]> {
+    return this.request<TicketUser[]>("/tickets/assignees");
+  }
+
+  async createTicket(body: TicketInput & { title: string; call_id?: number | null }): Promise<TicketDetail> {
+    return this.request<TicketDetail>("/tickets", { method: "POST", body: JSON.stringify(body) });
+  }
+
+  // Only the fields sent change; assignee_id and unit_id can be null to clear them
+  async updateTicket(ticketId: number, body: TicketInput & { done?: boolean }): Promise<TicketDetail> {
+    return this.request<TicketDetail>(`/tickets/${ticketId}`, { method: "PUT", body: JSON.stringify(body) });
+  }
+
+  async addTicketComment(ticketId: number, text: string, close = false): Promise<TicketDetail> {
+    return this.request<TicketDetail>(`/tickets/${ticketId}/comments`, { method: "POST", body: JSON.stringify({ text, close }) });
+  }
+
+  async syncTickets(): Promise<{ tasks: number; created: number; updated: number }> {
+    return this.request("/tickets/sync", { method: "POST" });
+  }
+
+  // Add a call to an existing ticket, or (null) take it off its ticket
+  async setCallTicket(callId: number, ticketId: number | null): Promise<Call> {
+    return this.request<Call>(`/calls/${callId}/ticket`, { method: "POST", body: JSON.stringify({ ticket_id: ticketId }) });
+  }
+
+  async testVikunja(): Promise<{ success: boolean; message: string; last_sync: string | null }> {
+    return this.request("/settings/vikunja/test", { method: "POST" });
+  }
+
   async globalSearch(q: string): Promise<GlobalSearchResponse> {
     return this.request<GlobalSearchResponse>(`/search?q=${encodeURIComponent(q)}`);
   }
@@ -1476,6 +1523,10 @@ export interface Settings {
   justcall_api_key_set: boolean;
   justcall_api_secret_set: boolean;
   justcall_sync_interval: string;
+  vikunja_enabled: boolean;
+  vikunja_url: string;
+  vikunja_api_token_set: boolean;
+  vikunja_project_id: string;
   netbox_enabled: boolean;
   netbox_role_map: string;   // JSON object: NetBox role name → router|switch|ap|cpe|other
   netbox_url: string;
@@ -1535,6 +1586,10 @@ export interface SettingsUpdate {
   justcall_api_key?: string;
   justcall_api_secret?: string;
   justcall_sync_interval?: string;
+  vikunja_enabled?: boolean;
+  vikunja_url?: string;
+  vikunja_api_token?: string;
+  vikunja_project_id?: string;
   netbox_enabled?: boolean;
   netbox_role_map?: string;
   netbox_url?: string;
@@ -2620,6 +2675,75 @@ export interface Call {
   ignored: boolean;
   candidates: CallUnit[];                  // for a call without a unit: units its number is recorded at
   noted_account: string | null;            // the account its notes name that rosctl has no unit for
+  ticket: { id: number; identifier: string; title: string; done: boolean } | null;   // the ticket this call is about
+}
+
+export interface TicketUser {
+  id: number;
+  username: string;
+}
+
+export interface Ticket {
+  id: number;
+  identifier: string;                      // Vikunja's number for it, "TKT-12"
+  title: string;
+  done: boolean;
+  priority: 1 | 2 | 3 | 4;                 // low, normal, high, urgent
+  priority_label: string;
+  unit: CallUnit | null;
+  contact_number: string | null;
+  contact_number_display: string | null;
+  contact_name: string | null;
+  assignee: TicketUser | null;
+  created_by: string | null;
+  opened_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  calls: number;                           // calls linked to it
+}
+
+export interface TicketComment {
+  id: number;
+  author: string;
+  text: string;
+  created_at: string | null;
+}
+
+export interface TicketDetail extends Ticket {
+  details: string;
+  comments: TicketComment[];
+  linked_calls: Call[];
+  vikunja_url: string | null;              // the same ticket in Vikunja's own pages
+}
+
+export interface TicketList {
+  tickets: Ticket[];
+  total: number;                           // matching the filters
+  open: number;
+  mine: number;                            // open and assigned to you
+  unassigned: number;                      // open with nobody on it
+  enabled: boolean;                        // false until Vikunja is set up in Settings
+  last_sync: string | null;
+  sync_error: string | null;
+}
+
+export interface TicketQuery {
+  state?: "open" | "closed" | "all";
+  assignee?: string;                       // "me", "none" or a user id
+  unit_id?: number;
+  search?: string;
+  skip?: number;
+  limit?: number;
+}
+
+export interface TicketInput {
+  title?: string;
+  details?: string | null;
+  priority?: number;
+  unit_id?: number | null;
+  assignee_id?: number | null;
+  contact_number?: string | null;
+  contact_name?: string | null;
 }
 
 export interface Caller {
