@@ -598,6 +598,17 @@ class TestCalls:
         from app.api.calls import callback_matches
         assert callback_matches(first, "(347) 555-0301") and not callback_matches(first, "555-0303")
         assert callback_matches(first, "support voicemail") and not callback_matches(first, "support nobody")
+        # Reached by text: off the list, until they ring again without getting through
+        from app.api.calls import CallbackDoneBody, mark_callback_done
+        marked = run(lambda db: mark_callback_done(body=CallbackDoneBody(contact_number="+1 (347) 555-0303"), db=db, current_user=None))
+        assert marked == {"calls": 1}
+        assert "13475550303" not in {c.contact_number for c in run(lambda db: waiting_callbacks(db, 7, now))}
+        run(lambda db: _stored(db, [jc_row(69, "13475550303", 100, kind="missed")]))
+        again = {c.contact_number: c for c in run(lambda db: waiting_callbacks(db, 7, now))}["13475550303"]
+        assert (again.missed, again.last_call_id != waiting["13475550303"].last_call_id) == (1, True)
+        run(lambda db: mark_callback_done(body=CallbackDoneBody(contact_number="13475550303", done=False), db=db, current_user=None))
+        waiting = {c.contact_number: c for c in run(lambda db: waiting_callbacks(db, 7, now)) if c.contact_number.startswith("134755503")}
+        assert waiting["13475550303"].missed == 2
         # Most recent first
         order = [c.contact_number for c in run(lambda db: waiting_callbacks(db, 7, now)) if c.contact_number in waiting]
         assert order == ["13475550303", "13475550301"]

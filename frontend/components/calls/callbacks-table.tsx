@@ -10,9 +10,10 @@ import type { Callback } from "@/lib/api"
  * Callers to ring back: they called without getting through and nobody has spoken to them
  * since. A row leaves the list by itself once a call with the number connects.
  */
-export function CallbacksTable({ callbacks, onNumber, onIgnore }: {
+export function CallbacksTable({ callbacks, onNumber, onDone, onIgnore }: {
   callbacks: Callback[]
   onNumber?: (number: string) => void
+  onDone?: (callback: Callback) => void
   onIgnore?: (callback: Callback) => void
 }) {
   return (
@@ -25,7 +26,7 @@ export function CallbacksTable({ callbacks, onNumber, onIgnore }: {
           <TableHead>Voicemail</TableHead>
           <TableHead>We tried back</TableHead>
           <TableHead>Unit</TableHead>
-          {onIgnore && <TableHead className="w-24" />}
+          {(onDone || onIgnore) && <TableHead className="w-40" />}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -63,9 +64,10 @@ export function CallbacksTable({ callbacks, onNumber, onIgnore }: {
                   </>
                 ) : <span className="text-muted-foreground">—</span>}
               </TableCell>
-              {onIgnore && (
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onIgnore(c)} title="Not a customer: set aside every call from this number">Set aside</Button>
+              {(onDone || onIgnore) && (
+                <TableCell className="text-right whitespace-nowrap">
+                  {onDone && <Button variant="outline" size="sm" className="h-7 mr-1" onClick={() => onDone(c)} title="Reached another way (a text, in person): take off this list">Done</Button>}
+                  {onIgnore && <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onIgnore(c)} title="Not a customer: set aside every call from this number">Set aside</Button>}
                 </TableCell>
               )}
             </TableRow>
