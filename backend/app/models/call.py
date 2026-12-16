@@ -45,6 +45,8 @@ class Call(Base):
     sentiment: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # When JustCall AI was last asked for the transcript (see calls_sync.fetch_transcripts)
     transcript_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A call that did not connect, dealt with another way (a text, in person): off the Call back list
+    callback_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     unit_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("units.id", ondelete="SET NULL"), nullable=True)
     # The one unit the agent's notes name (see calls_sync.suggest_from_notes); offered, never applied on its own
     suggested_unit_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("units.id", ondelete="SET NULL"), nullable=True)

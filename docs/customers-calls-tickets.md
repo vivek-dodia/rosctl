@@ -47,7 +47,7 @@ The dashboard carries a support row under the device tiles (with All devices sel
 
 The **By property** tab counts calls per property for the chosen period, busiest first. A call counts for the property of its unit, of the unit its notes suggest, or of the account its notes name when rosctl has no units for it. A property is marked busy when its last 24 hours hold at least five calls and three times its daily average. Clicking a property lists its calls.
 
-The **Call back** tab lists callers who rang in the last 7 days without getting through (missed, abandoned, voicemail) and have not been spoken to since, most recent first, with how often they tried and whether an agent tried back. A caller leaves the list once a call with their number connects, or when the number is set aside.
+The **Call back** tab lists callers who rang in the last 7 days without getting through (missed, abandoned, voicemail) and have not been spoken to since, most recent first, with how often they tried and whether an agent tried back. A caller leaves the list once a call with their number connects, when someone marks them **Done** (reached by text or in person; a later missed call puts them back), or when the number is set aside. The search box narrows the list.
 
 **Confirm all clear ones** on the Suggested tab confirms every clear-cut suggestion in one step: a number whose waiting calls' notes name one unit and nothing else. It first shows how many numbers and calls that covers. A number whose notes name two units, also name an account with no unit, or that is already recorded at another unit is left for a person.
 
