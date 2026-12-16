@@ -5,7 +5,7 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
-from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, confirm_suggestions, ignore_call, list_callers, list_calls, list_missing_units
+from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, confirm_suggestions, ignore_call, list_callers, list_calls, list_missing_units, waiting_callbacks
 from app.api.tickets import CallTicketBody, CommentBody, TicketCreate, TicketUpdate, add_comment, create_ticket, get_ticket, list_tickets, set_call_ticket, update_ticket
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import fetch_transcripts, store_calls
@@ -550,6 +550,30 @@ class TestCalls:
         assert run(lambda db: lookup_phone(phone="13475550201", db=db, current_user=None))[0].unit.unit == "101"
         again = run(lambda db: confirm_suggestions(db=db, current_user=None, dry_run=False))
         assert (again.numbers, again.calls) == (0, 0)
+
+
+    def test_callers_nobody_reached_wait_for_a_call_back(self, run):
+        from datetime import datetime, timezone
+        rows = [
+            jc_row(61, "13475550301", 300, kind="missed"),                              # rang twice, we tried once: still waiting
+            jc_row(62, "13475550301", 280, kind="voicemail"),
+            jc_row(63, "13475550301", 270, direction="Outgoing", kind="unanswered"),
+            jc_row(64, "13475550302", 260, kind="abandoned"),                           # we rang back and spoke: done
+            jc_row(65, "13475550302", 250, direction="Outgoing"),
+            jc_row(66, "13475550303", 240),                                             # spoke, then missed them later: waiting again
+            jc_row(67, "13475550303", 230, kind="abandoned"),
+            jc_row(68, "13475550304", 60 * 24 * 10, kind="missed"),                     # ten days ago: outside the window
+        ]
+        run(lambda db: _stored(db, rows))
+        now = datetime(2026, 12, 1, 12, 5, tzinfo=timezone.utc)
+        waiting = {c.contact_number: c for c in run(lambda db: waiting_callbacks(db, 7, now)) if c.contact_number.startswith("134755503")}
+        assert set(waiting) == {"13475550301", "13475550303"}
+        first = waiting["13475550301"]
+        assert (first.missed, first.kind, first.attempts) == (2, "voicemail", 1) and first.last_attempt_at is not None
+        assert (waiting["13475550303"].missed, waiting["13475550303"].attempts) == (1, 0)
+        # Most recent first
+        order = [c.contact_number for c in run(lambda db: waiting_callbacks(db, 7, now)) if c.contact_number in waiting]
+        assert order == ["13475550303", "13475550301"]
 
 
 class FakeJustCallAi:

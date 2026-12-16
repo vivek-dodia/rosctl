@@ -116,6 +116,28 @@ class CallStats(BaseModel):
     waiting_calls: int
 
 
+class Callback(BaseModel):
+    """A caller nobody has spoken to since they last rang without getting through."""
+    contact_number: str
+    contact_number_display: str | None = None
+    contact_name: str | None = None
+    missed: int                         # incoming calls that did not connect since the last conversation
+    last_missed_at: datetime
+    last_call_id: int                   # the latest of those calls
+    kind: str                           # its type: voicemail, abandoned, missed
+    line_name: str | None = None
+    voicemail_text: str | None = None   # the latest voicemail among them
+    attempts: int                       # outgoing calls since then that did not connect
+    last_attempt_at: datetime | None = None
+    unit: CallUnit | None = None
+
+
+class CallbackList(BaseModel):
+    callbacks: list[Callback]
+    total: int
+    days: int
+
+
 class AssignBody(BaseModel):
     unit_id: int | None = None                        # None takes the unit off the call
     contact_name: str | None = Field(None, max_length=150)
@@ -293,6 +315,61 @@ async def list_callers(
             + [units[i].model_copy(update={"reason": "number"}) for i in from_number],
         ))
     return CallerList(callers=callers, total=total, calls=call_total)
+
+
+async def waiting_callbacks(db, days: int, now: datetime | None = None) -> list[Callback]:
+    """
+    Callers to ring back: numbers with an incoming call in the last `days` that did not connect,
+    and no conversation (a connected call either way) after it. Most recent first. Calls set
+    aside are left out; outgoing calls that did not connect count as attempts.
+    """
+    since = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+    numbers = select(Call.contact_number).where(
+        Call.direction == "incoming", Call.call_type != "answered", Call.ignored.is_(False),
+        Call.contact_number.isnot(None), Call.started_at >= since,
+    ).distinct()
+    by_number: dict[str, list[Call]] = {}
+    for call in (await db.execute(
+        select(Call).where(Call.contact_number.in_(numbers), Call.ignored.is_(False), Call.started_at >= since)
+        .order_by(Call.started_at.desc(), Call.id.desc())
+    )).scalars():
+        by_number.setdefault(call.contact_number, []).append(call)
+    waiting = []
+    for number, calls in by_number.items():                       # each list is newest first
+        spoken = next((i for i, c in enumerate(calls) if c.call_type == "answered"), len(calls))
+        recent = calls[:spoken]                                    # everything since the last conversation
+        missed = [c for c in recent if c.direction == "incoming"]
+        if not missed:
+            continue
+        attempts = [c for c in recent if c.direction == "outgoing" and c.started_at > missed[0].started_at]
+        waiting.append((missed, attempts, calls))
+    units = await _units(db, {c.unit_id for missed, _, calls in waiting for c in calls if c.unit_id})
+    result = []
+    for missed, attempts, calls in waiting:
+        last = missed[0]
+        unit_id = next((c.unit_id for c in calls if c.unit_id), None)
+        result.append(Callback(
+            contact_number=last.contact_number, contact_number_display=format_phone(last.contact_number),
+            contact_name=next((c.contact_name for c in calls if c.contact_name), None),
+            missed=len(missed), last_missed_at=last.started_at, last_call_id=last.id, kind=last.call_type, line_name=last.line_name,
+            voicemail_text=next((c.voicemail_text for c in missed if c.voicemail_text), None),
+            attempts=len(attempts), last_attempt_at=attempts[0].started_at if attempts else None,
+            unit=units.get(unit_id) if unit_id else None,
+        ))
+    result.sort(key=lambda c: c.last_missed_at, reverse=True)
+    return result
+
+
+@router.get("/calls/callbacks", response_model=CallbackList)
+async def list_callbacks(
+    db: DB, current_user: CurrentUser,
+    days: int = Query(7, ge=1, le=90),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """Callers who rang without getting through and have not been spoken to since (see waiting_callbacks)."""
+    waiting = await waiting_callbacks(db, days)
+    return CallbackList(callbacks=waiting[skip:skip + limit], total=len(waiting), days=days)
 
 
 @router.get("/calls/stats", response_model=CallStats)

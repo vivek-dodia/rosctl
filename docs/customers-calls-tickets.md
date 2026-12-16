@@ -41,6 +41,8 @@ Each call ends up in one of these states:
 
 A number recorded at several units is never matched automatically. Calls a person assigned are never changed by the sync.
 
+The **Call back** tab lists callers who rang in the last 7 days without getting through (missed, abandoned, voicemail) and have not been spoken to since, most recent first, with how often they tried and whether an agent tried back. A caller leaves the list once a call with their number connects, or when the number is set aside.
+
 **Confirm all clear ones** on the Suggested tab confirms every clear-cut suggestion in one step: a number whose waiting calls' notes name one unit and nothing else. It first shows how many numbers and calls that covers. A number whose notes name two units, also name an account with no unit, or that is already recorded at another unit is left for a person.
 
 A site is shown by the property's name when it has one, as "Liberty Terrace (000017)". The name is the NetBox site's description, copied into the site's description in rosctl when that is empty; a description someone wrote in rosctl is kept.
