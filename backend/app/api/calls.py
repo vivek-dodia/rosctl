@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, or_, select, update
 
 from app.api.deps import DB, CurrentAdmin, CurrentUser, require_write_permission
-from app.core.calls_sync import justcall_scheduler, rematch_calls, units_by_number
+from app.core.calls_sync import justcall_scheduler, rematch_calls, tickets_take_units, units_by_number
 from app.core.justcall import JustCallError
 from app.core.kea_search import like_pattern
 from app.core.units import account_property, format_phone, normalize_phone
@@ -665,6 +665,8 @@ async def confirm_suggestions(db: DB, current_user: CustomerEditor, dry_run: boo
             update(Call).where(Call.contact_number == number, Call.unit_id.is_(None), Call.ignored.is_(False))
             .values(unit_id=unit_id, match_source="manual")
         )
+    await db.flush()
+    await tickets_take_units(db)
     await db.commit()
     return result
 
@@ -708,6 +710,8 @@ async def assign_call(call_id: int, body: AssignBody, db: DB, current_user: Cust
             update(Call).where(Call.contact_number == call.contact_number, Call.unit_id.is_(None), Call.ignored.is_(False))
             .values(unit_id=unit.id, match_source="manual")
         )
+    await db.flush()
+    await tickets_take_units(db)
     await db.commit()
     await db.refresh(call)
     return (await _responses(db, [call]))[0]
