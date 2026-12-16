@@ -2655,6 +2655,7 @@ export interface GlobalSearchResponse {
   prefixes: { id: number; prefix: string; site_name: string | null; vlan: string | null; active_leases: number }[];
   units: { id: number; name: string; unit: string; site_name: string; contact_name: string | null; contact_phone: string | null }[];
   callers: { number: string; display: string | null; calls: number; last_call_at: string }[];
+  tickets: { id: number; identifier: string; title: string; done: boolean; unit: string | null; contact_name: string | null }[];
 }
 
 export interface CallUnit {

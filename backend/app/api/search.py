@@ -18,12 +18,13 @@ from app.models.kea_lease import KeaLeaseRecord
 from app.models.kea_prefix import KeaPrefix
 from app.models.site import Site, site_label
 from app.models.call import Call
+from app.models.ticket import Ticket
 from app.models.unit import Unit
 
 router = APIRouter()
 
 MIN_QUERY = 2
-DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT, UNIT_LIMIT, CALLER_LIMIT = 8, 5, 8, 5, 8, 5
+DEVICE_LIMIT, SITE_LIMIT, LEASE_LIMIT, PREFIX_LIMIT, UNIT_LIMIT, CALLER_LIMIT, TICKET_LIMIT = 8, 5, 8, 5, 8, 5, 6
 
 
 class SearchDevice(BaseModel):
@@ -82,6 +83,15 @@ class SearchCaller(BaseModel):
     last_call_at: datetime
 
 
+class SearchTicket(BaseModel):
+    id: int
+    identifier: str         # "TKT-12"
+    title: str
+    done: bool
+    unit: str | None = None          # "Unit 251 · Liberty Terrace (000017)"
+    contact_name: str | None = None
+
+
 class SearchResponse(BaseModel):
     query: str
     devices: list[SearchDevice] = []
@@ -91,6 +101,7 @@ class SearchResponse(BaseModel):
     prefixes: list[SearchPrefix] = []
     units: list[SearchUnit] = []
     callers: list[SearchCaller] = []     # phone numbers in the call log, when the query is part of a number
+    tickets: list[SearchTicket] = []     # open ones first
 
 
 def ip_address_of(term: str) -> str | None:
@@ -236,7 +247,33 @@ async def global_search(
         )).all()
         callers = [SearchCaller(number=n, display=format_phone(n), calls=c, last_call_at=last) for n, c, last in caller_rows]
 
+    # Tickets, by identifier ("TKT-12", or just "12" after a "#"), title, or the caller's name or number
+    def ticket_number(word):
+        return [Ticket.identifier.ilike(like_pattern(word.lstrip("#")), escape="\\")] if word.startswith("#") and len(word) > 1 else []
+
+    if len(digits) >= 4 and re.fullmatch(r"[\d\s()+.\-]+", query):
+        # Digits only: a phone number however it was spaced, or a number in the identifier or title
+        whole = like_pattern(query)
+        ticket_conditions = [or_(
+            Ticket.contact_number.like(f"%{digits}%"), Ticket.identifier.ilike(whole, escape="\\"), Ticket.title.ilike(whole, escape="\\"),
+        )]
+    else:
+        ticket_conditions = all_words(Ticket.identifier, Ticket.title, Ticket.contact_name, extra=ticket_number)
+    ticket_rows = (await db.execute(
+        select(Ticket, Unit.unit, site_label())
+        .outerjoin(Unit, Unit.id == Ticket.unit_id).outerjoin(Site, Site.id == Unit.site_id)
+        .where(*ticket_conditions)
+        .order_by(Ticket.done, Ticket.updated_at.desc()).limit(TICKET_LIMIT)
+    )).all()
+    tickets = [
+        SearchTicket(
+            id=t.id, identifier=t.identifier, title=t.title, done=t.done, contact_name=t.contact_name,
+            unit=f"Unit {unit} · {site_name}" if unit else None,
+        )
+        for t, unit, site_name in ticket_rows
+    ]
+
     return SearchResponse(
         query=query, devices=devices, sites=sites, leases=leases, lease_total=lease_total, prefixes=prefixes, units=units,
-        callers=callers,
+        callers=callers, tickets=tickets,
     )
