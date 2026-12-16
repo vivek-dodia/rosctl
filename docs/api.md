@@ -253,6 +253,7 @@ Background in [Customers, Calls and Tickets](customers-calls-tickets.md).
 | PUT/DELETE | `/unit-contacts/{id}` | P(`customers:write`) | Edit / delete a contact |
 | GET | `/calls` | U | Calls, newest first. `state=all\|needs_unit\|suggested\|matched\|ignored`, `direction`, `unit_id`, `days`, `search` → `{calls:[{…, unit, candidates:[{…, reason: note\|number}], noted_account, ticket}], total, needs_unit, suggested, last_sync, sync_error}` |
 | GET | `/calls/callers` | U | Calls still needing a unit, rolled up per number (`sort=calls\|recent`, `suggested`, `search`) |
+| GET | `/calls/callbacks?days=` | U | Callers to ring back: an incoming call that did not connect in the last `days` (default 7) and no connected call with the number since. Each has `missed`, `kind`, `voicemail_text`, `attempts` (our unanswered calls back) and the number's `unit` |
 | GET | `/calls/stats?days=&site_id=` | U | Calls, incoming, answered, missed, voicemails, and numbers / calls waiting for a unit |
 | GET | `/calls/missing-units` | U | Accounts named in notes of waiting calls that have no unit, grouped by property |
 | POST | `/calls/sync` | A | Read JustCall now |
