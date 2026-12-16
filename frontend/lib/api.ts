@@ -555,6 +555,11 @@ class ApiClient {
     return this.request<CallbackList>(`/calls/callbacks${qs ? `?${qs}` : ""}`);
   }
 
+  /** Calls per property, busiest first; `days` left out means all time. */
+  async getCallsByProperty(days?: number): Promise<PropertyCallList> {
+    return this.request<PropertyCallList>(`/calls/by-property${days ? `?days=${days}` : ""}`);
+  }
+
   async getMissingUnits(): Promise<MissingProperty[]> {
     return this.request<MissingProperty[]>("/calls/missing-units");
   }
@@ -2795,6 +2800,25 @@ export interface CallbackList {
   callbacks: Callback[];
   total: number;
   days: number;
+}
+
+export interface PropertyCalls {
+  site_id: number | null;                  // null: a property named in notes that has no units in rosctl
+  name: string;
+  search: string;                          // what to search the call list for
+  calls: number;
+  numbers: number;
+  missed: number;
+  last_day: number;                        // calls in the last 24 hours
+  busy: boolean;                           // the last 24 hours are well above the property's usual day
+  last_call_at: string;
+}
+
+export interface PropertyCallList {
+  properties: PropertyCalls[];
+  days: number | null;
+  calls: number;
+  unattributed: number;
 }
 
 export interface CallStats {
