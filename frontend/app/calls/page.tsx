@@ -14,17 +14,20 @@ import { CallsTable } from "@/components/calls/calls-table"
 import { CallersTable } from "@/components/calls/callers-table"
 import { AssignCallDialog, type AssignTarget } from "@/components/calls/assign-dialog"
 import { MissingUnitsTable } from "@/components/calls/missing-units"
+import { CallbacksTable } from "@/components/calls/callbacks-table"
 import { NewTicketDialog, type TicketStart } from "@/components/tickets/ticket-dialog"
-import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type CallStats, type MissingProperty } from "@/lib/api"
+import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type CallStats, type CallbackList, type MissingProperty } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
-type Tab = CallState | "missing"
+const CALLBACK_DAYS = 7   // how far back the Call back tab looks for callers nobody has reached
+type Tab = CallState | "missing" | "callbacks"
 // "All calls" comes first and is where the page opens; the other tabs are the work queues
 const DEFAULT_TAB: Tab = "all"
 const STATES: { value: Tab; label: string }[] = [
   { value: "all", label: "All calls" },
+  { value: "callbacks", label: "Call back" },
   { value: "needs_unit", label: "Needs a unit" },
   { value: "suggested", label: "Suggested" },
   { value: "matched", label: "Matched" },
@@ -48,6 +51,8 @@ function CallsContent() {
   const [ticketing, setTicketing] = useState<TicketStart | null>(null)
   const [state, setState] = useState<Tab>((params.get("state") as Tab) || DEFAULT_TAB)
   const [missing, setMissing] = useState<MissingProperty[] | null>(null)
+  const [callbacks, setCallbacks] = useState<CallbackList | null>(null)
+  const [callbackCount, setCallbackCount] = useState<number | null>(null)
   const [stats, setStats] = useState<CallStats | null>(null)
   const [direction, setDirection] = useState<Direction>((params.get("direction") as Direction) || "any")
   const [search, setSearch] = useState(params.get("q") ?? "")
@@ -90,6 +95,16 @@ function CallsContent() {
     try {
       setError(null)
       api.getCallStats({ days: 7 }).then(setStats).catch(() => setStats(null))
+      if (state === "callbacks") {
+        const [waiting, counts] = await Promise.all([
+          api.getCallbacks({ days: CALLBACK_DAYS, skip: page * PAGE_SIZE, limit: PAGE_SIZE }), api.getCalls({ state: "all", limit: 1 }),
+        ])
+        setCallbacks(waiting)
+        setCallbackCount(waiting.total)
+        setData(counts)
+        return
+      }
+      api.getCallbacks({ days: CALLBACK_DAYS, limit: 1 }).then((c) => setCallbackCount(c.total)).catch(() => setCallbackCount(null))
       if (state === "missing") {
         const [properties, counts] = await Promise.all([api.getMissingUnits(), api.getCalls({ state: "all", limit: 1 })])
         setMissing(properties)
@@ -207,11 +222,12 @@ function CallsContent() {
   }
 
   const onMissing = state === "missing"
-  const rowTotal = onMissing ? 0 : byCaller ? callers?.total ?? 0 : data?.total ?? 0
+  const onCallbacks = state === "callbacks"
+  const rowTotal = onMissing ? 0 : onCallbacks ? callbacks?.total ?? 0 : byCaller ? callers?.total ?? 0 : data?.total ?? 0
   const pages = Math.max(1, Math.ceil(rowTotal / PAGE_SIZE))
   const filtered = Boolean(debounced) || (!byCaller && (direction !== "any" || days !== "0"))
-  const ready = onMissing ? missing !== null && data !== null : byCaller ? callers !== null && data !== null : data !== null
-  const empty = onMissing ? missing?.length === 0 : byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
+  const ready = onMissing ? missing !== null && data !== null : onCallbacks ? callbacks !== null && data !== null : byCaller ? callers !== null && data !== null : data !== null
+  const empty = onMissing ? missing?.length === 0 : onCallbacks ? callbacks?.callbacks.length === 0 : byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -281,6 +297,9 @@ function CallsContent() {
                       className={cn("h-8 px-3 rounded-lg text-sm transition-colors", state === s.value ? "bg-secondary text-foreground font-medium" : "text-muted-foreground hover:text-foreground")}
                     >
                       {s.label}
+                      {s.value === "callbacks" && callbackCount !== null && callbackCount > 0 && (
+                        <span className="ml-1.5 tabular-nums text-xs text-muted-foreground">{callbackCount.toLocaleString()}</span>
+                      )}
                       {s.value === "needs_unit" && data && data.needs_unit > 0 && (
                         <span className="ml-1.5 tabular-nums text-xs text-muted-foreground">{data.needs_unit.toLocaleString()}</span>
                       )}
@@ -293,7 +312,9 @@ function CallsContent() {
                 <div className="flex items-center gap-3">
                   {ready && (
                     <span className="text-sm text-muted-foreground tabular-nums">
-                      {onMissing
+                      {onCallbacks
+                        ? `${(callbacks?.total ?? 0).toLocaleString()} ${callbacks?.total === 1 ? "caller" : "callers"} in the last ${CALLBACK_DAYS} days`
+                        : onMissing
                         ? `${missing?.length ?? 0} ${missing?.length === 1 ? "property" : "properties"} · ${(missing ?? []).reduce((n, m) => n + m.calls, 0).toLocaleString()} calls`
                         : byCaller
                         ? `${(callers?.total ?? 0).toLocaleString()} ${callers?.total === 1 ? "number" : "numbers"} · ${(callers?.calls ?? 0).toLocaleString()} calls`
@@ -321,7 +342,7 @@ function CallsContent() {
                       </SelectContent>
                     </Select>
                   )}
-                  {!byCaller && !onMissing && (
+                  {!byCaller && !onMissing && !onCallbacks && (
                     <>
                       <Select value={days} onValueChange={(v) => { setDays(v); setPage(0) }}>
                         <SelectTrigger className="h-8 w-40 text-sm" aria-label="Period"><SelectValue /></SelectTrigger>
@@ -348,7 +369,8 @@ function CallsContent() {
                 <div className="flex items-center justify-center h-32"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
               ) : empty ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
-                  {onMissing ? "No waiting call names an account that rosctl has no unit for."
+                  {onCallbacks ? `Nobody is waiting for a call back: every caller from the last ${CALLBACK_DAYS} days who did not get through has been spoken to since.`
+                    : onMissing ? "No waiting call names an account that rosctl has no unit for."
                     : filtered ? "No calls match the current search and filters."
                     : state === "needs_unit" ? "Every call has a unit or was set aside."
                     : state === "suggested" ? "No suggestions waiting. A unit is suggested when an agent's note names its account."
@@ -357,7 +379,20 @@ function CallsContent() {
                 </div>
               ) : (
                 <>
-                  {onMissing ? (
+                  {onCallbacks ? (
+                    <>
+                      <p className="px-4 py-3 text-sm text-muted-foreground border-b border-border">
+                        These callers rang without getting through and nobody has spoken to them since. A caller leaves the list once a call with their number connects.
+                      </p>
+                      <CallbacksTable
+                        callbacks={callbacks?.callbacks ?? []}
+                        onNumber={showNumber}
+                        onIgnore={canEdit ? async (c) => {
+                          try { await api.ignoreCall(c.last_call_id, true); await load() } catch (e) { setNotice(e instanceof Error ? e.message : "Could not set the number aside") }
+                        } : undefined}
+                      />
+                    </>
+                  ) : onMissing ? (
                     <>
                       <p className="px-4 py-3 text-sm text-muted-foreground border-b border-border">
                         Agents name these accounts in their notes, but rosctl has no units for them. Add a property&apos;s units in NetBox and its waiting calls become one-click suggestions.

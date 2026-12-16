@@ -545,6 +545,16 @@ class ApiClient {
   }
 
   // Properties whose accounts agents name in call notes but which have no units in rosctl
+  /** Callers who rang without getting through and have not been spoken to since. */
+  async getCallbacks(params: { days?: number; skip?: number; limit?: number } = {}): Promise<CallbackList> {
+    const q = new URLSearchParams();
+    if (params.days) q.set("days", String(params.days));
+    if (params.skip) q.set("skip", String(params.skip));
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return this.request<CallbackList>(`/calls/callbacks${qs ? `?${qs}` : ""}`);
+  }
+
   async getMissingUnits(): Promise<MissingProperty[]> {
     return this.request<MissingProperty[]>("/calls/missing-units");
   }
@@ -2762,6 +2772,27 @@ export interface Caller {
   last_note: string | null;
   candidates: CallUnit[];
   noted_account: string | null;
+}
+
+export interface Callback {
+  contact_number: string;
+  contact_number_display: string | null;
+  contact_name: string | null;
+  missed: number;                          // incoming calls that did not connect since the last conversation
+  last_missed_at: string;
+  last_call_id: number;
+  kind: string;                            // voicemail, abandoned, missed
+  line_name: string | null;
+  voicemail_text: string | null;
+  attempts: number;                        // outgoing calls since then that did not connect
+  last_attempt_at: string | null;
+  unit: CallUnit | null;
+}
+
+export interface CallbackList {
+  callbacks: Callback[];
+  total: number;
+  days: number;
 }
 
 export interface CallStats {
