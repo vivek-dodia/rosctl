@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 
 from app.api.deps import DB, CurrentAdmin, CurrentUser, require_write_permission
 from app.core.kea_search import like_pattern
@@ -302,13 +302,32 @@ async def _get_contact(db, contact_id: int) -> UnitContact:
     return row
 
 
+async def _unmatch_number(db, unit_id: int, phone: str) -> None:
+    """
+    A number no longer recorded at a unit: the calls that were matched to the unit through it
+    on their own go back to waiting (or to the number's other unit, on the rematch that follows).
+    Calls a person assigned stay.
+    """
+    still_there = (await db.execute(
+        select(func.count(UnitContact.id)).where(UnitContact.unit_id == unit_id, UnitContact.phone == phone)
+    )).scalar_one()
+    if not still_there:
+        await db.execute(
+            update(Call).where(Call.contact_number == phone, Call.unit_id == unit_id, Call.match_source == "auto")
+            .values(unit_id=None, match_source=None)
+        )
+
+
 @router.put("/unit-contacts/{contact_id}", response_model=ContactResponse)
 async def update_contact(contact_id: int, body: ContactBody, db: DB, current_user: CustomerEditor):
     row = await _get_contact(db, contact_id)
+    old_phone = row.phone
     row.name, row.phone, row.email, row.notes = _clean(body)
     row.confirmed_at = datetime.now(timezone.utc)
     await db.flush()
-    await rematch_calls(db, {row.phone} if row.phone else set())
+    if old_phone and old_phone != row.phone:
+        await _unmatch_number(db, row.unit_id, old_phone)
+    await rematch_calls(db, {p for p in (row.phone, old_phone) if p})
     await db.commit()
     await db.refresh(row)
     return _contact(row)
@@ -316,5 +335,11 @@ async def update_contact(contact_id: int, body: ContactBody, db: DB, current_use
 
 @router.delete("/unit-contacts/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_contact(contact_id: int, db: DB, current_user: CustomerEditor):
-    await db.delete(await _get_contact(db, contact_id))
+    row = await _get_contact(db, contact_id)
+    unit_id, phone = row.unit_id, row.phone
+    await db.delete(row)
+    await db.flush()
+    if phone:
+        await _unmatch_number(db, unit_id, phone)
+        await rematch_calls(db, {phone})
     await db.commit()

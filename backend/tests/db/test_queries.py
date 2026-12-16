@@ -10,6 +10,7 @@ from app.api.calls import calls_by_property
 from app.api.tickets import CallTicketBody, CommentBody, TicketCreate, TicketUpdate, add_comment, create_ticket, get_ticket, list_tickets, set_call_ticket, update_ticket
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import fetch_transcripts, store_calls
+from app.core.justcall import JustCallError
 from app.core.tickets_sync import store_tasks
 from app.core.vikunja import VikunjaError, comment_html, text_to_html
 from app.core.units import PlannedUnit
@@ -576,6 +577,121 @@ class TestCalls:
         assert summary.suggested_numbers == suggested.total
         assert summary.suggested_numbers <= summary.waiting_numbers and summary.unassigned_tickets <= summary.open_tickets
 
+    def test_one_call_justcall_refuses_does_not_hold_up_the_transcripts_behind_it(self, run):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+        rows = []
+        for call_id, minutes_ago in ((36, 400), (35, 390)):                  # 35 is the newer, and is asked first
+            row = jc_row(call_id, "13475550178", minutes_ago, direction="Outgoing")
+            row["call_info"]["recording"] = "https://example.com/r.mp3"
+            row["call_duration"]["conversation_time"] = 45
+            rows.append(row)
+        run(lambda db: _stored(db, rows))
+        client = FakeJustCallAi({35: "HTTP 404", 36: "Agent One: hello"})
+
+        async def fetch(db):
+            stored = await fetch_transcripts(db, client, now=now)
+            await db.commit()
+            return stored
+
+        assert run(fetch) == 1 and {35, 36} <= set(client.asked)
+        asked = len(client.asked)
+        assert run(fetch) == 0 and len(client.asked) == asked               # the refused call is not asked again at once
+
+    def test_confirming_one_call_leaves_the_calls_whose_notes_name_another_unit(self, run):
+        from sqlalchemy import select
+        from app.models.call import Call
+        from app.models.unit import Unit
+
+        async def scenario(db):
+            other = (await db.execute(select(Unit).where(Unit.unit == "102"))).scalars().first()
+            other.description = "EssexUnit102"
+            await db.commit()
+            await _stored(db, [
+                jc_row(91, "13475550501", 9, notes="EssexUnit101 no internet"),
+                jc_row(92, "13475550501", 8, notes="EssexUnit102 slow"),
+                jc_row(93, "13475550501", 7),
+            ])
+            calls = {c.justcall_id: c for c in (await db.execute(select(Call).where(Call.justcall_id.in_([91, 92, 93])))).scalars()}
+            await assign_call(call_id=calls[91].id, body=AssignBody(unit_id=calls[91].suggested_unit_id), db=db, current_user=None)
+            return calls[91].suggested_unit_id
+
+        unit_101 = run(scenario)
+
+        async def units_of(db):
+            return {i: u for i, u in (await db.execute(select(Call.justcall_id, Call.unit_id).where(Call.justcall_id.in_([91, 92, 93])))).all()}
+
+        after = run(units_of)
+        assert after[91] == unit_101 and after[93] == unit_101       # the note-less call follows the number
+        assert after[92] is None                                     # its note names unit 102: left for a person
+
+    def test_a_unit_taken_off_a_call_is_not_put_back_by_the_sync(self, run):
+        from sqlalchemy import select
+        from app.models.call import Call
+
+        async def cleared(db):
+            call = (await db.execute(select(Call).where(Call.justcall_id == 93))).scalar_one()
+            await assign_call(call_id=call.id, body=AssignBody(unit_id=None), db=db, current_user=None)
+            await _stored(db, [jc_row(94, "13475550501", 1)])         # the next sync: store, then rematch everything
+            return {i: (u, m) for i, u, m in (await db.execute(
+                select(Call.justcall_id, Call.unit_id, Call.match_source).where(Call.justcall_id.in_([93, 94])))).all()}
+
+        after = run(cleared)
+        assert after[93] == (None, "cleared")
+        assert after[94][0] is not None and after[94][1] == "auto"   # a new call from the number still matches
+
+    def test_assigning_a_set_aside_call_brings_the_number_back(self, run):
+        from sqlalchemy import select
+        from app.models.call import Call
+        from app.models.unit import Unit
+
+        async def scenario(db):
+            await _stored(db, [jc_row(95, "13475550502", 9), jc_row(96, "13475550502", 8)])
+            calls = {c.justcall_id: c for c in (await db.execute(select(Call).where(Call.justcall_id.in_([95, 96])))).scalars()}
+            await ignore_call(call_id=calls[95].id, body=IgnoreBody(ignored=True), db=db, current_user=None)
+            unit = (await db.execute(select(Unit).where(Unit.unit == "9"))).scalars().first()
+            await assign_call(call_id=calls[95].id, body=AssignBody(unit_id=unit.id), db=db, current_user=None)
+            await _stored(db, [jc_row(97, "13475550502", 1)])
+            return unit.id, {i: (u, g) for i, u, g in (await db.execute(
+                select(Call.justcall_id, Call.unit_id, Call.ignored).where(Call.justcall_id.in_([95, 96, 97])))).all()}
+
+        unit_id, after = run(scenario)
+        assert after == {95: (unit_id, False), 96: (unit_id, False), 97: (unit_id, False)}
+
+    def test_removing_a_number_from_a_unit_sends_its_matched_calls_back(self, run):
+        from sqlalchemy import select
+        from app.api.units import delete_contact
+        from app.models.call import Call
+        from app.models.unit import UnitContact
+
+        async def scenario(db):
+            contact = (await db.execute(select(UnitContact).where(UnitContact.phone == "13475550502"))).scalars().first()
+            await delete_contact(contact_id=contact.id, db=db, current_user=None)
+            return {i: (u, m) for i, u, m in (await db.execute(
+                select(Call.justcall_id, Call.unit_id, Call.match_source).where(Call.justcall_id.in_([95, 96, 97])))).all()}
+
+        after = run(scenario)
+        assert after[95][1] == "manual" and after[95][0] is not None    # a person placed this one: it stays
+        assert after[96] == (None, None) and after[97] == (None, None)
+
+    def test_a_site_with_units_cannot_be_deleted(self, run):
+        from sqlalchemy import func, select
+        from app.api.sites import delete_site
+        from app.models.unit import Unit
+
+        async def scenario(db):
+            site_id = (await db.execute(select(Unit.site_id).limit(1))).scalar_one()
+            before = (await db.execute(select(func.count(Unit.id)))).scalar_one()
+            try:
+                await delete_site.__wrapped__(request=None, site_id=site_id, db=db, current_user=None)   # past the rate limiter
+                refused = None
+            except Exception as error:  # noqa: BLE001
+                refused = getattr(error, "status_code", None)
+            return refused, before, (await db.execute(select(func.count(Unit.id)))).scalar_one()
+
+        refused, before, after = run(scenario)
+        assert refused == 409 and before == after > 0
+
     def test_callers_nobody_reached_wait_for_a_call_back(self, run):
         from datetime import datetime, timezone
         rows = [
@@ -622,6 +738,8 @@ class FakeJustCallAi:
 
     async def call_ai(self, call_id):
         self.asked.append(call_id)
+        if self.transcripts.get(call_id) == "HTTP 404":
+            raise JustCallError("JustCall answered with HTTP 404", only_this=True)
         return {"transcript": self.transcripts.get(call_id), "summary": None, "sentiment": None}
 
 
@@ -643,7 +761,14 @@ class FakeVikunja:
                                "priority": priority, "done": False, "created": "2026-12-01T12:00:00Z", "updated": "2026-12-01T12:00:00Z"}
         return dict(self.tasks[task_id])
 
+    async def test(self):
+        if getattr(self, "wrong_address", False):
+            raise VikunjaError("Vikunja no longer has this", not_found=True)
+        return "Tickets"
+
     async def get_task(self, task_id):
+        if getattr(self, "wrong_address", False):
+            raise VikunjaError("Vikunja no longer has this", not_found=True)
         if task_id not in self.tasks:
             raise VikunjaError("Vikunja no longer has this", not_found=True)
         return dict(self.tasks[task_id])
@@ -805,3 +930,53 @@ class TestTickets:
         assert ticket.unit is None
         run(lambda db: placed(db, call_id))
         assert run(lambda db: get_ticket(ticket_id=ticket.id, db=db, current_user=None)).unit.unit == "102"
+
+    def live_ticket(self, run):
+        """A ticket whose task the stand-in Vikunja still has."""
+        async def find(db):
+            from sqlalchemy import select
+            from app.models.ticket import Ticket
+            return (await db.execute(select(Ticket.id).where(Ticket.vikunja_task_id.in_(list(self.vikunja.tasks))).order_by(Ticket.id))).scalars().first()
+        return run(find)
+
+    def test_a_wrong_vikunja_address_does_not_delete_tickets(self, run):
+        ticket_id = self.live_ticket(run)
+        self.vikunja.wrong_address = True
+        try:
+            async def read(db):
+                try:
+                    await get_ticket(ticket_id=ticket_id, db=db, current_user=None)
+                except Exception as error:  # noqa: BLE001
+                    return getattr(error, "status_code", None)
+            assert run(read) == 502
+        finally:
+            self.vikunja.wrong_address = False
+        assert run(lambda db: get_ticket(ticket_id=ticket_id, db=db, current_user=None)).id == ticket_id
+
+    def test_saving_unchanged_text_does_not_rewrite_the_description(self, run):
+        ticket_id = self.live_ticket(run)
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models.ticket import Ticket
+            row = (await db.execute(select(Ticket).where(Ticket.id == ticket_id))).scalar_one()
+            formatted = "<ul><li>first</li><li>second</li></ul>"
+            self.vikunja.tasks[row.vikunja_task_id]["description"] = formatted
+            shown = (await get_ticket(ticket_id=ticket_id, db=db, current_user=None)).details
+            await update_ticket(ticket_id=ticket_id, body=TicketUpdate(title="Renamed", details=shown), db=db, current_user=None)
+            kept = self.vikunja.tasks[row.vikunja_task_id]["description"]
+            await update_ticket(ticket_id=ticket_id, body=TicketUpdate(details=shown + "\n\nthird"), db=db, current_user=None)
+            return formatted, kept, self.vikunja.tasks[row.vikunja_task_id]["description"]
+
+        formatted, kept, rewritten = run(scenario)
+        assert kept == formatted and rewritten != formatted and "third" in rewritten
+
+    def test_a_ticket_from_a_call_can_be_opened_without_the_calls_unit(self, run):
+        async def scenario(db):
+            from sqlalchemy import select
+            from app.models import Call
+            await _stored(db, [jc_row(82, "19545550142", 3)])                        # Maria's number: matched to unit 101
+            call = (await db.execute(select(Call).where(Call.justcall_id == 82))).scalar_one()
+            assert call.unit_id is not None
+            return await create_ticket(body=TicketCreate(title="Whole building is down", call_id=call.id, unit_id=None), db=db, current_user=None)
+
+        assert run(scenario).unit is None

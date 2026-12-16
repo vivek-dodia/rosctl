@@ -8,7 +8,8 @@ import type { Callback } from "@/lib/api"
 
 /**
  * Callers to ring back: they called without getting through and nobody has spoken to them
- * since. A row leaves the list by itself once a call with the number connects.
+ * since. A row leaves the list by itself once a call with the number connects. Set aside is
+ * only offered for a number with no unit: a known customer is taken off the list with Done.
  */
 export function CallbacksTable({ callbacks, onNumber, onDone, onIgnore }: {
   callbacks: Callback[]
@@ -67,7 +68,7 @@ export function CallbacksTable({ callbacks, onNumber, onDone, onIgnore }: {
               {(onDone || onIgnore) && (
                 <TableCell className="text-right whitespace-nowrap">
                   {onDone && <Button variant="outline" size="sm" className="h-7 mr-1" onClick={() => onDone(c)} title="Reached another way (a text, in person): take off this list">Done</Button>}
-                  {onIgnore && <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onIgnore(c)} title="Not a customer: set aside every call from this number">Set aside</Button>}
+                  {onIgnore && !c.unit && <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onIgnore(c)} title="Not a customer: set aside every call from this number">Set aside</Button>}
                 </TableCell>
               )}
             </TableRow>

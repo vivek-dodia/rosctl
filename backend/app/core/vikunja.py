@@ -154,11 +154,14 @@ class VikunjaClient:
         query = f"project = {self._project_id}"
         if since is not None:
             query += f' && updated > "{since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}"'
-        params = {"filter": query, "per_page": PAGE_SIZE, "sort_by": "id", "order_by": "asc"}
+        return await self._pages("/tasks", {"filter": query, "per_page": PAGE_SIZE, "sort_by": "id", "order_by": "asc"})
+
+    async def _pages(self, path: str, params: dict) -> list[dict]:
+        """Every row of a paged list, page after page."""
         rows: list[dict] = []
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             for page in range(1, MAX_PAGES + 1):
-                response = await self._send(client, "GET", "/tasks", params={**params, "page": page})
+                response = await self._send(client, "GET", path, params={**params, "page": page})
                 try:
                     batch = response.json()
                 except ValueError:
@@ -171,8 +174,8 @@ class VikunjaClient:
         return rows
 
     async def list_comments(self, task_id: int) -> list[dict]:
-        rows = await self._json("GET", f"/tasks/{task_id}/comments", params={"per_page": PAGE_SIZE})
-        return rows if isinstance(rows, list) else []
+        """All of a task's comments, oldest first: a long ticket has more than one page of them."""
+        return await self._pages(f"/tasks/{task_id}/comments", {"per_page": PAGE_SIZE})
 
     async def add_comment(self, task_id: int, author: str, text: str) -> dict:
         return await self._json("PUT", f"/tasks/{task_id}/comments", json={"comment": comment_html(author, text)})

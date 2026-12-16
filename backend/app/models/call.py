@@ -52,7 +52,7 @@ class Call(Base):
     suggested_unit_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("units.id", ondelete="SET NULL"), nullable=True)
     # The account the notes name when rosctl has no unit for it ("EssexUnit216"); shows which units are missing
     noted_account: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    match_source: Mapped[str | None] = mapped_column(String(16), nullable=True)    # auto | manual
+    match_source: Mapped[str | None] = mapped_column(String(16), nullable=True)    # auto | manual | cleared (a person took the unit off: never matched again by itself)
     # The ticket this call is about, when a person opened one from it or added it to one
     ticket_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("tickets.id", ondelete="SET NULL"), nullable=True)
     ignored: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
