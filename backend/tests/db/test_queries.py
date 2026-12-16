@@ -586,6 +586,9 @@ class TestCalls:
         first = waiting["13475550301"]
         assert (first.missed, first.kind, first.attempts) == (2, "voicemail", 1) and first.last_attempt_at is not None
         assert (waiting["13475550303"].missed, waiting["13475550303"].attempts) == (1, 0)
+        from app.api.calls import callback_matches
+        assert callback_matches(first, "(347) 555-0301") and not callback_matches(first, "555-0303")
+        assert callback_matches(first, "support voicemail") and not callback_matches(first, "support nobody")
         # Most recent first
         order = [c.contact_number for c in run(lambda db: waiting_callbacks(db, 7, now)) if c.contact_number in waiting]
         assert order == ["13475550303", "13475550301"]

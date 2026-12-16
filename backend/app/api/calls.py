@@ -403,15 +403,29 @@ async def waiting_callbacks(db, days: int, now: datetime | None = None) -> list[
     return result
 
 
+def callback_matches(callback: Callback, search: str | None) -> bool:
+    """Every word of the search is in the caller's number (digits, however spaced), name, unit, line or voicemail."""
+    words = (search or "").split()
+    if not words:
+        return True
+    unit = f"{callback.unit.name} unit {callback.unit.unit} {callback.unit.site_name}" if callback.unit else ""
+    text = " ".join(filter(None, [callback.contact_name, callback.line_name, callback.voicemail_text, callback.kind, unit])).lower()
+    digits = re.sub(r"\D", "", search or "")
+    if len(digits) >= 3 and not re.search(r"[A-Za-z]", search or ""):
+        return digits in callback.contact_number
+    return all(word.lower() in text for word in words)
+
+
 @router.get("/calls/callbacks", response_model=CallbackList)
 async def list_callbacks(
     db: DB, current_user: CurrentUser,
     days: int = Query(7, ge=1, le=90),
+    search: str | None = Query(None, max_length=100, description="Part of the number, the caller's name, the unit or the voicemail"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
 ):
     """Callers who rang without getting through and have not been spoken to since (see waiting_callbacks)."""
-    waiting = await waiting_callbacks(db, days)
+    waiting = [c for c in await waiting_callbacks(db, days) if callback_matches(c, search)]
     return CallbackList(callbacks=waiting[skip:skip + limit], total=len(waiting), days=days)
 
 
