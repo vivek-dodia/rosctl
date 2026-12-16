@@ -209,6 +209,7 @@ async def list_calls(
         match = [
             Call.contact_name.ilike(like, escape="\\"), Call.agent_name.ilike(like, escape="\\"), Call.notes.ilike(like, escape="\\"),
             Call.disposition.ilike(like, escape="\\"), Call.line_name.ilike(like, escape="\\"),
+            Call.transcript.ilike(like, escape="\\"), Call.voicemail_text.ilike(like, escape="\\"),
             Call.unit_id.in_(select(Unit.id).join(Site, Site.id == Unit.site_id).where(or_(
                 Unit.name.ilike(like, escape="\\"), Unit.unit.ilike(like, escape="\\"), Site.name.ilike(like, escape="\\"), Site.description.ilike(like, escape="\\"),
             ))),
