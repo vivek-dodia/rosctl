@@ -105,10 +105,10 @@ function CallsContent() {
       api.getCallStats({ days: 7 }).then(setStats).catch(() => setStats(null))
       if (state === "callbacks") {
         const [waiting, counts] = await Promise.all([
-          api.getCallbacks({ days: CALLBACK_DAYS, skip: page * PAGE_SIZE, limit: PAGE_SIZE }), api.getCalls({ state: "all", limit: 1 }),
+          api.getCallbacks({ days: CALLBACK_DAYS, search: debounced || undefined, skip: page * PAGE_SIZE, limit: PAGE_SIZE }), api.getCalls({ state: "all", limit: 1 }),
         ])
         setCallbacks(waiting)
-        setCallbackCount(waiting.total)
+        if (!debounced) setCallbackCount(waiting.total)
         setData(counts)
         return
       }
@@ -402,6 +402,7 @@ function CallsContent() {
               ) : empty ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
                   {onProperties ? "No call in this period can be tied to a property yet."
+                    : onCallbacks && debounced ? "No caller waiting for a call back matches the search."
                     : onCallbacks ? `Nobody is waiting for a call back: every caller from the last ${CALLBACK_DAYS} days who did not get through has been spoken to since.`
                     : onMissing ? "No waiting call names an account that rosctl has no unit for."
                     : filtered ? "No calls match the current search and filters."
