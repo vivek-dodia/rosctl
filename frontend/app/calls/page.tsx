@@ -433,6 +433,9 @@ function CallsContent() {
                       <CallbacksTable
                         callbacks={callbacks?.callbacks ?? []}
                         onNumber={showNumber}
+                        onDone={canEdit ? async (c) => {
+                          try { await api.markCallbackDone(c.contact_number); await load() } catch (e) { setNotice(e instanceof Error ? e.message : "Could not mark the caller done") }
+                        } : undefined}
                         onIgnore={canEdit ? async (c) => {
                           try { await api.ignoreCall(c.last_call_id, true); await load() } catch (e) { setNotice(e instanceof Error ? e.message : "Could not set the number aside") }
                         } : undefined}
