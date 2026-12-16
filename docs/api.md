@@ -256,6 +256,7 @@ Background in [Customers, Calls and Tickets](customers-calls-tickets.md).
 | GET | `/calls/stats?days=&site_id=` | U | Calls, incoming, answered, missed, voicemails, and numbers / calls waiting for a unit |
 | GET | `/calls/missing-units` | U | Accounts named in notes of waiting calls that have no unit, grouped by property |
 | POST | `/calls/sync` | A | Read JustCall now |
+| POST | `/calls/confirm-suggestions?dry_run=` | P(`customers:write`) | Confirm every clear-cut suggestion at once: numbers whose waiting calls' notes name one unit and nothing else. `dry_run=true` only counts. Answers `{numbers, calls, left, applied}` |
 | POST | `/calls/{id}/assign` | P(`customers:write`) | `{unit_id\|null, contact_name?, remember_number?, whole_number?}`. `remember_number` saves the number on the unit and matches the number's other waiting calls |
 | POST | `/calls/{id}/ignore` | P(`customers:write`) | `{ignored}` sets aside (or restores) every unmatched call from the number |
 | POST | `/calls/{id}/ticket` | P(`tickets:write`) | `{ticket_id\|null}` adds the call to an existing ticket or takes it off; a ticket without a unit or caller takes them from the call |
