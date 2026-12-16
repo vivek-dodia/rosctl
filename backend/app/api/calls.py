@@ -11,7 +11,7 @@ from app.api.deps import DB, CurrentAdmin, CurrentUser, require_write_permission
 from app.core.calls_sync import justcall_scheduler, rematch_calls, units_by_number
 from app.core.justcall import JustCallError
 from app.core.kea_search import like_pattern
-from app.core.units import account_property, format_phone
+from app.core.units import account_property, format_phone, normalize_phone
 from app.models import User
 from app.models.call import Call
 from app.models.site import Site, site_label
@@ -169,6 +169,11 @@ class SupportSummary(BaseModel):
     open_tickets: int
     unassigned_tickets: int
     busy_properties: list[str] = []     # properties having an unusual day
+
+
+class CallbackDoneBody(BaseModel):
+    contact_number: str = Field(..., min_length=3, max_length=40)
+    done: bool = True
 
 
 class AssignBody(BaseModel):
@@ -376,12 +381,13 @@ async def waiting_callbacks(db, days: int, now: datetime | None = None) -> list[
     """
     Callers to ring back: numbers with an incoming call in the last `days` that did not connect,
     and no conversation (a connected call either way) after it. Most recent first. Calls set
-    aside are left out; outgoing calls that did not connect count as attempts.
+    aside are left out, and so are calls marked done (the caller was reached another way);
+    outgoing calls that did not connect count as attempts.
     """
     since = (now or datetime.now(timezone.utc)) - timedelta(days=days)
     numbers = select(Call.contact_number).where(
         Call.direction == "incoming", Call.call_type != "answered", Call.ignored.is_(False),
-        Call.contact_number.isnot(None), Call.started_at >= since,
+        Call.contact_number.isnot(None), Call.started_at >= since, Call.callback_done_at.is_(None),
     ).distinct()
     by_number: dict[str, list[Call]] = {}
     for call in (await db.execute(
@@ -393,7 +399,7 @@ async def waiting_callbacks(db, days: int, now: datetime | None = None) -> list[
     for number, calls in by_number.items():                       # each list is newest first
         spoken = next((i for i, c in enumerate(calls) if c.call_type == "answered"), len(calls))
         recent = calls[:spoken]                                    # everything since the last conversation
-        missed = [c for c in recent if c.direction == "incoming"]
+        missed = [c for c in recent if c.direction == "incoming" and c.callback_done_at is None]
         if not missed:
             continue
         attempts = [c for c in recent if c.direction == "outgoing" and c.started_at > missed[0].started_at]
@@ -504,6 +510,27 @@ async def calls_by_property(
     ]
     properties.sort(key=lambda p: (-p.calls, p.name.lower()))
     return PropertyCallList(properties=properties, days=days, calls=total, unattributed=total - sum(p.calls for p in properties))
+
+
+@router.post("/calls/callbacks/done")
+async def mark_callback_done(body: CallbackDoneBody, db: DB, current_user: CustomerEditor):
+    """
+    Take a caller off the Call back list because they were reached another way (a text, in
+    person): marks the number's calls so far that did not connect. A later missed call puts
+    the caller back. `done: false` undoes it.
+    """
+    number = normalize_phone(body.contact_number)
+    if number is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a phone number")
+    now = datetime.now(timezone.utc)
+    result = await db.execute(
+        update(Call).where(
+            Call.contact_number == number, Call.direction == "incoming", Call.call_type != "answered",
+            Call.callback_done_at.is_(None) if body.done else Call.callback_done_at.isnot(None),
+        ).values(callback_done_at=now if body.done else None)
+    )
+    await db.commit()
+    return {"calls": result.rowcount}
 
 
 @router.get("/calls/support-summary", response_model=SupportSummary)
