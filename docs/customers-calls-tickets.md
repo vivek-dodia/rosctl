@@ -41,6 +41,8 @@ Each call ends up in one of these states:
 
 A number recorded at several units is never matched automatically. Calls a person assigned are never changed by the sync.
 
+A ticket opened from a call that had no unit yet takes the unit once one of its calls is given one (by a person, by Confirm, or by the number being saved on a unit). A ticket that already has a unit is never changed.
+
 A call with no ticket shows a pointer ("TKT-6 open") when its unit, or failing that its number, already has an open ticket, so the call is added to that ticket instead of a second one being opened.
 
 The dashboard carries a support row under the device tiles (with All devices selected, once there are calls or tickets): calls in the last 24 hours, callers waiting for a call back, numbers needing a unit, and open tickets. Each tile opens its list; the first names any property having a busy day.

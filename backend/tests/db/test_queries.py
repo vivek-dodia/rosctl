@@ -785,3 +785,23 @@ class TestTickets:
         run(scenario)
         placed = self.listing(run).tickets[0]
         assert (placed.unit.name, placed.contact_number, placed.calls) == ("000005.001.Unit101", "19545550142", 1)
+
+    def test_a_ticket_without_a_unit_takes_it_when_its_call_is_placed(self, run):
+        async def opened(db):
+            from sqlalchemy import select
+            from app.models import Call
+            await _stored(db, [jc_row(81, "13475550401", 15)])                       # an unknown number: no unit yet
+            call = (await db.execute(select(Call).where(Call.justcall_id == 81))).scalar_one()
+            ticket = await create_ticket(body=TicketCreate(title="Router blinking", call_id=call.id), db=db, current_user=None)
+            return call.id, ticket
+
+        async def placed(db, call_id):
+            from sqlalchemy import select
+            from app.models.unit import Unit
+            unit = (await db.execute(select(Unit).where(Unit.unit == "102"))).scalars().first()
+            await assign_call(call_id=call_id, body=AssignBody(unit_id=unit.id), db=db, current_user=None)
+
+        call_id, ticket = run(opened)
+        assert ticket.unit is None
+        run(lambda db: placed(db, call_id))
+        assert run(lambda db: get_ticket(ticket_id=ticket.id, db=db, current_user=None)).unit.unit == "102"
