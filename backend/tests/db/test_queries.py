@@ -8,7 +8,7 @@ from app.api.sites import get_site_overview, list_sites
 from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, ignore_call, list_callers, list_calls, list_missing_units
 from app.api.tickets import CallTicketBody, CommentBody, TicketCreate, TicketUpdate, add_comment, create_ticket, get_ticket, list_tickets, set_call_ticket, update_ticket
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
-from app.core.calls_sync import store_calls
+from app.core.calls_sync import fetch_transcripts, store_calls
 from app.core.tickets_sync import store_tasks
 from app.core.vikunja import VikunjaError, comment_html, text_to_html
 from app.core.units import PlannedUnit
@@ -491,6 +491,50 @@ class TestCalls:
         ]
         waiting = {c.contact_number: c.noted_account for c in self.listing(run, state="needs_unit").calls}
         assert waiting["17185550003"] == "NYCHA9MainSt4B" and waiting["17185550004"] is None
+
+
+    def test_transcripts_are_fetched_once_and_kept(self, run):
+        from datetime import datetime, timezone
+        from sqlalchemy import select
+        from app.models.call import Call
+        now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+
+        def recorded(call_id, minutes_ago):
+            row = jc_row(call_id, "13475550177", minutes_ago, direction="Outgoing")
+            row["call_info"]["recording"] = "https://example.com/r.mp3"
+            row["call_duration"]["conversation_time"] = 45
+            return row
+
+        # 31: transcribed; 32: JustCall has nothing for it; 33: ended two minutes ago, too soon to ask
+        rows = [recorded(31, 120), recorded(32, 90), recorded(33, 2)]
+        run(lambda db: _stored(db, rows))
+        client = FakeJustCallAi({31: "Agent One: hello\n+13475550177: hi"})
+
+        async def fetch(db):
+            stored = await fetch_transcripts(db, client, now=now)
+            await db.commit()
+            return stored
+
+        assert run(fetch) == 1 and sorted(client.asked) == [31, 32]
+        assert run(fetch) == 0 and sorted(client.asked) == [31, 32]          # neither is asked again within the hour
+        # The call list sends no transcript; syncing it again must not wipe the stored one
+        run(lambda db: _stored(db, rows))
+
+        async def stored_transcripts(db):
+            return dict((await db.execute(select(Call.justcall_id, Call.transcript).where(Call.justcall_id.in_([31, 32, 33])))).all())
+
+        assert run(stored_transcripts) == {31: "Agent One: hello\n+13475550177: hi", 32: None, 33: None}
+
+
+class FakeJustCallAi:
+    """Stands in for JustCall AI: a transcript for the calls it was given, nothing for the rest."""
+
+    def __init__(self, transcripts):
+        self.transcripts, self.asked = transcripts, []
+
+    async def call_ai(self, call_id):
+        self.asked.append(call_id)
+        return {"transcript": self.transcripts.get(call_id), "summary": None, "sentiment": None}
 
 
 async def _stored(db, rows):
