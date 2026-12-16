@@ -152,9 +152,18 @@ export function CallsTable({ calls, showUnit = true, showTicket, expandAll, onUn
                       <Link href={`/tickets/${c.ticket.id}`} className={cn("font-medium tabular-nums hover:underline", c.ticket.done && "text-muted-foreground font-normal")} title={`${c.ticket.title}${c.ticket.done ? " (closed)" : ""}`}>
                         {c.ticket.identifier}
                       </Link>
-                    ) : onTicket && !c.ignored ? (
-                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onTicket(c)} title="Open a ticket from this call, or add the call to an open one">Ticket</Button>
-                    ) : null}
+                    ) : (
+                      <>
+                        {onTicket && !c.ignored && (
+                          <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => onTicket(c)} title="Open a ticket from this call, or add the call to an open one">Ticket</Button>
+                        )}
+                        {c.open_ticket && (
+                          <Link href={`/tickets/${c.open_ticket.id}`} className="block px-3 text-xs text-amber-600 dark:text-amber-500 tabular-nums hover:underline" title={`Already open for this ${c.unit ? "unit" : "number"}: ${c.open_ticket.title}`}>
+                            {c.open_ticket.identifier} open
+                          </Link>
+                        )}
+                      </>
+                    )}
                   </TableCell>
                 )}
                 {onUnlink && (
