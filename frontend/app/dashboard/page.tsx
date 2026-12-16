@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
 import Link from "next/link"
-import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type OobFleetUsage, type PoeFleetStats, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
+import { api, type BusiestAp, type BusiestUplink, type DashboardResponse, type OobFleetUsage, type PoeFleetStats, type SupportSummary, type UplinkFleetStats, type WifiFleetStats } from "@/lib/api"
 import { formatBps } from "@/lib/router-view"
 import { formatBytes } from "@/lib/lte-health"
 import { formatWatts } from "@/lib/poe"
@@ -25,6 +25,9 @@ import {
   Antenna,
   Boxes,
   HelpCircle,
+  Phone,
+  PhoneMissed,
+  Ticket,
   Layers,
   Users,
   Activity,
@@ -73,12 +76,15 @@ function DashboardContent() {
   const [uplinkStats, setUplinkStats] = useState<UplinkFleetStats | null>(null)
   const [oobUsage, setOobUsage] = useState<OobFleetUsage | null>(null)
   const [poeStats, setPoeStats] = useState<PoeFleetStats | null>(null)
+  // The support desk's day; shown with "All devices" once there are calls or tickets
+  const [support, setSupport] = useState<SupportSummary | null>(null)
 
   const fetchDashboard = useCallback(async (showLoading = true) => {
     try {
       if (showLoading) setLoading(true)
       setError(null)
       const result = await api.getDashboard(roleFilter)
+      api.getSupportSummary().then(setSupport).catch(() => setSupport(null))
       if (roleFilter === "all") {
         setWifiStats(null)
         setUplinkStats(null)
@@ -335,6 +341,10 @@ function DashboardContent() {
                 {/* LTE data, when the selected role is made of out-of-band devices */}
                 {roleFilter !== "all" && oobUsage && oobUsage.device_count > 0 && (
                   <OobUsageRow usage={oobUsage} />
+                )}
+
+                {roleFilter === "all" && support && (support.calls_last_day > 0 || support.callbacks > 0 || support.waiting_numbers > 0 || support.open_tickets > 0) && (
+                  <SupportRow support={support} />
                 )}
 
                 {/* Second Row - Connection Modes */}
@@ -622,6 +632,48 @@ function UplinkUsageRow({ stats }: { stats: UplinkFleetStats }) {
         <BusiestUplinkLine label="24 hours" device={stats.busiest_24h} />
         <BusiestUplinkLine label="7 days" device={stats.busiest_7d} />
       </div>
+    </div>
+  )
+}
+
+/** The support desk's day: calls, callers to ring back, numbers to place, tickets. Each tile opens its list. */
+function SupportRow({ support }: { support: SupportSummary }) {
+  const busy = support.busy_properties
+  const tiles = [
+    {
+      href: "/calls?days=1", icon: Phone, label: "Calls, last 24 hours", value: support.calls_last_day.toLocaleString(),
+      sub: busy.length > 0 ? `busy: ${busy.slice(0, 2).join(", ")}${busy.length > 2 ? ` +${busy.length - 2}` : ""}` : `${support.missed_last_day.toLocaleString()} not answered`,
+      warn: busy.length > 0, title: busy.length > 0 ? "Properties well above their usual day" : undefined,
+    },
+    {
+      href: "/calls?state=callbacks", icon: PhoneMissed, label: "Waiting for a call back", value: support.callbacks.toLocaleString(),
+      sub: "did not get through in the last 7 days", warn: false, title: undefined,
+    },
+    {
+      href: "/calls?state=needs_unit", icon: HelpCircle, label: "Numbers needing a unit", value: support.waiting_numbers.toLocaleString(),
+      sub: `${support.suggested_numbers.toLocaleString()} with a unit suggested`, warn: false, title: undefined,
+    },
+    {
+      href: "/tickets", icon: Ticket, label: "Open tickets", value: support.open_tickets.toLocaleString(),
+      sub: `${support.unassigned_tickets.toLocaleString()} with nobody on ${support.unassigned_tickets === 1 ? "it" : "them"}`, warn: false, title: undefined,
+    },
+  ]
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((tile) => (
+        <Link key={tile.label} href={tile.href} className="bg-card rounded-lg border border-border p-4 hover:bg-muted/20 transition-colors" title={tile.title}>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-muted">
+              <tile.icon className="h-5 w-5 text-foreground" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground truncate">{tile.label}</p>
+              <p className="text-2xl font-semibold tabular-nums truncate">{tile.value}</p>
+              <p className={`text-xs truncate ${tile.warn ? "text-amber-600 dark:text-amber-500" : "text-muted-foreground"}`}>{tile.sub}</p>
+            </div>
+          </div>
+        </Link>
+      ))}
     </div>
   )
 }
