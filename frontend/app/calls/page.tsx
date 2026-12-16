@@ -235,7 +235,7 @@ function CallsContent() {
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Number, name, agent, unit, notes..."
+                    placeholder="Number, name, agent, unit, notes, transcript..."
                     aria-label="Search calls"
                     className="h-8 w-72 pl-9 pr-8 bg-secondary rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                   />
