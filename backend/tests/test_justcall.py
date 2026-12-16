@@ -84,6 +84,10 @@ def test_account_named_in_a_note():
     assert account_in_note("Issue : - Savoy4Unit12K - Follow up for missed call") == "Savoy4Unit12K"
     assert account_in_note("#5022 NYCHA1452SterlingPl1B - 12/06/2026") == "NYCHA1452SterlingPl1B"
     assert account_in_note("called about billing for FindlayUnit202 again") == "FindlayUnit202"
+    assert account_in_note("#5109 Atlantis-7-074_125: No Internet") == "Atlantis-7-074"
+    assert account_in_note("Issue  : -  Sweetwater-B-005-Intermittent connection") == "Sweetwater-B-005"
+    assert account_property("Atlantis-7-074") == "Atlantis" and account_property("Sweetwater-B-005") == "Sweetwater"
+    assert account_in_note("follow-up on 12-06-2026, re-sent the text") is None    # dates and hyphenated words name nothing
     assert account_in_note("#5055 Customer called back") is None            # a plain word after the ticket number
     assert account_in_note("Issue : - Follow up for missed call") is None
     assert account_in_note("Unit 12 has no power") is None and account_in_note(None) is None
