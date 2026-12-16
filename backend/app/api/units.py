@@ -16,7 +16,7 @@ from app.core.units import format_phone, normalize_phone, unit_sort_key
 from app.core.calls_sync import rematch_calls
 from app.core.units_sync import sync_units
 from app.models import User
-from app.models.site import Site
+from app.models.site import Site, site_label
 from app.models.call import Call
 from app.models.unit import Unit, UnitContact
 
@@ -174,7 +174,7 @@ async def list_units(
         conditions.append(has_contact if contact == "with" else ~has_contact)
     if not include_removed:
         conditions.append(Unit.removed_at.is_(None))
-    base = select(Unit, Site.name).join(Site, Site.id == Unit.site_id).where(*conditions)
+    base = select(Unit, site_label()).join(Site, Site.id == Unit.site_id).where(*conditions)
     rows = (await db.execute(base)).all()
     rows.sort(key=lambda row: (row[1].lower(), *unit_sort_key(row[0].building_code, row[0].unit)))
     page = rows[skip:skip + limit]
@@ -192,9 +192,9 @@ async def list_unit_sites(db: DB, current_user: CurrentUser):
     """Sites that have units, with how many and how many of those have a contact (for the site filter)."""
     has_contact = Unit.id.in_(select(UnitContact.unit_id))
     rows = (await db.execute(
-        select(Site.id, Site.name, func.count(Unit.id), func.count(Unit.id).filter(has_contact))
+        select(Site.id, site_label(), func.count(Unit.id), func.count(Unit.id).filter(has_contact))
         .join(Unit, Unit.site_id == Site.id).where(Unit.removed_at.is_(None))
-        .group_by(Site.id, Site.name).order_by(Site.name)
+        .group_by(Site.id, Site.name, Site.description).order_by(Site.name)
     )).all()
     buildings: dict[int, list[UnitBuilding]] = {}
     for site_id, code, name, count in (await db.execute(
@@ -212,7 +212,7 @@ async def lookup_phone(db: DB, current_user: CurrentUser, phone: str = Query(...
     if number is None:
         return []
     rows = (await db.execute(
-        select(UnitContact, Unit, Site.name)
+        select(UnitContact, Unit, site_label())
         .join(Unit, Unit.id == UnitContact.unit_id).join(Site, Site.id == Unit.site_id)
         .where(UnitContact.phone == number)
         .order_by(UnitContact.confirmed_at.desc(), UnitContact.id)
@@ -244,7 +244,7 @@ async def sync_units_now(db: DB, current_user: CurrentAdmin):
 
 
 async def _get_unit(db, unit_id: int) -> tuple[Unit, str]:
-    row = (await db.execute(select(Unit, Site.name).join(Site, Site.id == Unit.site_id).where(Unit.id == unit_id))).first()
+    row = (await db.execute(select(Unit, site_label()).join(Site, Site.id == Unit.site_id).where(Unit.id == unit_id))).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unit not found")
     return row[0], row[1]
