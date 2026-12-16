@@ -21,6 +21,7 @@ export function PropertyCallsTable({ properties, onProperty }: { properties: Pro
           <TableHead className="text-right">Not answered</TableHead>
           <TableHead className="text-right">Last 24 hours</TableHead>
           <TableHead>Last call</TableHead>
+          <TableHead>Network</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -53,6 +54,17 @@ export function PropertyCallsTable({ properties, onProperty }: { properties: Pro
                 {p.last_day ? p.last_day.toLocaleString() : <span className="text-muted-foreground">0</span>}
               </TableCell>
               <TableCell className="text-sm whitespace-nowrap" title={format(last, "PPpp")}>{formatDistanceToNow(last, { addSuffix: true })}</TableCell>
+              <TableCell className="text-sm whitespace-nowrap">
+                {p.site_id === null || p.devices === 0 ? (
+                  <span className="text-muted-foreground" title="No devices of this property are in rosctl">—</span>
+                ) : p.devices_offline > 0 ? (
+                  <Link href={`/sites/${p.site_id}`} className="text-destructive hover:underline" title="Devices of this site that are offline now">
+                    {p.devices_offline} of {p.devices} offline
+                  </Link>
+                ) : (
+                  <Link href={`/sites/${p.site_id}`} className="text-muted-foreground hover:text-foreground hover:underline">all {p.devices} online</Link>
+                )}
+              </TableCell>
             </TableRow>
           )
         })}

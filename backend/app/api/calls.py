@@ -150,6 +150,8 @@ class PropertyCalls(BaseModel):
     last_day: int                       # calls in the last 24 hours
     busy: bool                          # the last 24 hours are well above this property's usual day
     last_call_at: datetime
+    devices: int = 0                    # the site's devices in service
+    devices_offline: int = 0            # of those, offline now: a likely cause when the calls pile up
 
 
 class PropertyCallList(BaseModel):
@@ -487,9 +489,19 @@ async def calls_by_property(
         span = max((now - first).total_seconds() / 86400, 1.0) if not days else float(days)
         return last_day >= BUSY_AT_LEAST and last_day >= BUSY_TIMES_USUAL * calls / span
 
+    # The network's side of the story: devices in service at each site, and how many are offline
+    from app.api.devices import IN_SERVICE
+    from app.models import Device
+    device_counts = {
+        site_id: (total, offline) for site_id, total, offline in (await db.execute(
+            select(Device.site_id, func.count(Device.id), func.count(Device.id).filter(Device.status == "offline"))
+            .where(IN_SERVICE, Device.site_id.in_([row[0] for row in site_rows])).group_by(Device.site_id)
+        )).all()
+    }
     properties = [
         PropertyCalls(site_id=site_id, name=label, search=code, calls=calls, numbers=numbers, missed=miss, last_day=last_day,
-                      busy=busy(calls, last_day, first), last_call_at=last)
+                      busy=busy(calls, last_day, first), last_call_at=last,
+                      devices=device_counts.get(site_id, (0, 0))[0], devices_offline=device_counts.get(site_id, (0, 0))[1])
         for site_id, code, label, calls, numbers, miss, last_day, last, first in site_rows
     ]
     # Accounts with no unit, grouped by the property part of the name, ignoring case. Callers are
