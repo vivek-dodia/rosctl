@@ -39,7 +39,9 @@ Each call ends up in one of these states:
 | **Needs a unit** | Neither of the above. Assigning it saves the number on the unit, so later calls match by themselves |
 | **Set aside** | Not a customer (a vendor, a wrong number). Later calls from the number are set aside as they arrive |
 
-A number recorded at several units is never matched automatically. Calls a person assigned are never changed by the sync.
+A number recorded at several units is never matched automatically. Calls a person assigned are never changed by the sync. A call a person took the unit off stays without one. A waiting call whose notes name a different unit than the number's is left for a person. Assigning a set-aside call with the number remembered brings the number's other calls out of set-aside. Changing or deleting a contact's number sends the calls that were matched through it back to waiting; calls a person assigned stay.
+
+Saving a ticket without changing its text leaves the description in Vikunja as it is, so formatting written there survives. A ticket is only removed from rosctl as "deleted in Vikunja" when Vikunja still answers for the project; a wrong address gives an error instead. A site that has units cannot be deleted.
 
 A ticket opened from a call that had no unit yet takes the unit once one of its calls is given one (by a person, by Confirm, or by the number being saved on a unit). A ticket that already has a unit is never changed.
 

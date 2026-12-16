@@ -2704,7 +2704,7 @@ export interface Call {
   transcript: string | null;
   sentiment: string | null;
   unit: CallUnit | null;
-  match_source: "auto" | "manual" | null;
+  match_source: "auto" | "manual" | "cleared" | null;   // cleared: a person took the unit off
   ignored: boolean;
   candidates: CallUnit[];                  // for a call without a unit: units its number is recorded at
   noted_account: string | null;            // the account its notes name that rosctl has no unit for

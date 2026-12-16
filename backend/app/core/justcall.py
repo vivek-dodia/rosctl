@@ -108,7 +108,14 @@ def parse_call_ai(data: dict) -> dict:
 
 
 class JustCallError(Exception):
-    """JustCall could not be read; the message is safe to show."""
+    """
+    JustCall could not be read; the message is safe to show. `only_this` is True when JustCall
+    answered, and refused just this request (HTTP 404 for one call, say): the next one may work.
+    """
+
+    def __init__(self, message: str, only_this: bool = False):
+        super().__init__(message)
+        self.only_this = only_this
 
 
 class JustCallClient:
@@ -126,7 +133,7 @@ class JustCallClient:
         if response.status_code == 429:
             raise JustCallError("JustCall's rate limit was reached; the next sync will retry")
         if response.status_code >= 400:
-            raise JustCallError(f"JustCall answered with HTTP {response.status_code}")
+            raise JustCallError(f"JustCall answered with HTTP {response.status_code}", only_this=True)
         try:
             return response.json()
         except ValueError:
