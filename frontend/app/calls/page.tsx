@@ -59,6 +59,10 @@ function CallsContent() {
   const [stats, setStats] = useState<CallStats | null>(null)
   const [direction, setDirection] = useState<Direction>((params.get("direction") as Direction) || "any")
   const [search, setSearch] = useState(params.get("q") ?? "")
+  // One property's calls, from the By property tab; the name is only for the chip
+  const [site, setSite] = useState<{ id: number; name: string } | null>(
+    params.get("site") ? { id: Number(params.get("site")), name: params.get("site_name") ?? "one property" } : null,
+  )
   const [debounced, setDebounced] = useState(search)
   const [page, setPage] = useState(0)
   const [data, setData] = useState<CallList | null>(null)
@@ -87,12 +91,13 @@ function CallsContent() {
     if (state !== DEFAULT_TAB) q.set("state", state)
     if (direction !== "any") q.set("direction", direction)
     if (debounced) q.set("q", debounced)
+    if (site && state === "all") { q.set("site", String(site.id)); q.set("site_name", site.name) }
     if (view !== "callers") q.set("view", view)
     if (days !== "0") q.set("days", days)
     if (callerSort !== "calls") q.set("sort", callerSort)
     const qs = q.toString()
     router.replace(qs ? `/calls?${qs}` : "/calls", { scroll: false })
-  }, [state, direction, debounced, view, days, callerSort, router])
+  }, [state, direction, debounced, view, days, callerSort, site, router])
 
   const load = useCallback(async () => {
     try {
@@ -132,12 +137,13 @@ function CallsContent() {
       }
       setData(await api.getCalls({
         state, direction: direction === "any" ? undefined : direction, search: debounced || undefined,
+        site_id: state === "all" && site ? site.id : undefined,
         days: days !== "0" ? Number(days) : undefined, skip: page * PAGE_SIZE, limit: PAGE_SIZE,
       }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load calls")
     }
-  }, [state, direction, debounced, page, byCaller, days, callerSort])
+  }, [state, direction, debounced, page, byCaller, days, callerSort, site])
   useEffect(() => { load() }, [load])
 
   const handleSync = async () => {
@@ -235,7 +241,7 @@ function CallsContent() {
   const onProperties = state === "properties"
   const rowTotal = onMissing || onProperties ? 0 : onCallbacks ? callbacks?.total ?? 0 : byCaller ? callers?.total ?? 0 : data?.total ?? 0
   const pages = Math.max(1, Math.ceil(rowTotal / PAGE_SIZE))
-  const filtered = Boolean(debounced) || (!byCaller && (direction !== "any" || days !== "0"))
+  const filtered = Boolean(debounced) || (state === "all" && site !== null) || (!byCaller && (direction !== "any" || days !== "0"))
   const ready = onProperties ? properties !== null && data !== null : onMissing ? missing !== null && data !== null : onCallbacks ? callbacks !== null && data !== null : byCaller ? callers !== null && data !== null : data !== null
   const empty = onProperties ? properties?.properties.length === 0 : onMissing ? missing?.length === 0 : onCallbacks ? callbacks?.callbacks.length === 0 : byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
 
@@ -354,6 +360,12 @@ function CallsContent() {
                       </SelectContent>
                     </Select>
                   )}
+                  {state === "all" && site && (
+                    <span className="inline-flex items-center gap-1.5 h-8 pl-3 pr-2 rounded-lg bg-secondary text-sm">
+                      {site.name}
+                      <button onClick={() => { setSite(null); setPage(0) }} aria-label="Show every property" className="text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button>
+                    </span>
+                  )}
                   {onProperties && (
                     <Select value={days} onValueChange={(v) => setDays(v)}>
                       <SelectTrigger className="h-8 w-40 text-sm" aria-label="Period"><SelectValue /></SelectTrigger>
@@ -406,7 +418,11 @@ function CallsContent() {
                         A call counts for the property of its unit, of the unit its notes suggest, or of the account its notes name.
                         {properties && properties.unattributed > 0 && ` ${properties.unattributed.toLocaleString()} of the ${properties.calls.toLocaleString()} calls in this period cannot be tied to a property yet.`}
                       </p>
-                      <PropertyCallsTable properties={properties?.properties ?? []} onProperty={(p) => { setState("all"); setSearch(p.search); setPage(0) }} />
+                      <PropertyCallsTable properties={properties?.properties ?? []} onProperty={(p) => {
+                        if (p.site_id !== null) { setSite({ id: p.site_id, name: p.name }); setSearch("") } else { setSite(null); setSearch(p.search) }
+                        setState("all")
+                        setPage(0)
+                      }} />
                     </>
                   ) : onCallbacks ? (
                     <>
