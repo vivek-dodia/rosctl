@@ -672,6 +672,17 @@ class TestTickets:
         assert found("internet nothing-like-this") == []
         assert run(lambda db: global_search(db=db, current_user=None, q="no internet")).tickets[0].unit.startswith("Unit 101 · ")
 
+    def test_other_calls_of_the_unit_and_number_point_at_the_open_ticket(self, run):
+        from app.api.calls import list_calls
+        ticket = run(lambda db: get_ticket(ticket_id=TestTickets.first, db=db, current_user=None))
+        listed = run(lambda db: list_calls(db=db, current_user=None, state="all", direction=None, unit_id=None, days=None, search=None, skip=0, limit=200)).calls
+        linked = [c for c in listed if c.ticket and c.ticket.id == ticket.id]
+        assert linked and all(c.open_ticket is None for c in linked)                 # the ticket's own calls need no pointer
+        same_unit = [c for c in listed if c.ticket is None and c.unit and c.unit.id == ticket.unit.id]
+        assert same_unit and all(c.open_ticket.identifier == ticket.identifier for c in same_unit)
+        elsewhere = [c for c in listed if c.ticket is None and not (c.unit and c.unit.id == ticket.unit.id) and c.contact_number != ticket.contact_number]
+        assert elsewhere and all(c.open_ticket is None for c in elsewhere)
+
     def test_comments_and_changes_go_to_vikunja_and_come_back(self, run):
         ticket_id = TestTickets.first
         commented = run(lambda db: add_comment(ticket_id=ticket_id, body=CommentBody(text="Tech booked"), db=db, current_user=None))
