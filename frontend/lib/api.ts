@@ -2824,6 +2824,8 @@ export interface PropertyCalls {
   last_day: number;                        // calls in the last 24 hours
   busy: boolean;                           // the last 24 hours are well above the property's usual day
   last_call_at: string;
+  devices: number;                         // the site's devices in service
+  devices_offline: number;                 // of those, offline now
 }
 
 export interface PropertyCallList {
