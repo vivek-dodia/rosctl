@@ -159,6 +159,18 @@ class PropertyCallList(BaseModel):
     unattributed: int                   # of those, calls no property can be told for
 
 
+class SupportSummary(BaseModel):
+    """The support desk at a glance, for the dashboard."""
+    calls_last_day: int
+    missed_last_day: int                # incoming calls in the last 24 hours that did not connect
+    callbacks: int                      # callers from the last 7 days nobody has reached
+    waiting_numbers: int                # numbers that still need a unit
+    suggested_numbers: int              # of those, numbers with a unit suggested by a note
+    open_tickets: int
+    unassigned_tickets: int
+    busy_properties: list[str] = []     # properties having an unusual day
+
+
 class AssignBody(BaseModel):
     unit_id: int | None = None                        # None takes the unit off the call
     contact_name: str | None = Field(None, max_length=150)
@@ -492,6 +504,29 @@ async def calls_by_property(
     ]
     properties.sort(key=lambda p: (-p.calls, p.name.lower()))
     return PropertyCallList(properties=properties, days=days, calls=total, unattributed=total - sum(p.calls for p in properties))
+
+
+@router.get("/calls/support-summary", response_model=SupportSummary)
+async def support_summary(db: DB, current_user: CurrentUser):
+    """Today's support load in a few figures: calls, callers to ring back, numbers to place, tickets."""
+    day_ago = datetime.now(timezone.utc) - timedelta(days=1)
+    calls_last_day, missed_last_day = (await db.execute(select(
+        func.count(Call.id), func.count(Call.id).filter(Call.direction == "incoming", Call.call_type != "answered"),
+    ).where(Call.started_at >= day_ago, Call.ignored.is_(False)))).one()
+    waiting_numbers, suggested_numbers = (await db.execute(select(
+        func.count(func.distinct(Call.contact_number)),
+        func.count(func.distinct(Call.contact_number)).filter(Call.suggested_unit_id.isnot(None)),
+    ).where(*NEEDS_UNIT))).one()
+    open_tickets, unassigned_tickets = (await db.execute(select(
+        func.count(Ticket.id), func.count(Ticket.id).filter(Ticket.assignee_id.is_(None)),
+    ).where(Ticket.done.is_(False)))).one()
+    by_property = await calls_by_property(db=db, current_user=current_user, days=30)
+    return SupportSummary(
+        calls_last_day=calls_last_day, missed_last_day=missed_last_day, callbacks=len(await waiting_callbacks(db, 7)),
+        waiting_numbers=waiting_numbers, suggested_numbers=suggested_numbers,
+        open_tickets=open_tickets, unassigned_tickets=unassigned_tickets,
+        busy_properties=[p.name for p in by_property.properties if p.busy],
+    )
 
 
 @router.get("/calls/stats", response_model=CallStats)
