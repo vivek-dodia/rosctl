@@ -516,6 +516,7 @@ class ApiClient {
     if (params.state) q.set("state", params.state);
     if (params.direction) q.set("direction", params.direction);
     if (params.unit_id) q.set("unit_id", String(params.unit_id));
+    if (params.site_id) q.set("site_id", String(params.site_id));
     if (params.days) q.set("days", String(params.days));
     if (params.search) q.set("search", params.search);
     if (params.skip) q.set("skip", String(params.skip));
@@ -2853,6 +2854,7 @@ export interface CallQuery {
   state?: CallState;
   direction?: "incoming" | "outgoing";
   unit_id?: number;
+  site_id?: number;
   days?: number;
   search?: string;
   skip?: number;

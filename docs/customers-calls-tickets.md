@@ -43,6 +43,8 @@ A number recorded at several units is never matched automatically. Calls a perso
 
 A call with no ticket shows a pointer ("TKT-6 open") when its unit, or failing that its number, already has an open ticket, so the call is added to that ticket instead of a second one being opened.
 
+The **By property** tab counts calls per property for the chosen period, busiest first. A call counts for the property of its unit, of the unit its notes suggest, or of the account its notes name when rosctl has no units for it. A property is marked busy when its last 24 hours hold at least five calls and three times its daily average. Clicking a property lists its calls.
+
 The **Call back** tab lists callers who rang in the last 7 days without getting through (missed, abandoned, voicemail) and have not been spoken to since, most recent first, with how often they tried and whether an agent tried back. A caller leaves the list once a call with their number connects, or when the number is set aside.
 
 **Confirm all clear ones** on the Suggested tab confirms every clear-cut suggestion in one step: a number whose waiting calls' notes name one unit and nothing else. It first shows how many numbers and calls that covers. A number whose notes name two units, also name an account with no unit, or that is already recorded at another unit is left for a person.
