@@ -65,7 +65,25 @@ async def rematch_calls(session, numbers: set[str] | None = None) -> int:
                 .values(unit_id=unit_ids[0], match_source="auto")
             )
             matched += result.rowcount or 0
+    await tickets_take_units(session)
     return matched
+
+
+async def tickets_take_units(session) -> int:
+    """
+    A ticket opened from a call nobody had placed yet has no unit. Once one of its calls has a
+    unit, the ticket takes it (the latest such call's). A ticket that has a unit is never changed.
+    """
+    from app.models.ticket import Ticket
+    latest = (
+        select(Call.unit_id).where(Call.ticket_id == Ticket.id, Call.unit_id.isnot(None))
+        .order_by(Call.started_at.desc(), Call.id.desc()).limit(1).scalar_subquery()
+    )
+    result = await session.execute(
+        update(Ticket).where(Ticket.unit_id.is_(None), latest.isnot(None)).values(unit_id=latest)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount or 0
 
 
 async def suggest_from_notes(session) -> int:
