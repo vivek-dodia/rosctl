@@ -256,6 +256,7 @@ Background in [Customers, Calls and Tickets](customers-calls-tickets.md).
 | GET | `/calls/callbacks?days=` | U | Callers to ring back: an incoming call that did not connect in the last `days` (default 7) and no connected call with the number since. Each has `missed`, `kind`, `voicemail_text`, `attempts` (our unanswered calls back) and the number's `unit` |
 | GET | `/calls/by-property?days=` | U | Calls per property, busiest first: by the site of the call's unit or suggested unit, else the property of the account its notes name (`site_id` null). Each has `calls`, `numbers`, `missed`, `last_day`, `busy`; the list also has `calls` and `unattributed`. `GET /calls?site_id=` lists one site's calls by the same rule |
 | GET | `/calls/support-summary` | U | The dashboard's support row: `calls_last_day`, `missed_last_day`, `callbacks`, `waiting_numbers`, `suggested_numbers`, `open_tickets`, `unassigned_tickets`, `busy_properties` |
+| POST | `/calls/callbacks/done` | P(`customers:write`) | `{contact_number, done}` takes a caller off the Call back list (reached another way); a later missed call puts them back. `done: false` undoes it |
 | GET | `/calls/stats?days=&site_id=` | U | Calls, incoming, answered, missed, voicemails, and numbers / calls waiting for a unit |
 | GET | `/calls/missing-units` | U | Accounts named in notes of waiting calls that have no unit, grouped by property |
 | POST | `/calls/sync` | A | Read JustCall now |

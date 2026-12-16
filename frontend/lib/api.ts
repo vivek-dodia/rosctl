@@ -562,6 +562,11 @@ class ApiClient {
     return this.request<PropertyCallList>(`/calls/by-property${days ? `?days=${days}` : ""}`);
   }
 
+  /** Take a caller off the Call back list: they were reached another way. */
+  async markCallbackDone(contactNumber: string, done = true): Promise<{ calls: number }> {
+    return this.request("/calls/callbacks/done", { method: "POST", body: JSON.stringify({ contact_number: contactNumber, done }) });
+  }
+
   /** The support desk at a glance, for the dashboard. */
   async getSupportSummary(): Promise<SupportSummary> {
     return this.request<SupportSummary>("/calls/support-summary");
