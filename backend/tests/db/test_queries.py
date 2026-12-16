@@ -564,6 +564,9 @@ class TestCalls:
         assert sites
         for p in sites:
             assert self.listing(run, site_id=p.site_id, limit=200).total == p.calls
+        # The site's devices in service ride along, offline ones counted
+        assert all(0 <= p.devices_offline <= p.devices for p in listed.properties)
+        assert all(p.devices == 0 for p in listed.properties if p.site_id is None)
         # Accounts with no unit stand as their property, without a site
         harbor = by_name["Harbor"]
         assert harbor.site_id is None and harbor.search == "Harbor" and harbor.calls >= 1
