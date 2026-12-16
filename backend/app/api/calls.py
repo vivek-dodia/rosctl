@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 
 from app.api.deps import DB, CurrentAdmin, CurrentUser, require_write_permission
 from app.core.calls_sync import justcall_scheduler, rematch_calls, units_by_number
@@ -137,6 +137,26 @@ class CallbackList(BaseModel):
     callbacks: list[Callback]
     total: int
     days: int
+
+
+class PropertyCalls(BaseModel):
+    """One property's share of the calls: where the support load is coming from."""
+    site_id: int | None = None          # None for a property agents name that has no units in rosctl
+    name: str                           # "Liberty Terrace (000017)", or "Essex" from the notes
+    search: str                         # what to search the call list for to see these calls
+    calls: int
+    numbers: int                        # distinct callers
+    missed: int                         # incoming calls that did not connect
+    last_day: int                       # calls in the last 24 hours
+    busy: bool                          # the last 24 hours are well above this property's usual day
+    last_call_at: datetime
+
+
+class PropertyCallList(BaseModel):
+    properties: list[PropertyCalls]
+    days: int | None
+    calls: int                          # calls in the period, set-aside ones left out
+    unattributed: int                   # of those, calls no property can be told for
 
 
 class AssignBody(BaseModel):
@@ -389,6 +409,71 @@ async def list_callbacks(
     """Callers who rang without getting through and have not been spoken to since (see waiting_callbacks)."""
     waiting = await waiting_callbacks(db, days)
     return CallbackList(callbacks=waiting[skip:skip + limit], total=len(waiting), days=days)
+
+
+BUSY_AT_LEAST, BUSY_TIMES_USUAL = 5, 3
+
+
+@router.get("/calls/by-property", response_model=PropertyCallList)
+async def calls_by_property(
+    db: DB, current_user: CurrentUser,
+    days: int | None = Query(None, ge=1, le=365, description="Period; leave out for all time"),
+):
+    """
+    Calls per property, busiest first. A call counts for the site of its unit, or of the unit its
+    notes suggest; failing both, for the property of the account its notes name (one with no
+    units in rosctl yet). `busy` marks a property whose last 24 hours are at least three times
+    its daily average over the period, and at least five calls.
+    """
+    now = datetime.now(timezone.utc)
+    conditions = [Call.ignored.is_(False)]
+    if days:
+        conditions.append(Call.started_at >= now - timedelta(days=days))
+    day_ago = now - timedelta(days=1)
+    missed = and_(Call.direction == "incoming", Call.call_type != "answered")
+    counts = (
+        func.count(Call.id), func.count(func.distinct(Call.contact_number)), func.count(Call.id).filter(missed),
+        func.count(Call.id).filter(Call.started_at >= day_ago), func.max(Call.started_at), func.min(Call.started_at),
+    )
+    site_rows = (await db.execute(
+        select(Site.id, Site.name, site_label(), *counts)
+        .join(Unit, Unit.id == func.coalesce(Call.unit_id, Call.suggested_unit_id)).join(Site, Site.id == Unit.site_id)
+        .where(*conditions).group_by(Site.id, Site.name, Site.description)
+    )).all()
+    noted_rows = (await db.execute(
+        select(Call.noted_account, *counts)
+        .where(*conditions, Call.unit_id.is_(None), Call.suggested_unit_id.is_(None), Call.noted_account.isnot(None))
+        .group_by(Call.noted_account)
+    )).all()
+    total = (await db.execute(select(func.count(Call.id)).where(*conditions))).scalar_one()
+
+    def busy(calls: int, last_day: int, first) -> bool:
+        span = max((now - first).total_seconds() / 86400, 1.0) if not days else float(days)
+        return last_day >= BUSY_AT_LEAST and last_day >= BUSY_TIMES_USUAL * calls / span
+
+    properties = [
+        PropertyCalls(site_id=site_id, name=label, search=code, calls=calls, numbers=numbers, missed=miss, last_day=last_day,
+                      busy=busy(calls, last_day, first), last_call_at=last)
+        for site_id, code, label, calls, numbers, miss, last_day, last, first in site_rows
+    ]
+    # Accounts with no unit, grouped by the property part of the name, ignoring case. Callers are
+    # counted per account, so one who is noted under two accounts of a property counts twice.
+    grouped: dict[str, dict] = {}
+    for account, calls, numbers, miss, last_day, last, first in noted_rows:
+        name = account_property(account)
+        entry = grouped.setdefault(name.lower(), {"name": name, "calls": 0, "numbers": 0, "missed": 0, "last_day": 0, "last": last, "first": first})
+        entry["calls"] += calls
+        entry["numbers"] += numbers
+        entry["missed"] += miss
+        entry["last_day"] += last_day
+        entry["last"], entry["first"] = max(entry["last"], last), min(entry["first"], first)
+    properties += [
+        PropertyCalls(name=e["name"], search=e["name"], calls=e["calls"], numbers=e["numbers"], missed=e["missed"], last_day=e["last_day"],
+                      busy=busy(e["calls"], e["last_day"], e["first"]), last_call_at=e["last"])
+        for e in grouped.values()
+    ]
+    properties.sort(key=lambda p: (-p.calls, p.name.lower()))
+    return PropertyCallList(properties=properties, days=days, calls=total, unattributed=total - sum(p.calls for p in properties))
 
 
 @router.get("/calls/stats", response_model=CallStats)

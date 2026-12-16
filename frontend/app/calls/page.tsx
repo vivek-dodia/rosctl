@@ -15,14 +15,15 @@ import { CallersTable } from "@/components/calls/callers-table"
 import { AssignCallDialog, type AssignTarget } from "@/components/calls/assign-dialog"
 import { MissingUnitsTable } from "@/components/calls/missing-units"
 import { CallbacksTable } from "@/components/calls/callbacks-table"
+import { PropertyCallsTable } from "@/components/calls/property-calls-table"
 import { NewTicketDialog, type TicketStart } from "@/components/tickets/ticket-dialog"
-import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type CallStats, type CallbackList, type MissingProperty } from "@/lib/api"
+import { api, type Call, type Caller, type CallerList, type CallList, type CallState, type CallStats, type CallbackList, type MissingProperty, type PropertyCallList } from "@/lib/api"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
 const CALLBACK_DAYS = 7   // how far back the Call back tab looks for callers nobody has reached
-type Tab = CallState | "missing" | "callbacks"
+type Tab = CallState | "missing" | "callbacks" | "properties"
 // "All calls" comes first and is where the page opens; the other tabs are the work queues
 const DEFAULT_TAB: Tab = "all"
 const STATES: { value: Tab; label: string }[] = [
@@ -32,6 +33,7 @@ const STATES: { value: Tab; label: string }[] = [
   { value: "suggested", label: "Suggested" },
   { value: "matched", label: "Matched" },
   { value: "ignored", label: "Set aside" },
+  { value: "properties", label: "By property" },
   { value: "missing", label: "Missing units" },
 ]
 type Direction = "any" | "incoming" | "outgoing"
@@ -52,6 +54,7 @@ function CallsContent() {
   const [state, setState] = useState<Tab>((params.get("state") as Tab) || DEFAULT_TAB)
   const [missing, setMissing] = useState<MissingProperty[] | null>(null)
   const [callbacks, setCallbacks] = useState<CallbackList | null>(null)
+  const [properties, setProperties] = useState<PropertyCallList | null>(null)
   const [callbackCount, setCallbackCount] = useState<number | null>(null)
   const [stats, setStats] = useState<CallStats | null>(null)
   const [direction, setDirection] = useState<Direction>((params.get("direction") as Direction) || "any")
@@ -105,6 +108,12 @@ function CallsContent() {
         return
       }
       api.getCallbacks({ days: CALLBACK_DAYS, limit: 1 }).then((c) => setCallbackCount(c.total)).catch(() => setCallbackCount(null))
+      if (state === "properties") {
+        const [byProperty, counts] = await Promise.all([api.getCallsByProperty(days !== "0" ? Number(days) : undefined), api.getCalls({ state: "all", limit: 1 })])
+        setProperties(byProperty)
+        setData(counts)
+        return
+      }
       if (state === "missing") {
         const [properties, counts] = await Promise.all([api.getMissingUnits(), api.getCalls({ state: "all", limit: 1 })])
         setMissing(properties)
@@ -223,11 +232,12 @@ function CallsContent() {
 
   const onMissing = state === "missing"
   const onCallbacks = state === "callbacks"
-  const rowTotal = onMissing ? 0 : onCallbacks ? callbacks?.total ?? 0 : byCaller ? callers?.total ?? 0 : data?.total ?? 0
+  const onProperties = state === "properties"
+  const rowTotal = onMissing || onProperties ? 0 : onCallbacks ? callbacks?.total ?? 0 : byCaller ? callers?.total ?? 0 : data?.total ?? 0
   const pages = Math.max(1, Math.ceil(rowTotal / PAGE_SIZE))
   const filtered = Boolean(debounced) || (!byCaller && (direction !== "any" || days !== "0"))
-  const ready = onMissing ? missing !== null && data !== null : onCallbacks ? callbacks !== null && data !== null : byCaller ? callers !== null && data !== null : data !== null
-  const empty = onMissing ? missing?.length === 0 : onCallbacks ? callbacks?.callbacks.length === 0 : byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
+  const ready = onProperties ? properties !== null && data !== null : onMissing ? missing !== null && data !== null : onCallbacks ? callbacks !== null && data !== null : byCaller ? callers !== null && data !== null : data !== null
+  const empty = onProperties ? properties?.properties.length === 0 : onMissing ? missing?.length === 0 : onCallbacks ? callbacks?.callbacks.length === 0 : byCaller ? callers?.callers.length === 0 : data?.calls.length === 0
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">
@@ -312,7 +322,9 @@ function CallsContent() {
                 <div className="flex items-center gap-3">
                   {ready && (
                     <span className="text-sm text-muted-foreground tabular-nums">
-                      {onCallbacks
+                      {onProperties
+                        ? `${(properties?.properties.length ?? 0).toLocaleString()} ${properties?.properties.length === 1 ? "property" : "properties"} · ${(properties?.calls ?? 0).toLocaleString()} calls`
+                        : onCallbacks
                         ? `${(callbacks?.total ?? 0).toLocaleString()} ${callbacks?.total === 1 ? "caller" : "callers"} in the last ${CALLBACK_DAYS} days`
                         : onMissing
                         ? `${missing?.length ?? 0} ${missing?.length === 1 ? "property" : "properties"} · ${(missing ?? []).reduce((n, m) => n + m.calls, 0).toLocaleString()} calls`
@@ -342,7 +354,15 @@ function CallsContent() {
                       </SelectContent>
                     </Select>
                   )}
-                  {!byCaller && !onMissing && !onCallbacks && (
+                  {onProperties && (
+                    <Select value={days} onValueChange={(v) => setDays(v)}>
+                      <SelectTrigger className="h-8 w-40 text-sm" aria-label="Period"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {!byCaller && !onMissing && !onCallbacks && !onProperties && (
                     <>
                       <Select value={days} onValueChange={(v) => { setDays(v); setPage(0) }}>
                         <SelectTrigger className="h-8 w-40 text-sm" aria-label="Period"><SelectValue /></SelectTrigger>
@@ -369,7 +389,8 @@ function CallsContent() {
                 <div className="flex items-center justify-center h-32"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
               ) : empty ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
-                  {onCallbacks ? `Nobody is waiting for a call back: every caller from the last ${CALLBACK_DAYS} days who did not get through has been spoken to since.`
+                  {onProperties ? "No call in this period can be tied to a property yet."
+                    : onCallbacks ? `Nobody is waiting for a call back: every caller from the last ${CALLBACK_DAYS} days who did not get through has been spoken to since.`
                     : onMissing ? "No waiting call names an account that rosctl has no unit for."
                     : filtered ? "No calls match the current search and filters."
                     : state === "needs_unit" ? "Every call has a unit or was set aside."
@@ -379,7 +400,15 @@ function CallsContent() {
                 </div>
               ) : (
                 <>
-                  {onCallbacks ? (
+                  {onProperties ? (
+                    <>
+                      <p className="px-4 py-3 text-sm text-muted-foreground border-b border-border">
+                        A call counts for the property of its unit, of the unit its notes suggest, or of the account its notes name.
+                        {properties && properties.unattributed > 0 && ` ${properties.unattributed.toLocaleString()} of the ${properties.calls.toLocaleString()} calls in this period cannot be tied to a property yet.`}
+                      </p>
+                      <PropertyCallsTable properties={properties?.properties ?? []} onProperty={(p) => { setState("all"); setSearch(p.search); setPage(0) }} />
+                    </>
+                  ) : onCallbacks ? (
                     <>
                       <p className="px-4 py-3 text-sm text-muted-foreground border-b border-border">
                         These callers rang without getting through and nobody has spoken to them since. A caller leaves the list once a call with their number connects.
