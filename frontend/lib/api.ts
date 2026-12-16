@@ -547,9 +547,10 @@ class ApiClient {
 
   // Properties whose accounts agents name in call notes but which have no units in rosctl
   /** Callers who rang without getting through and have not been spoken to since. */
-  async getCallbacks(params: { days?: number; skip?: number; limit?: number } = {}): Promise<CallbackList> {
+  async getCallbacks(params: { days?: number; search?: string; skip?: number; limit?: number } = {}): Promise<CallbackList> {
     const q = new URLSearchParams();
     if (params.days) q.set("days", String(params.days));
+    if (params.search) q.set("search", params.search);
     if (params.skip) q.set("skip", String(params.skip));
     if (params.limit) q.set("limit", String(params.limit));
     const qs = q.toString();
