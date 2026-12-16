@@ -93,7 +93,8 @@ function CustomersContent() {
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
   const filtered = Boolean(debounced) || siteId !== "all" || contact !== "all"
   // A building filter only means something within one site, and only when it has more than one
-  const buildings = sites.find((s) => String(s.site_id) === siteId)?.buildings ?? []
+  // (a group with no building code is left out: a Select item cannot have an empty value)
+  const buildings = (sites.find((s) => String(s.site_id) === siteId)?.buildings ?? []).filter((b) => b.code)
 
   return (
     <div className="relative h-screen w-full bg-background text-foreground overflow-hidden">

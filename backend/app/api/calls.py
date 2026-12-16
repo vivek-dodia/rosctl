@@ -59,7 +59,7 @@ class CallResponse(BaseModel):
     transcript: str | None = None
     sentiment: str | None = None
     unit: CallUnit | None = None
-    match_source: str | None = None     # auto | manual
+    match_source: str | None = None     # auto | manual | cleared (a person took the unit off)
     ignored: bool = False
     candidates: list[CallUnit] = []     # for a call without a unit: units named in its notes, then units its number is recorded at
     noted_account: str | None = None    # the account its notes name that rosctl has no unit for
@@ -687,7 +687,8 @@ async def assign_call(call_id: int, body: AssignBody, db: DB, current_user: Cust
     """
     call = await _get_call(db, call_id)
     if body.unit_id is None:
-        call.unit_id, call.match_source = None, None
+        # "cleared" keeps the sync from matching the call to the number's unit again
+        call.unit_id, call.match_source = None, "cleared"
         await db.commit()
         return (await _responses(db, [call]))[0]
     unit = (await db.execute(select(Unit).where(Unit.id == body.unit_id))).scalar_one_or_none()
@@ -703,6 +704,11 @@ async def assign_call(call_id: int, body: AssignBody, db: DB, current_user: Cust
             db.add(UnitContact(unit_id=unit.id, name=name or call.contact_name, phone=call.contact_number, source="call"))
         else:
             contact.name, contact.confirmed_at = name or contact.name, datetime.now(timezone.utc)
+        # The number is a customer's after all: its other calls come out of set-aside, or every
+        # later call from it would arrive set aside
+        await db.execute(
+            update(Call).where(Call.contact_number == call.contact_number, Call.unit_id.is_(None), Call.ignored.is_(True)).values(ignored=False)
+        )
         await db.flush()
         await rematch_calls(db, {call.contact_number})
     if body.whole_number and call.contact_number:

@@ -154,13 +154,28 @@ async def _ticket_responses(db, tickets: list[Ticket]) -> list[TicketResponse]:
     ) for t in tickets]
 
 
-async def _detail(db, ticket: Ticket, client: VikunjaClient) -> TicketDetail:
-    """The ticket with its text and comments read from Vikunja, refreshing rosctl's copy on the way."""
+async def _detail(db, ticket: Ticket, client: VikunjaClient, task: dict | None = None) -> TicketDetail:
+    """
+    The ticket with its text and comments read from Vikunja, refreshing rosctl's copy on the way.
+    With `task` (the task as Vikunja just returned it, for a ticket opened a moment ago) nothing
+    is read again.
+    """
     try:
-        task = await client.get_task(ticket.vikunja_task_id)
-        comments = await client.list_comments(ticket.vikunja_task_id)
+        comments = [] if task is not None else None
+        if task is None:
+            task = await client.get_task(ticket.vikunja_task_id)
+            comments = await client.list_comments(ticket.vikunja_task_id)
     except VikunjaError as error:
         if error.not_found:
+            # Only a Vikunja that still answers for the project can say the task is gone: a wrong
+            # address answers 404 for everything, and must not cost the ticket its unit and calls
+            try:
+                await client.test()
+            except VikunjaError:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Vikunja did not find this ticket and its project could not be read either: check the Vikunja address in Settings",
+                ) from None
             await db.delete(ticket)
             await db.commit()
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This ticket was deleted in Vikunja") from None
@@ -256,7 +271,8 @@ async def create_ticket(body: TicketCreate, db: DB, current_user: TicketEditor):
     call = await _get_call(db, body.call_id) if body.call_id is not None else None
     if call is not None and call.ticket_id is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This call already has a ticket")
-    unit_id = body.unit_id if body.unit_id is not None else (call.unit_id if call else None)
+    # A unit left out is taken from the call; an explicit null means "no unit" (the person removed it)
+    unit_id = body.unit_id if "unit_id" in body.model_fields_set else (call.unit_id if call else None)
     await _check_unit(db, unit_id)
     await _check_assignee(db, body.assignee_id)
     try:
@@ -279,7 +295,8 @@ async def create_ticket(body: TicketCreate, db: DB, current_user: TicketEditor):
         call.ticket_id = ticket.id
     await db.commit()
     await db.refresh(ticket)
-    return await _detail(db, ticket, client)
+    # Built from what Vikunja just returned: a second read failing must not report the ticket as not opened
+    return await _detail(db, ticket, client, task=task)
 
 
 @router.get("/tickets/{ticket_id}", response_model=TicketDetail)
@@ -301,7 +318,16 @@ async def update_ticket(ticket_id: int, body: TicketUpdate, db: DB, current_user
     if body.title is not None:
         changes["title"] = body.title.strip()
     if body.details is not None:
-        changes["description"] = text_to_html(body.details)
+        # The form always sends the text back. Unchanged text is not written: that would replace
+        # a description formatted in Vikunja (lists, links, images) with plain paragraphs.
+        try:
+            current = html_to_text((await client.get_task(ticket.vikunja_task_id)).get("description"))
+        except VikunjaError as error:
+            if not error.not_found:
+                raise _unavailable(error) from None
+            current = None
+        if current is None or body.details.strip() != (current or "").strip():
+            changes["description"] = text_to_html(body.details)
     if body.priority is not None:
         changes["priority"] = body.priority
     if body.done is not None:
