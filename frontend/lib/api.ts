@@ -604,6 +604,11 @@ class ApiClient {
   }
 
   // Add a call to an existing ticket, or (null) take it off its ticket
+  /** Confirm every clear-cut suggestion at once; `dryRun` only counts them. */
+  async confirmSuggestions(dryRun = false): Promise<{ numbers: number; calls: number; left: number; applied: boolean }> {
+    return this.request(`/calls/confirm-suggestions${dryRun ? "?dry_run=true" : ""}`, { method: "POST" });
+  }
+
   async setCallTicket(callId: number, ticketId: number | null): Promise<Call> {
     return this.request<Call>(`/calls/${callId}/ticket`, { method: "POST", body: JSON.stringify({ ticket_id: ticketId }) });
   }

@@ -16,7 +16,7 @@ from app.core.kea_search import like_pattern, mac_fragment
 from app.models import Device
 from app.models.kea_lease import KeaLeaseRecord
 from app.models.kea_prefix import KeaPrefix
-from app.models.site import Site
+from app.models.site import Site, site_label
 from app.models.call import Call
 from app.models.unit import Unit
 
@@ -211,7 +211,7 @@ async def global_search(
 
     # Units, by number, name, site, or a contact's name / phone number
     unit_rows = (await db.execute(
-        select(Unit, Site.name).join(Site, Site.id == Unit.site_id)
+        select(Unit, site_label()).join(Site, Site.id == Unit.site_id)
         .where(Unit.removed_at.is_(None), *unit_search_conditions(query))
         .order_by(Site.name, Unit.building_code, func.length(Unit.unit), Unit.unit)
         .limit(UNIT_LIMIT)

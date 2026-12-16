@@ -29,7 +29,8 @@ async def apply_units(session, planned: list[PlannedUnit]) -> dict:
     """
     Make the units table match `planned`: add new units, update changed ones, mark the ones no
     longer in NetBox as removed (and bring them back if they reappear). A site rosctl does not
-    have yet is created by name, as adopting a device does. The caller commits.
+    have yet is created by name, as adopting a device does. A site with no description takes
+    the NetBox site's (the property's name); one a person wrote is left alone. The caller commits.
     """
     result = {"units": len(planned), "created": 0, "updated": 0, "removed": 0, "sites_created": 0}
     sites = {site.name: site for site in (await session.execute(select(Site))).scalars().all()}
@@ -40,6 +41,9 @@ async def apply_units(session, planned: list[PlannedUnit]) -> dict:
         result["sites_created"] += 1
     if result["sites_created"]:
         await session.flush()
+    for name, title in {p.site_name: p.site_title for p in planned if p.site_title}.items():
+        if not (sites[name].description or "").strip():
+            sites[name].description = title[:500]
 
     existing = {unit.netbox_tenant_id: unit for unit in (await session.execute(select(Unit))).scalars().all()}
     now = datetime.now(timezone.utc)

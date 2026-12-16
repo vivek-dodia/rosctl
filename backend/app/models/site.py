@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Integer, DateTime, func
+from sqlalchemy import String, Integer, DateTime, case, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -28,3 +28,10 @@ class Site(Base):
 
     # Relationship to devices
     devices: Mapped[list["Device"]] = relationship(back_populates="site")
+
+
+def site_label():
+    """SQL for the name people know a site by: "Liberty Terrace (000017)" when the site has a
+    description (the property's name, copied from NetBox), otherwise the site's own name."""
+    title = func.nullif(func.trim(Site.description), "")
+    return case((title.isnot(None), title + " (" + Site.name + ")"), else_=Site.name)
