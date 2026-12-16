@@ -64,6 +64,7 @@ class CallResponse(BaseModel):
     candidates: list[CallUnit] = []     # for a call without a unit: units named in its notes, then units its number is recorded at
     noted_account: str | None = None    # the account its notes name that rosctl has no unit for
     ticket: CallTicket | None = None    # the ticket this call is about, if one was opened
+    open_ticket: CallTicket | None = None   # for a call with no ticket: the latest open one for its unit or its number
 
 
 class CallList(BaseModel):
@@ -175,6 +176,23 @@ async def _responses(db, calls: list[Call]) -> list[CallResponse]:
     if ticket_ids:
         tickets = {t.id: CallTicket(id=t.id, identifier=t.identifier, title=t.title, done=t.done)
                    for t in (await db.execute(select(Ticket).where(Ticket.id.in_(ticket_ids)))).scalars()}
+    # Open tickets a call without one may belong to: the unit's first, then the number's; latest wins
+    loose = [c for c in calls if c.ticket_id is None and not c.ignored and (c.unit_id or c.contact_number)]
+    open_by_unit: dict[int, CallTicket] = {}
+    open_by_number: dict[str, CallTicket] = {}
+    if loose:
+        for t in (await db.execute(
+            select(Ticket).where(Ticket.done.is_(False), or_(
+                Ticket.unit_id.in_({c.unit_id for c in loose if c.unit_id}),
+                Ticket.contact_number.in_({c.contact_number for c in loose if c.contact_number}),
+            )).order_by(Ticket.updated_at.desc())
+        )).scalars():
+            found = CallTicket(id=t.id, identifier=t.identifier, title=t.title, done=False)
+            if t.unit_id:
+                open_by_unit.setdefault(t.unit_id, found)
+            if t.contact_number:
+                open_by_number.setdefault(t.contact_number, found)
+    loose_ids = {c.id for c in loose}
     out = []
     for c in calls:
         candidates = []
@@ -191,6 +209,7 @@ async def _responses(db, calls: list[Call]) -> list[CallResponse]:
             summary=c.summary, transcript=c.transcript, sentiment=c.sentiment, unit=units.get(c.unit_id) if c.unit_id else None,
             match_source=c.match_source, ignored=c.ignored, candidates=candidates,
             noted_account=c.noted_account if c.unit_id is None else None, ticket=tickets.get(c.ticket_id),
+            open_ticket=(open_by_unit.get(c.unit_id) or open_by_number.get(c.contact_number)) if c.id in loose_ids else None,
         ))
     return out
 

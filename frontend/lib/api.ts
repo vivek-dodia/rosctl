@@ -2692,6 +2692,7 @@ export interface Call {
   candidates: CallUnit[];                  // for a call without a unit: units its number is recorded at
   noted_account: string | null;            // the account its notes name that rosctl has no unit for
   ticket: { id: number; identifier: string; title: string; done: boolean } | null;   // the ticket this call is about
+  open_ticket?: { id: number; identifier: string; title: string; done: boolean } | null;   // with no ticket: the latest open one for its unit or number
 }
 
 export interface TicketUser {
