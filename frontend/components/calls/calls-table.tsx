@@ -3,12 +3,13 @@
 import { Fragment, useState } from "react"
 import Link from "next/link"
 import { format, formatDistanceToNow } from "date-fns"
-import { ChevronRight, ExternalLink, PhoneIncoming, PhoneMissed, PhoneOutgoing, Voicemail } from "lucide-react"
+import { ChevronRight, ExternalLink, MessageSquareText, PhoneIncoming, PhoneMissed, PhoneOutgoing, Voicemail } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Call } from "@/lib/api"
 import { callConnected, callHasDetail, callKind, formatCallLength } from "@/lib/calls"
 import { cn } from "@/lib/utils"
+import { Transcript } from "./transcript"
 
 function KindIcon({ call }: { call: Call }) {
   if (call.call_type === "voicemail") return <Voicemail className="h-4 w-4 text-amber-500" />
@@ -98,7 +99,10 @@ export function CallsTable({ calls, showUnit = true, showTicket, expandAll, onUn
                   ) : null}
                 </TableCell>
                 <TableCell className="text-sm">{c.agent_name ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                <TableCell className="text-sm tabular-nums text-right">{formatCallLength(c.duration_seconds)}</TableCell>
+                <TableCell className="text-sm tabular-nums text-right whitespace-nowrap">
+                  {c.transcript && <MessageSquareText className="inline h-3.5 w-3.5 mr-1.5 text-muted-foreground" aria-label="Has a transcript" />}
+                  {formatCallLength(c.duration_seconds)}
+                </TableCell>
                 {showUnit && (
                   <TableCell>
                     <div className="flex items-center justify-between gap-2">
@@ -168,7 +172,7 @@ export function CallsTable({ calls, showUnit = true, showTicket, expandAll, onUn
                       {c.notes && <Detail label="Agent notes">{c.notes}</Detail>}
                       {c.voicemail_text && <Detail label="Voicemail">{c.voicemail_text}</Detail>}
                       {c.summary && <Detail label="Summary">{c.summary}</Detail>}
-                      {c.transcript && <Detail label="Transcript">{c.transcript}</Detail>}
+                      {c.transcript && <Detail label="Transcript"><Transcript text={c.transcript} /></Detail>}
                       {c.recording_url && (
                         <Detail label="Recording">
                           <a href={c.recording_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
