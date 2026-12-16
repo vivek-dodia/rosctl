@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { formatDistanceToNow } from "date-fns"
 import { ChevronLeft, ChevronRight, HelpCircle, Loader2, Phone, PhoneIncoming, PhoneMissed, RefreshCw, Search, X } from "lucide-react"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Tile } from "@/components/kea/shared"
 import { Sidebar } from "@/components/sidebar"
 import { Header } from "@/components/header"
@@ -56,6 +57,9 @@ function CallsContent() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  // The clear-cut suggestions that one click would confirm: counted when asked, applied on a yes
+  const [bulk, setBulk] = useState<{ numbers: number; calls: number; left: number } | null>(null)
+  const [confirming, setConfirming] = useState(false)
   const [assigning, setAssigning] = useState<AssignTarget | null>(null)
   const [view, setView] = useState<View>((params.get("view") as View) || "callers")
   const [days, setDays] = useState(params.get("days") ?? "0")
@@ -161,6 +165,29 @@ function CallsContent() {
       await load()
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not set the number aside")
+    }
+  }
+
+  const countSuggestions = async () => {
+    setNotice(null)
+    try {
+      setBulk(await api.confirmSuggestions(true))
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Could not count the suggestions")
+    }
+  }
+
+  const confirmSuggestions = async () => {
+    setConfirming(true)
+    try {
+      const r = await api.confirmSuggestions()
+      setBulk(null)
+      setNotice(`Confirmed ${r.numbers.toLocaleString()} ${r.numbers === 1 ? "number" : "numbers"}: ${r.calls.toLocaleString()} calls now have their unit.${r.left ? ` ${r.left} left for you to decide.` : ""}`)
+      await load()
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Could not confirm the suggestions")
+    } finally {
+      setConfirming(false)
     }
   }
 
@@ -273,6 +300,9 @@ function CallsContent() {
                         : `${(data?.total ?? 0).toLocaleString()} ${data?.total === 1 ? "call" : "calls"}`}
                     </span>
                   )}
+                  {state === "suggested" && canEdit && (data?.suggested ?? 0) > 0 && (
+                    <Button size="sm" variant="outline" className="h-8" onClick={countSuggestions}>Confirm all clear ones…</Button>
+                  )}
                   {waitingTab && (
                     <Select value={view} onValueChange={(v) => { setView(v as View); setPage(0) }}>
                       <SelectTrigger className="h-8 w-36 text-sm" aria-label="Grouping"><SelectValue /></SelectTrigger>
@@ -363,6 +393,28 @@ function CallsContent() {
       </div>
 
       <AssignCallDialog call={assigning} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); load() }} />
+      <AlertDialog open={bulk !== null} onOpenChange={(open) => { if (!open && !confirming) setBulk(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm the clear suggestions?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {bulk && bulk.numbers > 0
+                ? `${bulk.numbers.toLocaleString()} ${bulk.numbers === 1 ? "number has" : "numbers have"} notes that name one unit and nothing else. Each number is saved on its unit and its ${bulk.calls.toLocaleString()} waiting calls go to that unit, as if you had clicked Confirm on each.`
+                : "No number is clear-cut: each one's notes name more than one unit, or an account with no unit."}
+              {bulk && bulk.left > 0 && ` ${bulk.left} ${bulk.left === 1 ? "number is" : "numbers are"} left for you to decide: the notes name two units, an account with no unit, or the number is already on another unit.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
+            {bulk && bulk.numbers > 0 && (
+              <AlertDialogAction disabled={confirming} onClick={(e) => { e.preventDefault(); confirmSuggestions() }}>
+                {confirming ? "Confirming…" : `Confirm ${bulk.numbers.toLocaleString()}`}
+              </AlertDialogAction>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <NewTicketDialog
         start={ticketing}
         onClose={() => setTicketing(null)}
