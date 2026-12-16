@@ -9,6 +9,7 @@ from sqlalchemy import case, select, func
 from app.api.deps import DB, CurrentAdmin, CurrentUser
 from app.core.rate_limiter import limiter, RATE_LIMITS
 from app.models.site import Site
+from app.models.unit import Unit
 from app.api.devices import IN_SERVICE, is_in_service
 from app.core.kea_scheduler import prefix_capacity, utilization_pct
 from app.models.device import Device
@@ -257,11 +258,21 @@ async def delete_site(
     db: DB,
     current_user: CurrentAdmin,
 ):
-    """Delete a site. Devices in this site will have site_id set to null. Requires admin role."""
+    """
+    Delete a site. Devices in this site will have site_id set to null. A site that has units is
+    refused: deleting it would take its units and their saved contacts with it. Requires admin role.
+    """
     result = await db.execute(select(Site).where(Site.id == site_id))
     site = result.scalar_one_or_none()
     if not site:
         raise HTTPException(status_code=404, detail="Site not found")
+    units = (await db.execute(select(func.count(Unit.id)).where(Unit.site_id == site_id))).scalar_one()
+    if units:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This site has {units} customer unit{'' if units == 1 else 's'}; deleting it would delete them and their contacts. "
+                   "Remove the units in NetBox first.",
+        )
 
     await db.delete(site)
     await db.commit()

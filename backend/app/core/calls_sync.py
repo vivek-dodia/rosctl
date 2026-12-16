@@ -51,9 +51,12 @@ async def units_by_number(session, numbers: set[str]) -> dict[str, list[int]]:
 async def rematch_calls(session, numbers: set[str] | None = None) -> int:
     """
     Give every call that has no unit, and was not set aside, the unit its number now points at.
-    Calls a person assigned are never changed. Returns how many calls were matched.
+    Calls a person assigned are never changed, a call a person took the unit off stays without
+    one, and a call whose notes suggest a different unit is left for a person. Returns how many
+    calls were matched.
     """
-    pending = select(Call.contact_number).where(Call.unit_id.is_(None), Call.ignored.is_(False), Call.contact_number.isnot(None))
+    open_to_match = (Call.unit_id.is_(None), Call.ignored.is_(False), Call.match_source.is_distinct_from("cleared"))
+    pending = select(Call.contact_number).where(*open_to_match, Call.contact_number.isnot(None))
     if numbers is not None:
         pending = pending.where(Call.contact_number.in_(numbers))
     waiting = set((await session.execute(pending.distinct())).scalars().all())
@@ -61,8 +64,10 @@ async def rematch_calls(session, numbers: set[str] | None = None) -> int:
     for number, unit_ids in (await units_by_number(session, waiting)).items():
         if len(unit_ids) == 1:
             result = await session.execute(
-                update(Call).where(Call.contact_number == number, Call.unit_id.is_(None), Call.ignored.is_(False))
-                .values(unit_id=unit_ids[0], match_source="auto")
+                update(Call).where(
+                    Call.contact_number == number, *open_to_match,
+                    or_(Call.suggested_unit_id.is_(None), Call.suggested_unit_id == unit_ids[0]),
+                ).values(unit_id=unit_ids[0], match_source="auto")
             )
             matched += result.rowcount or 0
     await tickets_take_units(session)
@@ -156,7 +161,9 @@ async def fetch_transcripts(session, client: JustCallClient, limit: int = TRANSC
     Ask JustCall AI for the transcript of recorded calls that have none yet, newest first, at most
     `limit` a run so a backlog is worked off over several syncs. A call JustCall has nothing for is
     asked again hourly for a day (transcription can lag), then left alone. Returns how many
-    transcripts were stored. A JustCallError (the rate limit) ends the run; what was read is kept.
+    transcripts were stored. The rate limit, or JustCall being unreachable, ends the run; what
+    was read is kept. An error for one call alone (HTTP 404, say) counts as asked, so that call
+    cannot hold up the ones behind it; three of those in a row end the run too.
     """
     now = now or datetime.now(timezone.utc)
     calls = (await session.execute(
@@ -169,13 +176,19 @@ async def fetch_transcripts(session, client: JustCallClient, limit: int = TRANSC
             ),
         ).order_by(Call.started_at.desc()).limit(limit)
     )).scalars().all()
-    stored = 0
+    stored = failed_in_a_row = 0
     for call in calls:
         try:
             ai = await client.call_ai(call.justcall_id)
         except JustCallError as error:
+            if getattr(error, "only_this", False) and failed_in_a_row < 2:
+                failed_in_a_row += 1
+                call.transcript_checked_at = now
+                logger.warning("JustCall has no transcript answer for call %s: %s", call.justcall_id, error)
+                continue
             logger.warning("JustCall transcripts stopped after %d: %s", stored, error)
             break
+        failed_in_a_row = 0
         call.transcript_checked_at = now
         for name in AI_FIELDS:
             if ai[name] is not None:
