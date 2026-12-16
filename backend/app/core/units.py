@@ -136,6 +136,8 @@ def units_named_in(text: str | None, by_account: dict[str, int]) -> list[int]:
 
 _ACCOUNT_LEAD = re.compile(r"(?:#\s*\d+\s+|issue\s*:\s*-?\s*)([A-Za-z][A-Za-z0-9]{4,60})(?![A-Za-z0-9])", re.IGNORECASE)
 _ACCOUNT_UNIT = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]{1,50}Unit[A-Za-z0-9]{1,10})(?![A-Za-z0-9])")
+# "<Property>-<building>-<unit>": "Atlantis-7-074", "Sweetwater-B-005", "ForestHill-1-0101"
+_ACCOUNT_HYPHENS = re.compile(r"(?<![A-Za-z0-9-])([A-Za-z][A-Za-z0-9]{2,40}-[A-Za-z0-9]{1,4}-\d{2,5}[A-Za-z]?)(?![A-Za-z0-9])")
 
 
 def account_in_note(text: str | None) -> str | None:
@@ -143,10 +145,14 @@ def account_in_note(text: str | None) -> str | None:
     The account an agent's note is about, as typed: the word after the ticket number or "Issue :"
     ("#5055 EssexUnit216 - No Internet", "Issue : - Savoy4Unit12K - ..."), or failing that any
     word shaped like "<Property>Unit<number>". A lead word only counts when it has a digit in it,
-    so "#5055 Customer called" names nothing.
+    so "#5055 Customer called" names nothing. Accounts written with hyphens
+    ("Atlantis-7-074", with or without a "_125" service suffix) are found anywhere in the note.
     """
     if not text:
         return None
+    hyphens = _ACCOUNT_HYPHENS.search(text)
+    if hyphens:
+        return hyphens.group(1)
     lead = _ACCOUNT_LEAD.search(text)
     if lead and any(ch.isdigit() for ch in lead.group(1)):
         return lead.group(1)
@@ -159,6 +165,8 @@ def account_property(account: str) -> str:
     The property part of an account name: "EssexUnit216" → "Essex", "Savoy4Unit12K" → "Savoy4",
     and without "Unit" the name less its trailing unit number: "NYCHA1452SterlingPl1B" → "NYCHA1452SterlingPl".
     """
+    if _ACCOUNT_HYPHENS.fullmatch(account):
+        return account.split("-", 1)[0]
     # The last "unit" followed by a unit number; "CommunityCenter5" has no such part
     split = re.fullmatch(r"(.+)unit(?:\d[a-z0-9]{0,9}|[a-z0-9]{1,3})", account, flags=re.IGNORECASE)
     if split:
