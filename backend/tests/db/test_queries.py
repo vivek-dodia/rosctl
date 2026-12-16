@@ -662,6 +662,16 @@ class TestTickets:
         assert second == 409                                         # a call has one ticket
         TestTickets.first = opened.id
 
+    def test_global_search_finds_a_ticket_by_title_identifier_and_number(self, run):
+        def found(q):
+            return [(t.identifier, t.title) for t in run(lambda db: global_search(db=db, current_user=None, q=q)).tickets]
+        ticket = run(lambda db: get_ticket(ticket_id=TestTickets.first, db=db, current_user=None))
+        assert found("no internet") == [(ticket.identifier, "No internet")]
+        assert found(ticket.identifier) == [(ticket.identifier, "No internet")]
+        assert found("954 555 0142") == [(ticket.identifier, "No internet")]
+        assert found("internet nothing-like-this") == []
+        assert run(lambda db: global_search(db=db, current_user=None, q="no internet")).tickets[0].unit.startswith("Unit 101 · ")
+
     def test_comments_and_changes_go_to_vikunja_and_come_back(self, run):
         ticket_id = TestTickets.first
         commented = run(lambda db: add_comment(ticket_id=ticket_id, body=CommentBody(text="Tech booked"), db=db, current_user=None))
