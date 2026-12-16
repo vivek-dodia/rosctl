@@ -1,8 +1,12 @@
 """
 JustCall: reading the phone system's call log (API v2.1).
 
-`parse_call` turns one row of JustCall's call list into the fields rosctl keeps; it is pure so it
-can be tested without the network. `JustCallClient` does the HTTP.
+`parse_call` turns one row of JustCall's call list into the fields rosctl keeps, and `parse_call_ai`
+does the same for JustCall AI's record of one call; both are pure so they can be tested without
+the network. `JustCallClient` does the HTTP.
+
+The call list never carries a transcript, even with fetch_ai_data. It comes from the per-call
+AI endpoint, and only when that is asked with fetch_transcription=true.
 """
 import html
 import logging
@@ -94,6 +98,15 @@ def parse_call(row: dict) -> dict | None:
     )
 
 
+def parse_call_ai(data: dict) -> dict:
+    """The transcript, summary and sentiment from JustCall AI's record of one call; None where it has none."""
+    return dict(
+        transcript=_transcript(data.get("call_transcription")),
+        summary=_text(data.get("call_summary")),
+        sentiment=_text(data.get("customer_sentiment") or data.get("overall_sentiment"), 32),
+    )
+
+
 class JustCallError(Exception):
     """JustCall could not be read; the message is safe to show."""
 
@@ -124,6 +137,13 @@ class JustCallClient:
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             body = await self._get(client, "/calls", {"per_page": 1})
         return int(body.get("total_count") or 0)
+
+    async def call_ai(self, call_id: int) -> dict:
+        """JustCall AI's transcript, summary and sentiment for one call (see parse_call_ai)."""
+        async with httpx.AsyncClient(timeout=self._timeout) as client:
+            body = await self._get(client, f"/calls_ai/{call_id}", {"fetch_transcription": "true"})
+        data = body.get("data")
+        return parse_call_ai(data if isinstance(data, dict) else {})
 
     async def list_calls(self, since: datetime) -> list[dict]:
         """
