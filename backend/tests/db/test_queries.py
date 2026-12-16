@@ -5,7 +5,7 @@ from app.api.kea import _leases, list_kea_relays
 from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
-from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, ignore_call, list_callers, list_calls, list_missing_units
+from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, confirm_suggestions, ignore_call, list_callers, list_calls, list_missing_units
 from app.api.tickets import CallTicketBody, CommentBody, TicketCreate, TicketUpdate, add_comment, create_ticket, get_ticket, list_tickets, set_call_ticket, update_ticket
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import fetch_transcripts, store_calls
@@ -524,6 +524,32 @@ class TestCalls:
             return dict((await db.execute(select(Call.justcall_id, Call.transcript).where(Call.justcall_id.in_([31, 32, 33])))).all())
 
         assert run(stored_transcripts) == {31: "Agent One: hello\n+13475550177: hi", 32: None, 33: None}
+
+
+    def test_clear_suggestions_are_confirmed_together(self, run):
+        from sqlalchemy import select
+        from app.models.call import Call
+        rows = [
+            jc_row(41, "13475550201", 9, notes="EssexUnit101 slow wifi"),         # one unit named, twice: clear
+            jc_row(42, "13475550201", 8, kind="missed"),
+            jc_row(43, "13475550201", 7, notes="follow up EssexUnit101"),
+            jc_row(44, "13475550202", 6, notes="EssexUnit101 router swap"),       # also names an account with no unit: left
+            jc_row(45, "13475550202", 5, notes="HarborUnit12 moved"),
+        ]
+        run(lambda db: _stored(db, rows))
+        counted = run(lambda db: confirm_suggestions(db=db, current_user=None, dry_run=True))
+        assert (counted.numbers, counted.calls, counted.left, counted.applied) == (1, 3, 1, False)
+        done = run(lambda db: confirm_suggestions(db=db, current_user=None, dry_run=False))
+        assert (done.numbers, done.calls, done.applied) == (1, 3, True)
+
+        async def units_of(db):
+            return {i: u for i, u in (await db.execute(select(Call.justcall_id, Call.unit_id).where(Call.justcall_id.in_([41, 42, 43, 44, 45])))).all()}
+
+        after = run(units_of)
+        assert after[41] == after[42] == after[43] is not None and after[44] is None and after[45] is None
+        assert run(lambda db: lookup_phone(phone="13475550201", db=db, current_user=None))[0].unit.unit == "101"
+        again = run(lambda db: confirm_suggestions(db=db, current_user=None, dry_run=False))
+        assert (again.numbers, again.calls) == (0, 0)
 
 
 class FakeJustCallAi:

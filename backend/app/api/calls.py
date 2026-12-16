@@ -14,7 +14,7 @@ from app.core.kea_search import like_pattern
 from app.core.units import account_property, format_phone
 from app.models import User
 from app.models.call import Call
-from app.models.site import Site
+from app.models.site import Site, site_label
 from app.models.ticket import Ticket
 from app.models.unit import Unit, UnitContact
 
@@ -127,10 +127,17 @@ class IgnoreBody(BaseModel):
     ignored: bool
 
 
+class ConfirmedSuggestions(BaseModel):
+    numbers: int          # numbers whose waiting calls all point at one unit
+    calls: int            # waiting calls those numbers account for
+    left: int             # numbers with a suggestion that is not clear-cut; a person decides those
+    applied: bool         # False for a dry run
+
+
 async def _units(db, unit_ids: set[int]) -> dict[int, CallUnit]:
     if not unit_ids:
         return {}
-    rows = (await db.execute(select(Unit, Site.name).join(Site, Site.id == Unit.site_id).where(Unit.id.in_(unit_ids)))).all()
+    rows = (await db.execute(select(Unit, site_label()).join(Site, Site.id == Unit.site_id).where(Unit.id.in_(unit_ids)))).all()
     return {u.id: CallUnit(id=u.id, unit=u.unit, name=u.name, site_id=u.site_id, site_name=site) for u, site in rows}
 
 
@@ -203,7 +210,7 @@ async def list_calls(
             Call.contact_name.ilike(like, escape="\\"), Call.agent_name.ilike(like, escape="\\"), Call.notes.ilike(like, escape="\\"),
             Call.disposition.ilike(like, escape="\\"), Call.line_name.ilike(like, escape="\\"),
             Call.unit_id.in_(select(Unit.id).join(Site, Site.id == Unit.site_id).where(or_(
-                Unit.name.ilike(like, escape="\\"), Unit.unit.ilike(like, escape="\\"), Site.name.ilike(like, escape="\\"),
+                Unit.name.ilike(like, escape="\\"), Unit.unit.ilike(like, escape="\\"), Site.name.ilike(like, escape="\\"), Site.description.ilike(like, escape="\\"),
             ))),
         ]
         if len(digits) >= 3 and not re.search(r"[A-Za-z]", word):
@@ -347,6 +354,56 @@ async def sync_calls_now(current_user: CurrentAdmin):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error))
     if result is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="JustCall is not enabled, or its API key and secret are not saved")
+    return result
+
+
+@router.post("/calls/confirm-suggestions", response_model=ConfirmedSuggestions)
+async def confirm_suggestions(db: DB, current_user: CustomerEditor, dry_run: bool = Query(False, description="Count only; change nothing")):
+    """
+    Confirm, in one go, every suggestion that is clear-cut: a number whose waiting calls' notes
+    name one unit and nothing else. Each such number is saved on its unit and its waiting calls
+    go to that unit, exactly as clicking Confirm on it would. A number whose notes name two
+    units, also name an account rosctl has no unit for, or that is already recorded at a
+    different unit, is left for a person.
+    """
+    rows = (await db.execute(
+        select(Call.contact_number, Call.suggested_unit_id, Call.noted_account, Call.contact_name, Call.started_at)
+        .where(*NEEDS_UNIT, Call.contact_number.isnot(None)).order_by(Call.started_at.desc())
+    )).all()
+    by_number: dict[str, list] = {}
+    for row in rows:
+        by_number.setdefault(row.contact_number, []).append(row)
+    live_units = set((await db.execute(select(Unit.id).where(Unit.removed_at.is_(None)))).scalars().all())
+    recorded = await units_by_number(db, set(by_number))
+    clear: dict[str, int] = {}
+    left = 0
+    for number, calls in by_number.items():
+        named = {c.suggested_unit_id for c in calls if c.suggested_unit_id}
+        if not named:
+            continue
+        elsewhere = set(recorded.get(number, [])) - named
+        if len(named) == 1 and named <= live_units and not elsewhere and not any(c.noted_account for c in calls):
+            clear[number] = next(iter(named))
+        else:
+            left += 1
+    result = ConfirmedSuggestions(numbers=len(clear), calls=sum(len(by_number[n]) for n in clear), left=left, applied=not dry_run)
+    if dry_run or not clear:
+        return result
+    known = {(c.unit_id, c.phone): c for c in (await db.execute(
+        select(UnitContact).where(UnitContact.phone.in_(clear))
+    )).scalars()}
+    now = datetime.now(timezone.utc)
+    for number, unit_id in clear.items():
+        contact = known.get((unit_id, number))
+        if contact is None:
+            db.add(UnitContact(unit_id=unit_id, name=next((c.contact_name for c in by_number[number] if c.contact_name), None), phone=number, source="call"))
+        else:
+            contact.confirmed_at = now
+        await db.execute(
+            update(Call).where(Call.contact_number == number, Call.unit_id.is_(None), Call.ignored.is_(False))
+            .values(unit_id=unit_id, match_source="manual")
+        )
+    await db.commit()
     return result
 
 

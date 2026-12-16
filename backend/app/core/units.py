@@ -49,6 +49,7 @@ class PlannedUnit:
     group_name: str              # 000027.001
     building_code: str           # 001
     building_name: str | None    # the building's location name (its street address)
+    site_title: str | None = None  # the NetBox site's description: the property's name ("Liberty Terrace")
 
 
 def unit_label(tenant_name: str, group_name: str) -> str:
@@ -71,6 +72,7 @@ def plan_units(groups: list[dict], sites: list[dict], locations: list[dict], ten
     """
     location_by_id = {loc["id"]: loc for loc in locations}
     site_names = {site["name"] for site in sites if site.get("name")}
+    site_titles = {site["name"]: (site.get("description") or "").strip() or None for site in sites if site.get("name")}
     site_of_group: dict[int, str] = {}
     for site in sites:
         for group in (site.get("custom_fields") or {}).get("unit_groups") or []:
@@ -100,7 +102,7 @@ def plan_units(groups: list[dict], sites: list[dict], locations: list[dict], ten
         planned.append(PlannedUnit(
             netbox_tenant_id=tenant["id"], name=tenant["name"].strip(), unit=unit_label(tenant["name"], group_name),
             description=(tenant.get("description") or "").strip() or None, site_name=site_name,
-            group_name=group_name, building_code=code, building_name=building_name,
+            group_name=group_name, building_code=code, building_name=building_name, site_title=site_titles.get(site_name),
         ))
     return planned
 
