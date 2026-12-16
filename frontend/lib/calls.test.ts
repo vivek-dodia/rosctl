@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Call } from "@/lib/api"
-import { callConnected, callHasDetail, callKind, formatCallLength } from "./calls"
+import { callConnected, callHasDetail, callKind, formatCallLength, transcriptTurns } from "./calls"
 
 describe("formatCallLength", () => {
   it("formats minutes and hours", () => {
@@ -27,5 +27,22 @@ describe("call descriptions", () => {
     const empty = { notes: null, disposition: null, recording_url: null, voicemail_text: null, summary: null, transcript: null } as Call
     expect(callHasDetail(empty)).toBe(false)
     expect(callHasDetail({ ...empty, notes: "reset the router" })).toBe(true)
+  })
+})
+
+describe("transcriptTurns", () => {
+  it("joins a speaker's consecutive lines and marks the caller's side", () => {
+    const turns = transcriptTurns("+ 15550100: hello\nAgent One: hi\nAgent One: how can I help\n15550100: my internet is down: again\n\nno speaker here")
+    expect(turns).toEqual([
+      { speaker: "+ 15550100", caller: true, text: "hello" },
+      { speaker: "Agent One", caller: false, text: "hi how can I help" },
+      { speaker: "15550100", caller: true, text: "my internet is down: again" },
+      { speaker: null, caller: false, text: "no speaker here" },
+    ])
+  })
+
+  it("is empty for no transcript", () => {
+    expect(transcriptTurns(null)).toEqual([])
+    expect(transcriptTurns("  \n")).toEqual([])
   })
 })
