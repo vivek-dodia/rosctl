@@ -243,6 +243,7 @@ async def list_calls(
     state: str = Query("all", pattern="^(all|needs_unit|suggested|matched|ignored)$"),
     direction: str | None = Query(None, pattern="^(incoming|outgoing)$"),
     unit_id: int | None = Query(None),
+    site_id: int | None = Query(None, description="Only calls of this site: by their unit, or the unit their notes suggest"),
     days: int | None = Query(None, ge=1, le=365, description="Only calls from the last N days"),
     search: str | None = Query(None, max_length=100),
     skip: int = Query(0, ge=0),
@@ -262,6 +263,9 @@ async def list_calls(
         conditions.append(Call.direction == direction)
     if unit_id is not None:
         conditions.append(Call.unit_id == unit_id)
+    if site_id is not None:
+        # The same attribution as the By property tab, set-aside calls left out
+        conditions += [Call.ignored.is_(False), func.coalesce(Call.unit_id, Call.suggested_unit_id).in_(select(Unit.id).where(Unit.site_id == site_id))]
     if days:
         conditions.append(Call.started_at >= datetime.now(timezone.utc) - timedelta(days=days))
     for word in (search or "").split():
