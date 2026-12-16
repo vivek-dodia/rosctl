@@ -562,6 +562,11 @@ class ApiClient {
     return this.request<PropertyCallList>(`/calls/by-property${days ? `?days=${days}` : ""}`);
   }
 
+  /** The support desk at a glance, for the dashboard. */
+  async getSupportSummary(): Promise<SupportSummary> {
+    return this.request<SupportSummary>("/calls/support-summary");
+  }
+
   async getMissingUnits(): Promise<MissingProperty[]> {
     return this.request<MissingProperty[]>("/calls/missing-units");
   }
@@ -2821,6 +2826,17 @@ export interface PropertyCallList {
   days: number | null;
   calls: number;
   unattributed: number;
+}
+
+export interface SupportSummary {
+  calls_last_day: number;
+  missed_last_day: number;
+  callbacks: number;                       // callers from the last 7 days nobody has reached
+  waiting_numbers: number;
+  suggested_numbers: number;
+  open_tickets: number;
+  unassigned_tickets: number;
+  busy_properties: string[];
 }
 
 export interface CallStats {

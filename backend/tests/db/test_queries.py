@@ -567,6 +567,15 @@ class TestCalls:
         harbor = by_name["Harbor"]
         assert harbor.site_id is None and harbor.search == "Harbor" and harbor.calls >= 1
 
+    def test_support_summary_agrees_with_the_lists(self, run):
+        from app.api.calls import support_summary
+        summary = run(lambda db: support_summary(db=db, current_user=None))
+        stats = run(lambda db: call_stats(db=db, current_user=None, days=7, site_id=None))
+        assert summary.waiting_numbers == stats.waiting_numbers
+        suggested = run(lambda db: list_callers(db=db, current_user=None, search=None, sort="calls", suggested=True, skip=0, limit=50))
+        assert summary.suggested_numbers == suggested.total
+        assert summary.suggested_numbers <= summary.waiting_numbers and summary.unassigned_tickets <= summary.open_tickets
+
     def test_callers_nobody_reached_wait_for_a_call_back(self, run):
         from datetime import datetime, timezone
         rows = [
