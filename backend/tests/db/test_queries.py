@@ -6,6 +6,7 @@ from app.api.oob import get_oob_fleet_usage
 from app.api.search import global_search
 from app.api.sites import get_site_overview, list_sites
 from app.api.calls import AssignBody, IgnoreBody, assign_call, call_stats, confirm_suggestions, ignore_call, list_callers, list_calls, list_missing_units, waiting_callbacks
+from app.api.calls import calls_by_property
 from app.api.tickets import CallTicketBody, CommentBody, TicketCreate, TicketUpdate, add_comment, create_ticket, get_ticket, list_tickets, set_call_ticket, update_ticket
 from app.api.units import get_unit, list_unit_sites, list_units, lookup_phone
 from app.core.calls_sync import fetch_transcripts, store_calls
@@ -331,7 +332,7 @@ class TestCalls:
     """One scenario, in order: these tests share the calls they store."""
 
     def listing(self, run, **filters):
-        params = dict(state="all", direction=None, unit_id=None, days=None, search=None, skip=0, limit=50)
+        params = dict(state="all", direction=None, unit_id=None, site_id=None, days=None, search=None, skip=0, limit=50)
         params.update(filters)
         return run(lambda db: list_calls(db=db, current_user=None, **params))
 
@@ -552,6 +553,20 @@ class TestCalls:
         assert (again.numbers, again.calls) == (0, 0)
 
 
+    def test_calls_by_property_count_units_suggestions_and_noted_accounts(self, run):
+        listed = run(lambda db: calls_by_property(db=db, current_user=None, days=None))
+        by_name = {p.name: p for p in listed.properties}
+        assert listed.calls == sum(p.calls for p in listed.properties) + listed.unattributed
+        assert [p.calls for p in listed.properties] == sorted((p.calls for p in listed.properties), reverse=True)
+        # A site's row agrees with the call list filtered to that site
+        sites = [p for p in listed.properties if p.site_id is not None]
+        assert sites
+        for p in sites:
+            assert self.listing(run, site_id=p.site_id, limit=200).total == p.calls
+        # Accounts with no unit stand as their property, without a site
+        harbor = by_name["Harbor"]
+        assert harbor.site_id is None and harbor.search == "Harbor" and harbor.calls >= 1
+
     def test_callers_nobody_reached_wait_for_a_call_back(self, run):
         from datetime import datetime, timezone
         rows = [
@@ -675,7 +690,7 @@ class TestTickets:
     def test_other_calls_of_the_unit_and_number_point_at_the_open_ticket(self, run):
         from app.api.calls import list_calls
         ticket = run(lambda db: get_ticket(ticket_id=TestTickets.first, db=db, current_user=None))
-        listed = run(lambda db: list_calls(db=db, current_user=None, state="all", direction=None, unit_id=None, days=None, search=None, skip=0, limit=200)).calls
+        listed = run(lambda db: list_calls(db=db, current_user=None, state="all", direction=None, unit_id=None, site_id=None, days=None, search=None, skip=0, limit=200)).calls
         linked = [c for c in listed if c.ticket and c.ticket.id == ticket.id]
         assert linked and all(c.open_ticket is None for c in linked)                 # the ticket's own calls need no pointer
         same_unit = [c for c in listed if c.ticket is None and c.unit and c.unit.id == ticket.unit.id]
