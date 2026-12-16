@@ -270,7 +270,7 @@ Background in [Customers, Calls and Tickets](customers-calls-tickets.md).
 | POST | `/tickets/sync` | A | Re-read every ticket from Vikunja |
 | POST | `/settings/justcall/test`, `/settings/vikunja/test` | A | Check the saved credentials → `{success, message, last_sync}` |
 
-Vikunja errors surface as 502 with a message that is safe to show. `GET /search` also returns `units` and, for a query that is mostly digits, `callers` from the call log.
+Vikunja errors surface as 502 with a message that is safe to show. `GET /search` also returns `units` and, for a query that is mostly digits, `callers` from the call log. It returns `tickets` too (open ones first), matched on identifier (`TKT-12` or `#12`), title, and the caller's name or number.
 
 ## Other
 

@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Users,
   Phone,
+  Ticket,
 } from "lucide-react"
 import {
   CommandDialog,
@@ -334,6 +335,26 @@ export function GlobalCommandPalette({ disabled = false }: GlobalCommandPaletteP
                       <Phone className="h-4 w-4 text-muted-foreground" />
                       <span className="font-medium tabular-nums flex-1">{caller.display ?? caller.number}</span>
                       <span className="text-xs text-muted-foreground/50">{caller.calls} {caller.calls === 1 ? "call" : "calls"}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </>
+            )}
+
+            {results && results.tickets.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Tickets">
+                  {results.tickets.map((ticket) => (
+                    <CommandItem key={ticket.id} value={`${SERVER_RESULT}ticket-${ticket.id}`} onSelect={() => goTo(`/tickets/${ticket.id}`)}>
+                      <Ticket className="h-4 w-4 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                        <span className="font-medium truncate"><span className="text-muted-foreground font-normal tabular-nums">{ticket.identifier}</span> {ticket.title}</span>
+                        {(ticket.unit || ticket.contact_name) && (
+                          <span className="text-xs text-muted-foreground/60 truncate">{[ticket.unit, ticket.contact_name].filter(Boolean).join(" • ")}</span>
+                        )}
+                      </div>
+                      {ticket.done && <span className="text-xs text-muted-foreground/50">closed</span>}
                     </CommandItem>
                   ))}
                 </CommandGroup>
