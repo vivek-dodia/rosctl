@@ -20,12 +20,14 @@ import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 50
 type Tab = CallState | "missing"
+// "All calls" comes first and is where the page opens; the other tabs are the work queues
+const DEFAULT_TAB: Tab = "all"
 const STATES: { value: Tab; label: string }[] = [
+  { value: "all", label: "All calls" },
   { value: "needs_unit", label: "Needs a unit" },
   { value: "suggested", label: "Suggested" },
   { value: "matched", label: "Matched" },
   { value: "ignored", label: "Set aside" },
-  { value: "all", label: "All calls" },
   { value: "missing", label: "Missing units" },
 ]
 type Direction = "any" | "incoming" | "outgoing"
@@ -43,7 +45,7 @@ function CallsContent() {
   const canEdit = canWrite("customers:write")
   const canTicket = canWrite("tickets:write")
   const [ticketing, setTicketing] = useState<TicketStart | null>(null)
-  const [state, setState] = useState<Tab>((params.get("state") as Tab) || "needs_unit")
+  const [state, setState] = useState<Tab>((params.get("state") as Tab) || DEFAULT_TAB)
   const [missing, setMissing] = useState<MissingProperty[] | null>(null)
   const [stats, setStats] = useState<CallStats | null>(null)
   const [direction, setDirection] = useState<Direction>((params.get("direction") as Direction) || "any")
@@ -70,7 +72,7 @@ function CallsContent() {
 
   useEffect(() => {
     const q = new URLSearchParams()
-    if (state !== "needs_unit") q.set("state", state)
+    if (state !== DEFAULT_TAB) q.set("state", state)
     if (direction !== "any") q.set("direction", direction)
     if (debounced) q.set("q", debounced)
     if (view !== "callers") q.set("view", view)

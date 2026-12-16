@@ -9,7 +9,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 
 from app.core.justcall import JustCallClient, JustCallError, parse_call
 from app.core.units import account_in_note, account_key, units_named_in
@@ -21,6 +21,13 @@ logger = logging.getLogger(__name__)
 FIRST_SYNC_DAYS = 30     # how far back the first sync reads
 RESYNC_DAYS = 3          # later syncs re-read this much: notes and summaries arrive after a call ends
 DEFAULT_INTERVAL = 5     # minutes
+# JustCall AI's fields. The call list sends them empty (the transcript always, see justcall.py), so a
+# value already stored is never replaced by nothing.
+AI_FIELDS = ("summary", "transcript", "sentiment")
+TRANSCRIPTS_PER_SYNC = 30                       # one request each; JustCall allows 60 a minute, shared with the list
+TRANSCRIPT_DELAY = timedelta(minutes=10)        # JustCall transcribes after the call ends
+TRANSCRIPT_RETRY_FOR = timedelta(hours=24)      # an empty answer is asked again for this long...
+TRANSCRIPT_RETRY_EVERY = timedelta(hours=1)     # ...this often; after that the call has no transcript
 SYNCED_FIELDS = (
     "call_sid", "direction", "call_type", "contact_number", "contact_name", "justcall_number", "line_name", "agent_name",
     "started_at", "duration_seconds", "talk_seconds", "disposition", "notes", "recording_url", "voicemail_text",
@@ -115,6 +122,8 @@ async def store_calls(session, rows: list[dict], since: datetime | None = None) 
             else:
                 changed = False
                 for name in SYNCED_FIELDS:
+                    if name in AI_FIELDS and fields[name] is None:
+                        continue
                     if getattr(call, name) != fields[name]:
                         setattr(call, name, fields[name])
                         changed = True
@@ -124,13 +133,49 @@ async def store_calls(session, rows: list[dict], since: datetime | None = None) 
     return {"calls": len(parsed), "created": created, "updated": updated, "matched": matched, "suggested": await suggest_from_notes(session)}
 
 
+async def fetch_transcripts(session, client: JustCallClient, limit: int = TRANSCRIPTS_PER_SYNC, now: datetime | None = None) -> int:
+    """
+    Ask JustCall AI for the transcript of recorded calls that have none yet, newest first, at most
+    `limit` a run so a backlog is worked off over several syncs. A call JustCall has nothing for is
+    asked again hourly for a day (transcription can lag), then left alone. Returns how many
+    transcripts were stored. A JustCallError (the rate limit) ends the run; what was read is kept.
+    """
+    now = now or datetime.now(timezone.utc)
+    calls = (await session.execute(
+        select(Call).where(
+            Call.transcript.is_(None), Call.talk_seconds > 0, Call.recording_url.isnot(None),
+            Call.started_at < now - TRANSCRIPT_DELAY,
+            or_(
+                Call.transcript_checked_at.is_(None),
+                and_(Call.started_at > now - TRANSCRIPT_RETRY_FOR, Call.transcript_checked_at < now - TRANSCRIPT_RETRY_EVERY),
+            ),
+        ).order_by(Call.started_at.desc()).limit(limit)
+    )).scalars().all()
+    stored = 0
+    for call in calls:
+        try:
+            ai = await client.call_ai(call.justcall_id)
+        except JustCallError as error:
+            logger.warning("JustCall transcripts stopped after %d: %s", stored, error)
+            break
+        call.transcript_checked_at = now
+        for name in AI_FIELDS:
+            if ai[name] is not None:
+                setattr(call, name, ai[name])
+        stored += ai["transcript"] is not None
+    await session.flush()
+    return stored
+
+
 async def sync_calls(session, client: JustCallClient) -> dict:
-    """Read JustCall since the last stored call (less a few days) and store what came back."""
+    """Read JustCall since the last stored call (less a few days), store what came back, then fetch transcripts."""
     now = datetime.now(timezone.utc)
     newest = (await session.execute(select(func.max(Call.started_at)))).scalar_one_or_none()
     since = now - timedelta(days=FIRST_SYNC_DAYS) if newest is None else min(newest, now) - timedelta(days=RESYNC_DAYS)
     rows = await client.list_calls(since - timedelta(days=1))
-    return await store_calls(session, rows, since=since)
+    result = await store_calls(session, rows, since=since)
+    result["transcripts"] = await fetch_transcripts(session, client, now=now)
+    return result
 
 
 async def justcall_client(session) -> JustCallClient | None:
@@ -207,7 +252,7 @@ class JustCallScheduler:
                     logger.warning("JustCall sync failed: %s", error)
                     raise
                 self.last_sync, self.last_error, self.last_result = datetime.now(timezone.utc), None, result
-                if result["created"] or result["matched"]:
+                if result["created"] or result["matched"] or result.get("transcripts"):
                     logger.info("JustCall sync: %s", result)
                 return result
 
