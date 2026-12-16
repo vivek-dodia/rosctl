@@ -1,7 +1,7 @@
 """JustCall rows as rosctl stores them (core/justcall.py), and unit names found in agents' notes."""
 from datetime import datetime, timezone
 
-from app.core.justcall import parse_call
+from app.core.justcall import parse_call_ai, parse_call
 from app.core.units import account_in_note, account_key, account_property, units_named_in
 
 ROW = {
@@ -34,6 +34,19 @@ def test_parse_call_outgoing_and_ai_fields():
     assert call["summary"] == "Asked about wifi." and call["sentiment"] == "Positive"
     assert call["transcript"] == "Agent: Hello\nCustomer: Hi"
     assert parse_call({**ROW, "justcall_ai": {"call_transcription": "plain text"}})["transcript"] == "plain text"
+
+
+def test_parse_call_ai_reads_the_per_call_record():
+    # The shape /calls_ai/{id}?fetch_transcription=true answers with
+    ai = parse_call_ai({
+        "call_summary": "", "customer_sentiment": "", "overall_sentiment": "Neutral",
+        "call_transcription": [
+            {"speaker_id": "1", "speaker_name": "+15550100", "sentence": "hello", "timestamp": {"starttime": 2, "endtime": 3}},
+            {"speaker_id": "2", "speaker_name": "Agent One", "sentence": "hi, how can I help", "timestamp": {"starttime": 3, "endtime": 5}},
+        ],
+    })
+    assert ai == {"transcript": "+15550100: hello\nAgent One: hi, how can I help", "summary": None, "sentiment": "Neutral"}
+    assert parse_call_ai({"call_transcription": []}) == {"transcript": None, "summary": None, "sentiment": None}
 
 
 def test_parse_call_tolerates_missing_and_odd_values():

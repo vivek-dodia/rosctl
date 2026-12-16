@@ -43,7 +43,7 @@ A number recorded at several units is never matched automatically. Calls a perso
 
 **Missing units** lists the accounts agents name in notes that have no unit in rosctl, grouped by property. It is the priority list for adding units to NetBox: once a property's units exist, its waiting calls become one-click suggestions.
 
-Call transcripts and summaries are stored and shown when JustCall sends them. That depends on JustCall AI being enabled on the account; without it, calls carry agent notes, dispositions, voicemail text and a recording link.
+Transcripts come from JustCall AI's per-call record (`/calls_ai/{id}` with `fetch_transcription=true`); the call list never carries them. After each sync rosctl asks for the transcript of recorded calls that have none, newest first and at most 30 a sync, so a backlog fills in over a few hours. A call JustCall has nothing for is asked again hourly for a day, then left alone. Without JustCall AI on the account, calls carry agent notes, dispositions, voicemail text and a recording link.
 
 ## Tickets are stored in Vikunja
 
