@@ -69,4 +69,8 @@ See [Deployment](docs/deployment.md) for environment variables, production overr
 
 ## License
 
-MIT
+Copyright (c) 2025-2026 Vivek Dodia.
+
+Source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, modify and share the code for noncommercial purposes, provided every copy or derivative keeps the copyright notice and a reference to this repository.
+
+Commercial use, including building a commercial product or service on any part of this code, requires a paid commercial license. Contact: https://vivek.engineer
